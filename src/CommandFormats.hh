@@ -5657,8 +5657,8 @@ struct G_ShopContents_BB_6xB6 {
   uint8_t num_items = 0;
   le_uint16_t unused = 0;
   // Note: data2d of these entries should be the price
-  parray<ItemData, 20> item_datas;
-} __packed_ws__(G_ShopContents_BB_6xB6, 0x198);
+  parray<ItemData, 21> item_datas;
+} __packed_ws__(G_ShopContents_BB_6xB6, 0x1AC);
 
 // 6xB7: Alias for 6xB3 (Episode 3 Trial Edition)
 // This command behaves exactly the same as 6xB3. This alias exists only in Episode 3 Trial Edition; it was removed in
