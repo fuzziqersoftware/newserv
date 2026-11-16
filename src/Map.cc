@@ -163,7 +163,7 @@ Variations::Entry SetDataTable::num_free_play_variations_for_floor(Episode episo
       // P2 VRTA, VRTB, VRSA, VRSB, CCA-, -JN-, -JS-, MNTN, SEAS, SBU-, SBL-, -GG-, -OF-, -BR-, -GD-, SSN-, TWR-,
       1, 1, 2, 1, 2, 1, 2, 1, 2, 1, 1, 3, 1, 3, 1, 3, 2, 2, 1, 3, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
       // Episode 4 (24-2E)
-      // CE -CW-, -CS-, -CN-, -CI-, DES1, DES2, DES3, SMIL, -P2-, TEST
+      // CE -CW-, -CS-, -CN-, -CI-, DES1, DES2, DES3, BOSS, -P2-, TEST
       1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 3, 1, 1, 3, 3, 1, 1, 1, 1, 1, 1, 1};
   static const std::array<uint32_t, 0x2F * 2> counts_off{
       // Episode 1 (00-11)
@@ -173,7 +173,7 @@ Variations::Entry SetDataTable::num_free_play_variations_for_floor(Episode episo
       // P2 VRTA, VRTB, VRSA, VRSB, CCA-, -JN-, -JS-, MNTN, SEAS, SBU-, SBL-, -GG-, -OF-, -BR-, -GD-, SSN-, TWR-,
       1, 1, 2, 1, 2, 1, 2, 1, 2, 1, 1, 3, 1, 3, 1, 3, 2, 2, 1, 3, 2, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
       // Episode 4 (24-2E)
-      // CE -CW-, -CS-, -CN-, -CI-, DES1, DES2, DES3, SMIL, -P2-, TEST
+      // CE -CW-, -CS-, -CN-, -CI-, DES1, DES2, DES3, BOSS, -P2-, TEST
       1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 3, 1, 1, 3, 3, 1, 1, 1, 1, 1, 1, 1};
   const auto& data = is_solo ? counts_off : counts_on;
   if (static_cast<size_t>(floor * 2 + 1) < data.size()) {
@@ -3617,7 +3617,7 @@ uint64_t MapFile::ObjectSetEntry::semantic_hash(uint8_t floor) const {
   ret = phosg::fnv1a64(&this->param4, sizeof(this->param4), ret);
   ret = phosg::fnv1a64(&this->param5, sizeof(this->param5), ret);
   ret = phosg::fnv1a64(&this->param6, sizeof(this->param6), ret);
-  ret = phosg::fnv1a64(&floor, sizeof(floor), ret);
+  ret = phosg::fnv1a64(&this->floor, sizeof(floor), ret);
   return ret;
 }
 
@@ -3725,7 +3725,7 @@ uint64_t MapFile::EnemySetEntry::semantic_hash(uint8_t floor) const {
   ret = phosg::fnv1a64(&this->param5, sizeof(this->param5), ret);
   ret = phosg::fnv1a64(&this->param6, sizeof(this->param6), ret);
   ret = phosg::fnv1a64(&this->param7, sizeof(this->param7), ret);
-  ret = phosg::fnv1a64(&floor, sizeof(floor), ret);
+  ret = phosg::fnv1a64(&this->floor, sizeof(floor), ret);
   return ret;
 }
 
@@ -3773,15 +3773,8 @@ std::string MapFile::RandomEnemyRoom::str() const {
 }
 
 std::string MapFile::RandomEnemyLocation::str() const {
-  return std::format("[RandomEnemyLocation pos=({:g}, {:g}, {:g}) angle=({}, {}, {}) a9={:04X} a10={:04X}]",
-      this->pos.x,
-      this->pos.y,
-      this->pos.z,
-      this->angle.x,
-      this->angle.y,
-      this->angle.z,
-      this->unknown_a9,
-      this->unknown_a10);
+  return std::format("[RandomEnemyLocation pos=({:g}, {:g}, {:g}) angle=({}, {}, {})]",
+      this->pos.x, this->pos.y, this->pos.z, this->angle.x, this->angle.y, this->angle.z);
 }
 
 std::string MapFile::RandomEnemyDefinition::str() const {
@@ -3804,12 +3797,8 @@ std::string MapFile::RandomEnemyWeight::str() const {
     base_type_index_str = std::format("(->0x{:04X})", MapFile::RAND_ENEMY_BASE_TYPES.at(this->base_type_index));
   } catch (const std::out_of_range&) {
   }
-  return std::format("[RandomEnemyWeight base_type_index={}{} def_entry_index={} weight={} a4=0x{:02X}]",
-      this->base_type_index,
-      base_type_index_str,
-      this->def_entry_index,
-      this->weight,
-      this->unknown_a4);
+  return std::format("[RandomEnemyWeight base_type_index={}{} def_entry_index={} weight={}]",
+      this->base_type_index, base_type_index_str, this->def_entry_index, this->weight);
 }
 
 MapFile::RandomState::RandomState(uint32_t random_seed)

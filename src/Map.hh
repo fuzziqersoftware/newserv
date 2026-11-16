@@ -325,8 +325,8 @@ public:
   struct RandomEnemyLocation { // Section type 4 (RANDOM_ENEMY_LOCATIONS)
     /* 00 */ VectorXYZF pos;
     /* 0C */ VectorXYZI angle;
-    /* 18 */ le_uint16_t unknown_a9; // TODO: Verify these are actually little-endian
-    /* 1A */ le_uint16_t unknown_a10; // TODO: Verify these are actually little-endian
+    /* 18 */ le_uint16_t unused1;
+    /* 1A */ le_uint16_t unused2;
     /* 1C */
 
     std::string str() const;
@@ -351,7 +351,7 @@ public:
     /* 14 */ le_int16_t param7;
     /* 16 */ le_int16_t param6;
     /* 18 */ le_uint16_t entry_index;
-    /* 1A */ le_uint16_t unknown_a1;
+    /* 1A */ le_uint16_t unused;
     /* 1C */ le_uint16_t min_children;
     /* 1E */ le_uint16_t max_children;
     /* 20 */
@@ -363,7 +363,7 @@ public:
     /* 00 */ uint8_t base_type_index;
     /* 01 */ uint8_t def_entry_index;
     /* 02 */ uint8_t weight;
-    /* 03 */ uint8_t unknown_a4;
+    /* 03 */ uint8_t unused;
     /* 04 */
 
     std::string str() const;
