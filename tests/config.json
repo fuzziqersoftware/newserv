@@ -47,6 +47,7 @@
     "Warp",
   ],
   "EnableSwitchAssistByDefault": false,
+  "BBExtendedToolShop": false,
   "RareNotificationsEnabledByDefault": false,
   "NotifyGameForItemPrimaryIdentifiersV1V2": [],
   "NotifyGameForItemPrimaryIdentifiersV3": [],

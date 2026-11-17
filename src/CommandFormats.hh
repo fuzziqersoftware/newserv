@@ -5651,14 +5651,13 @@ struct G_MapData_Ep3_6xB6x41 {
 // - Weapon shop: up to 16 items allowed
 // - Armor shop: up to 21 items allowed
 
-struct G_ShopContents_BB_6xB6 {
+struct G_ShopContentsHeader_BB_6xB6 {
   G_UnusedHeader header;
   uint8_t shop_type = 0; // 0 = tool shop, 1 = weapon shop, 2 = armor shop
   uint8_t num_items = 0;
   le_uint16_t unused = 0;
-  // Note: data2d of these entries should be the price
-  parray<ItemData, 21> item_datas;
-} __packed_ws__(G_ShopContents_BB_6xB6, 0x1AC);
+  // A list of ItemDatas follows here, with each one's data2d set to the item's price
+} __packed_ws__(G_ShopContentsHeader_BB_6xB6, 8);
 
 // 6xB7: Alias for 6xB3 (Episode 3 Trial Edition)
 // This command behaves exactly the same as 6xB3. This alias exists only in Episode 3 Trial Edition; it was removed in

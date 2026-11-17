@@ -69,6 +69,30 @@ ItemData::ItemData(uint64_t first, uint64_t second) {
   this->data2d = phosg::bswap32(second & 0xFFFFFFFF);
 }
 
+ItemData::ItemData(std::initializer_list<uint8_t> data) {
+  if (data.size() > 16) {
+    throw std::logic_error("Too much data for ItemData construction");
+  }
+  size_t data1_bytes_specified = std::min<size_t>(data.size(), this->data1.size());
+  for (size_t z = 0; z < data1_bytes_specified; z++) {
+    this->data1[z] = data.begin()[z];
+  }
+  for (size_t z = data1_bytes_specified; z < this->data1.size(); z++) {
+    this->data1[z] = 0;
+  }
+  if (data.size() > 12) {
+    size_t data2_bytes_specified = data.size() - 12;
+    for (size_t z = 0; z < data2_bytes_specified; z++) {
+      this->data2[z] = data.begin()[z + 12];
+    }
+    for (size_t z = data2_bytes_specified; z < this->data2.size(); z++) {
+      this->data2[z] = 0;
+    }
+  } else {
+    this->data2d = 0;
+  }
+}
+
 ItemData& ItemData::operator=(const ItemData& other) {
   this->data1d = other.data1d;
   this->id = other.id;

@@ -1199,7 +1199,9 @@ std::vector<ItemData> ItemCreator::generate_tool_shop_contents(size_t player_lev
   std::vector<ItemData> shop;
   this->generate_common_tool_shop_recovery_items(shop, player_level, extended);
   this->generate_rare_tool_shop_recovery_items(shop, player_level, extended);
-  this->generate_tool_shop_tech_disks(shop, player_level, (shop.size() < max_items) ? (max_items - shop.size()) : 0);
+  if (shop.size() < max_items) {
+    this->generate_tool_shop_tech_disks(shop, player_level, max_items - shop.size());
+  }
   sort(shop.begin(), shop.end(), ItemData::compare_for_sort);
   return shop;
 }
@@ -1221,40 +1223,43 @@ size_t ItemCreator::get_table_index_for_tool_shop(size_t player_level) {
 void ItemCreator::generate_common_tool_shop_recovery_items(
     std::vector<ItemData>& shop, size_t player_level, bool extended) {
   if (extended) {
-    // In the extended shop, all of the common recovery items (Monomate through Trap Vision) are sold at all levels
-    for (size_t entry = 0x00; entry <= 0x0C; entry++) {
-      auto& item = shop.emplace_back();
-      item.data1[0] = 3;
-      item.data1[1] = ToolShopRandomSet::item_defs[entry].first;
-      item.data1[2] = ToolShopRandomSet::item_defs[entry].second;
-    }
-    return;
-  }
+    // In the extended shop, all of the common recovery items are sold at all levels
+    shop.emplace_back(0x0300000000000000); // Monomate
+    shop.emplace_back(0x0300010000000000); // Dimate
+    shop.emplace_back(0x0300020000000000); // Trimate
+    shop.emplace_back(0x0301000000000000); // Monofluid
+    shop.emplace_back(0x0301010000000000); // Difluid
+    shop.emplace_back(0x0301020000000000); // Trifluid
+    shop.emplace_back(0x0306000000000000); // Antidote
+    shop.emplace_back(0x0306010000000000); // Antiparalysis
+    shop.emplace_back(0x0303000000000000); // Sol Atomizer
+    shop.emplace_back(0x0304000000000000); // Moon Atomizer
+    shop.emplace_back(0x0305000000000000); // Star Atomizer
+    shop.emplace_back(0x0307000000000000); // Telepipe
+    shop.emplace_back(0x0308000000000000); // Trap Vision
 
-  size_t table_index;
-  if (player_level < 11) {
-    table_index = 0;
-  } else if (player_level < 26) {
-    table_index = 1;
-  } else if (player_level < 45) {
-    table_index = 2;
-  } else if (player_level < 61) {
-    table_index = 3;
-  } else if (player_level < 100) {
-    table_index = 4;
   } else {
-    table_index = 5;
-  }
-
-  for (const auto& entry : this->tool_random_set->common_recovery_table.at(table_index)) {
-    if (entry == 0x0F) {
-      continue;
+    size_t table_index;
+    if (player_level < 11) {
+      table_index = 0;
+    } else if (player_level < 26) {
+      table_index = 1;
+    } else if (player_level < 45) {
+      table_index = 2;
+    } else if (player_level < 61) {
+      table_index = 3;
+    } else if (player_level < 100) {
+      table_index = 4;
+    } else {
+      table_index = 5;
     }
 
-    auto& item = shop.emplace_back();
-    item.data1[0] = 3;
-    item.data1[1] = ToolShopRandomSet::item_defs[entry].first;
-    item.data1[2] = ToolShopRandomSet::item_defs[entry].second;
+    for (const auto& entry_index : this->tool_random_set->common_recovery_table.at(table_index)) {
+      const auto& def = ToolShopRandomSet::item_defs[entry_index];
+      if (def.first != 0xFF) {
+        shop.emplace_back(ItemData{0x03, def.first, def.second});
+      }
+    }
   }
 }
 
@@ -1278,16 +1283,15 @@ void ItemCreator::generate_rare_tool_shop_recovery_items(
         effective_num_items--;
       }
     } else {
-      ItemData item;
-      item.data1[0] = 3;
-      item.data1[1] = ToolShopRandomSet::item_defs[type].first;
-      item.data1[2] = ToolShopRandomSet::item_defs[type].second;
+      const auto& def = ToolShopRandomSet::item_defs[type];
+      ItemData item({3, def.first, def.second});
       if (this->shop_does_not_contain_duplicate_item_by_data1_0_1_2(shop, item)) {
         shop.emplace_back(std::move(item));
         items_generated++;
       } else if (extended) {
-        // Most of the rare recovery items are already in the extended shop; if we kept looking for one that isn't
-        // there, we would almost always end up with a Monogrinder (or run out of items entirely)
+        // Most of the rare recovery items are already in the extended shop. If we kept looking for one that isn't
+        // there, we would almost always end up with a Monogrinder (or run out of items entirely), so count this one as
+        // already generated and don't add it again.
         items_generated++;
       }
     }

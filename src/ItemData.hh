@@ -144,6 +144,7 @@ struct ItemData {
   ItemData();
   ItemData(const ItemData& other);
   ItemData(uint64_t first, uint64_t second = 0);
+  ItemData(std::initializer_list<uint8_t> data);
   ItemData& operator=(const ItemData& other);
 
   bool operator==(const ItemData& other) const;
