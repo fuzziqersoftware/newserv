@@ -320,7 +320,7 @@ wa_patch2_start:
   and       eax, 0x4F
 wa_patch2_end:
 
-  .versions 50YJ 59NL 59NL
+  .versions 50YJ 59NJ 59NL
 
   .data     <VERS 0x0076D164 0x0077422C 0x00773450>
   .data     (wa_patch1_end - wa_patch1_start)
