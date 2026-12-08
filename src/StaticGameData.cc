@@ -8,7 +8,8 @@ bool episode_has_arpg_semantics(Episode ep) {
   return (ep == Episode::EP1) || (ep == Episode::EP2) || (ep == Episode::EP4);
 }
 
-const char* name_for_episode(Episode ep) {
+template <>
+const char* phosg::name_for_enum<Episode>(Episode ep) {
   switch (ep) {
     case Episode::NONE:
       return "No episode";
@@ -40,7 +41,8 @@ const char* token_name_for_episode(Episode ep) {
   }
 }
 
-Episode episode_for_name(const std::string& name) {
+template <>
+Episode phosg::enum_for_name<Episode>(const std::string& name) {
   if ((name == "Episode1") || (name == "Episode 1") || (name == "Ep1") || (name == "ep1")) {
     return Episode::EP1;
   } else if ((name == "Episode2") || (name == "Episode 2") || (name == "Ep2") || (name == "ep2")) {
@@ -82,7 +84,8 @@ const char* abbreviation_for_episode(Episode ep) {
   }
 }
 
-const char* name_for_mode(GameMode mode) {
+template <>
+const char* phosg::name_for_enum<GameMode>(GameMode mode) {
   switch (mode) {
     case GameMode::NORMAL:
       return "Normal";
@@ -370,7 +373,8 @@ bool char_class_is_force(uint8_t cls) {
   return class_flags.at(cls) & ClassFlag::FORCE;
 }
 
-const char* name_for_difficulty(Difficulty difficulty) {
+template <>
+const char* phosg::name_for_enum<Difficulty>(Difficulty difficulty) {
   static const std::array<const char*, 4> names{"Normal", "Hard", "Very Hard", "Ultimate"};
   return (static_cast<size_t>(difficulty) >= names.size()) ? "Unknown" : names[static_cast<size_t>(difficulty)];
 }
@@ -384,7 +388,8 @@ char abbreviation_for_difficulty(Difficulty difficulty) {
   return (static_cast<size_t>(difficulty) >= 4) ? '?' : "NHVU"[static_cast<size_t>(difficulty)];
 }
 
-Difficulty difficulty_for_name(const std::string& name) {
+template <>
+Difficulty phosg::enum_for_name<Difficulty>(const std::string& name) {
   std::string lower_name = phosg::tolower(name);
   if ((lower_name == "n") || (lower_name == "nml") || (lower_name == "normal")) {
     return Difficulty::NORMAL;
@@ -399,7 +404,8 @@ Difficulty difficulty_for_name(const std::string& name) {
   }
 }
 
-const char* name_for_language(Language language) {
+template <>
+const char* phosg::name_for_enum<Language>(Language language) {
   std::array<const char*, 8> names = {
       "Japanese", "English", "German", "French", "Spanish", "Simplified Chinese", "Traditional Chinese", "Korean"};
   size_t lang_index = static_cast<size_t>(language);
@@ -442,7 +448,8 @@ Language language_for_char(char language_char) {
   }
 }
 
-Language language_for_name(const std::string& name) {
+template <>
+Language phosg::enum_for_name<Language>(const std::string& name) {
   if (name.size() == 1) {
     return language_for_char(name[0]);
   }
@@ -611,6 +618,37 @@ const FloorDefinition& FloorDefinition::get(Episode episode, uint8_t floor) {
   }
 }
 
+const FloorDefinition& FloorDefinition::get_by_area(Episode episode, uint8_t area) {
+  switch (episode) {
+    case Episode::EP1:
+      if (area > FloorDefinition::EP1_LAST_FLOOR) {
+        throw std::runtime_error("invalid floor number");
+      }
+      return floor_defs.at(area);
+    case Episode::EP2:
+      if (area == 0x00) { // GC NTE has Ep1 Pioneer 2 in Ep2
+        return floor_defs[0];
+      } else if ((area < EP2_FIRST_FLOOR) || (area > EP2_LAST_FLOOR)) {
+        throw std::runtime_error("invalid floor number");
+      }
+      return floor_defs.at(area);
+    case Episode::EP4:
+      if ((area < EP4_FIRST_FLOOR) || (area > EP4_LAST_FLOOR)) {
+        throw std::runtime_error("invalid floor number");
+      }
+      // For some reason, Pioneer 2 is out of order in Ep4; the area numbers are ordered 2D, then 24-2C, then 2E
+      if (area == 0x2D) {
+        return floor_defs.at(0x24);
+      } else if (area == 0x2E) {
+        return floor_defs.at(0x2E);
+      } else {
+        return floor_defs.at(area + 1);
+      }
+    default:
+      throw std::logic_error("invalid episode");
+  }
+}
+
 const FloorDefinition& FloorDefinition::get_by_drop_area_norm(Episode episode, uint8_t area_norm) {
   switch (episode) {
     case Episode::EP1:
@@ -653,18 +691,6 @@ const FloorDefinition& FloorDefinition::get(Episode episode, const std::string& 
     }
     default:
       throw std::logic_error("invalid episode");
-  }
-}
-
-size_t FloorDefinition::limit_for_episode(Episode ep) {
-  switch (ep) {
-    case Episode::EP1:
-    case Episode::EP2:
-      return 0x12;
-    case Episode::EP4:
-      return 0x0B;
-    default:
-      return 0x00;
   }
 }
 

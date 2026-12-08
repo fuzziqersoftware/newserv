@@ -21,7 +21,8 @@
 #include "TextIndex.hh"
 
 std::shared_ptr<ServerState> ServerState::create_shared(std::shared_ptr<DataIndex> data, bool is_replay) {
-  std::shared_ptr<ServerState> s(new ServerState());
+  // Can't use std::make_shared here because the constructor is not public
+  std::shared_ptr<ServerState> s{new ServerState()};
   s->data = data;
   s->io_context = std::make_shared<asio::io_context>(1);
   if (s->data->num_worker_threads > 0) {
@@ -145,29 +146,21 @@ bool ServerState::change_client_lobby(
 }
 
 void ServerState::send_lobby_join_notifications(std::shared_ptr<Lobby> l, std::shared_ptr<Client> joining_client) {
-  for (auto& other_client : l->clients) {
-    if (!other_client) {
-      continue;
-    } else if (other_client == joining_client) {
+  for (const auto& other_client : l->iter_clients()) {
+    if (other_client == joining_client) {
       send_join_lobby(joining_client, l);
     } else {
       send_player_join_notification(other_client, l, joining_client);
     }
   }
-  for (auto& watcher_l : l->watcher_lobbies) {
-    for (auto& watcher_c : watcher_l->clients) {
-      if (!watcher_c) {
-        continue;
-      }
+  for (const auto& watcher_l : l->watcher_lobbies) {
+    for (const auto& watcher_c : watcher_l->iter_clients()) {
       send_player_join_notification(watcher_c, watcher_l, joining_client);
     }
   }
 
   if (l->is_game()) {
-    for (auto lc : l->clients) {
-      if (!lc || (lc == joining_client)) {
-        continue;
-      }
+    for (const auto& lc : l->iter_clients_except(joining_client)) {
       if (lc->lobby_client_id == l->leader_id) {
         l->log.info_f("Expecting {} to send game state to {}", lc->channel->name, joining_client->channel->name);
         lc->expected_game_state_sync_commands.emplace(0x6B00 | (joining_client->lobby_client_id));
@@ -204,25 +197,21 @@ std::shared_ptr<Lobby> ServerState::create_lobby(bool is_game) {
   while (this->id_to_lobby.count(this->next_lobby_id)) {
     this->next_lobby_id++;
   }
-  auto l = std::make_shared<Lobby>(this->shared_from_this(), this->next_lobby_id++, is_game);
+  auto l = std::make_shared<Lobby>(this, this->next_lobby_id++, is_game);
   this->id_to_lobby.emplace(l->lobby_id, l);
   l->idle_timeout_usecs = this->data->persistent_game_idle_timeout_usecs;
 
-  send_http_event_notif(this, HTTPEventType::CREATE_LOBBY, [&]() {
-    return std::make_shared<phosg::JSON>(phosg::JSON::dict({{"ID", l->lobby_id}, {"IsGame", is_game}}));
-  });
+  this->events.on_create_lobby(EventSource{.lobby_id = l->lobby_id}, is_game);
   return l;
 }
 
-void ServerState::remove_lobby(std::shared_ptr<Lobby> l) {
-  auto lobby_it = this->id_to_lobby.find(l->lobby_id);
+void ServerState::delete_lobby(uint32_t lobby_id) {
+  auto lobby_it = this->id_to_lobby.find(lobby_id);
   if (lobby_it == this->id_to_lobby.end()) {
     throw std::logic_error("lobby not registered");
   }
-  if (lobby_it->second != l) {
-    throw std::logic_error("incorrect lobby ID in registry");
-  }
 
+  auto& l = lobby_it->second;
   if (l->check_flag(Lobby::Flag::IS_SPECTATOR_TEAM)) {
     auto primary_l = l->watched_lobby.lock();
     if (primary_l) {
@@ -236,19 +225,18 @@ void ServerState::remove_lobby(std::shared_ptr<Lobby> l) {
     send_ep3_disband_watcher_lobbies(l);
   }
 
-  send_http_event_notif(this, HTTPEventType::DESTROY_LOBBY, [&]() {
-    return std::make_shared<phosg::JSON>(phosg::JSON::dict({{"ID", l->lobby_id}}));
-  });
+  this->events.on_destroy_lobby(EventSource{.lobby_id = l->lobby_id});
 
   l->log.info_f("Unlinking lobby from index");
   this->id_to_lobby.erase(lobby_it);
+  // `l` is now a broken reference; don't use it!
 }
 
 void ServerState::on_player_left_lobby(std::shared_ptr<Lobby> l, uint8_t leaving_client_id) {
   if (l->count_clients() > 0) {
     send_player_leave_notification(l, leaving_client_id);
   } else if (!l->check_flag(Lobby::Flag::PERSISTENT)) {
-    this->remove_lobby(l);
+    this->delete_lobby(l->lobby_id);
   }
 }
 
@@ -299,7 +287,7 @@ void ServerState::load_ep3_tournament_state() {
   const std::string& tournament_state_filename = "system/ep3/tournament-state.json";
   this->ep3_tournament_index = std::make_shared<Episode3::TournamentIndex>(
       this->data->ep3_map_index, this->data->ep3_com_deck_index, tournament_state_filename);
-  this->ep3_tournament_index->link_all_clients(this->shared_from_this());
+  this->ep3_tournament_index->link_all_clients(this);
 }
 
 void ServerState::create_default_lobbies() {
@@ -379,7 +367,7 @@ void ServerState::reset_between_replays() {
   }
   for (const auto& l : lobbies_to_delete) {
     phosg::log_warning_f("Previous replay left a game open ({:08X}); destroying it", l->lobby_id);
-    this->remove_lobby(l);
+    this->delete_lobby(l->lobby_id);
   }
 }
 

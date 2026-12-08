@@ -85,7 +85,7 @@ struct ProxySession {
   std::string bb_stream_file_data; // Only used if save files is enabled
   size_t bb_stream_file_data_received = 0;
 
-  void set_drop_mode(std::shared_ptr<ServerState> s, Version version, int64_t override_random_seed, ProxyDropMode new_mode);
+  void set_drop_mode(ServerState* s, Version version, int64_t override_random_seed, ProxyDropMode new_mode);
 
   void clear_lobby_players(size_t num_slots);
 };

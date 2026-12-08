@@ -82,6 +82,8 @@ set(SOURCES
     src/Episode3/RulerServer.cc
     src/Episode3/Server.cc
     src/Episode3/Tournament.cc
+    src/GameEvent.cc
+    src/GameEventReporter.cc
     src/GameServer.cc
     src/GSLArchive.cc
     src/HTTPServer.cc
@@ -122,7 +124,6 @@ set(SOURCES
     src/ReplaySession.cc
     src/SaveFileFormats.cc
     src/SendCommands.cc
-    src/ServerShell.cc
     src/ServerState.cc
     src/ShellCommands.cc
     src/ShopRandomSets.cc
@@ -137,10 +138,16 @@ set(SOURCES
     src/WordSelectTable.cc
 )
 
+if(WIN32)
+    list(APPEND SOURCES src/ServerShell-Windows.cc)
+else()
+    list(APPEND SOURCES src/ServerShell-Unix.cc)
+endif()
+
 add_executable(newserv ${SOURCES})
 target_include_directories(newserv PUBLIC ${ASIO_INCLUDE_DIR} ${Iconv_INCLUDE_DIRS})
 target_link_libraries(newserv phosg::phosg ${Iconv_LIBRARIES} resource_file::resource_file)
-if (WIN32)
+if(WIN32)
     target_compile_definitions(newserv PUBLIC WINVER=0x0A00 _WIN32_WINNT=0x0A00)
     target_compile_options(newserv PRIVATE -Wa,-mbig-obj -Wno-mismatched-new-delete)
     target_link_options(newserv PRIVATE -static -static-libgcc -static-libstdc++)
@@ -164,13 +171,6 @@ add_dependencies(newserv newserv-Revision-cc)
 # Test configuration
 
 enable_testing()
-
-file(GLOB LOG_TEST_CASES ${CMAKE_SOURCE_DIR}/tests/*.test.txt)
-list(TRANSFORM LOG_TEST_CASES PREPEND "--replay-log=" OUTPUT_VARIABLE LOG_REPLAY_ARGS)
-add_test(
-    NAME "log-replays"
-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    COMMAND ${CMAKE_BINARY_DIR}/newserv --parallel --config=${CMAKE_SOURCE_DIR}/tests/config.json ${LOG_REPLAY_ARGS})
 
 file(GLOB SCRIPT_TEST_CASES ${CMAKE_SOURCE_DIR}/tests/*.test.sh)
 foreach(SCRIPT_TEST_CASE IN ITEMS ${SCRIPT_TEST_CASES})

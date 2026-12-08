@@ -12,7 +12,7 @@
 #include "ServerState.hh"
 #include "StaticGameData.hh"
 
-SignalWatcher::SignalWatcher(std::shared_ptr<ServerState> state)
+SignalWatcher::SignalWatcher(ServerState* state)
     : log("[SignalWatcher] "), state(state), signals(*this->state->io_context) {
   asio::co_spawn(*this->state->io_context, this->signal_handler_task(), asio::detached);
 }
@@ -21,6 +21,9 @@ asio::awaitable<void> SignalWatcher::signal_handler_task() {
 #ifndef PHOSG_WINDOWS
   this->signals.add(SIGUSR1);
   this->signals.add(SIGUSR2);
+  this->signals.add(SIGINT);
+  this->signals.add(SIGTERM);
+  this->signals.add(SIGQUIT);
   for (;;) {
     int signum = co_await this->signals.async_wait(asio::use_awaitable);
     switch (signum) {
@@ -50,6 +53,12 @@ asio::awaitable<void> SignalWatcher::signal_handler_task() {
           phosg::fwrite_fmt(stderr, "FAILED: {}\n", e.what());
           phosg::fwrite_fmt(stderr, "Some configuration may have been reloaded. Fix the underlying issue and try again.\n");
         }
+        break;
+      case SIGINT:
+      case SIGTERM:
+      case SIGQUIT:
+        this->log.info_f("Received shutdown signal");
+        this->state->io_context->stop();
         break;
       default:
         this->log.warning_f("Unknown signal received: {}", signum);

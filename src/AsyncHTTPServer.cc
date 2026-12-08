@@ -82,33 +82,35 @@ static const std::unordered_map<int, const char*> explanation_for_response_code{
     {599, "Network Connect Timeout Error"},
 };
 
-HTTPRequest::Method HTTPRequest::http_method_for_name(const std::string& name) {
+template <>
+HTTPRequest::Method phosg::enum_for_name<HTTPRequest::Method>(const std::string& name) {
   if (name == "GET") {
-    return Method::GET;
+    return HTTPRequest::Method::GET;
   } else if (name == "POST") {
-    return Method::POST;
+    return HTTPRequest::Method::POST;
   } else if (name == "DELETE") {
-    return Method::DELETE;
+    return HTTPRequest::Method::DELETE;
   } else if (name == "HEAD") {
-    return Method::HEAD;
+    return HTTPRequest::Method::HEAD;
   } else if (name == "PATCH") {
-    return Method::PATCH;
+    return HTTPRequest::Method::PATCH;
   } else if (name == "PUT") {
-    return Method::PUT;
+    return HTTPRequest::Method::PUT;
   } else if (name == "UPDATE") {
-    return Method::UPDATE;
+    return HTTPRequest::Method::UPDATE;
   } else if (name == "OPTIONS") {
-    return Method::OPTIONS;
+    return HTTPRequest::Method::OPTIONS;
   } else if (name == "CONNECT") {
-    return Method::CONNECT;
+    return HTTPRequest::Method::CONNECT;
   } else if (name == "TRACE") {
-    return Method::TRACE;
+    return HTTPRequest::Method::TRACE;
   } else {
     throw HTTPError(400, "Unknown request method");
   }
 }
 
-const char* HTTPRequest::name_for_http_method(Method method) {
+template <>
+const char* phosg::name_for_enum<HTTPRequest::Method>(HTTPRequest::Method method) {
   switch (method) {
     case HTTPRequest::Method::GET:
       return "GET";
@@ -183,17 +185,25 @@ static void url_decode_inplace(std::string& s) {
 }
 
 HTTPClient::HTTPClient(asio::ip::tcp::socket&& sock)
-    : r(std::move(sock)), send_buffer_nonempty_signal(r.get_socket().get_executor()) {}
+    : r(std::move(sock)), send_buffer_nonempty_signal(r.get_stream().get_executor()) {}
 
 asio::awaitable<HTTPRequest> HTTPClient::recv_http_request(size_t max_line_size, size_t max_body_size) {
   HTTPRequest req;
   std::string request_line = co_await this->r.read_line("\n", max_line_size);
+  if (request_line.ends_with('\n')) {
+    request_line.pop_back();
+  }
   if (request_line.ends_with('\r')) {
     request_line.pop_back();
   }
   auto line_tokens = phosg::split(request_line, ' ');
   if (line_tokens.size() != 3) {
-    throw std::runtime_error("invalid HTTP request line");
+    if (request_line.size() > 0x100) {
+      std::string_view v{request_line};
+      throw std::runtime_error(std::format("Invalid HTTP request line: {}...", phosg::format_data_string(v.substr(0, 0x100))));
+    } else {
+      throw std::runtime_error(std::format("Invalid HTTP request line: {}", phosg::format_data_string(request_line)));
+    }
   }
   const auto& method_token = line_tokens[0];
   if (method_token == "GET") {
@@ -258,6 +268,9 @@ asio::awaitable<HTTPRequest> HTTPClient::recv_http_request(size_t max_line_size,
   auto prev_header_it = req.headers.end();
   for (;;) {
     std::string line = co_await this->r.read_line("\n", max_line_size);
+    if (line.ends_with('\n')) {
+      line.pop_back();
+    }
     if (line.ends_with('\r')) {
       line.pop_back();
     }
@@ -291,6 +304,9 @@ asio::awaitable<HTTPRequest> HTTPClient::recv_http_request(size_t max_line_size,
     size_t total_data_bytes = 0;
     for (;;) {
       auto line = co_await this->r.read_line("\n", 0x20);
+      if (line.ends_with('\n')) {
+        line.pop_back();
+      }
       if (line.ends_with('\r')) {
         line.pop_back();
       }
@@ -305,7 +321,7 @@ asio::awaitable<HTTPRequest> HTTPClient::recv_http_request(size_t max_line_size,
       }
       chunks.emplace_back(co_await this->r.read_data(chunk_size));
       auto after_chunk_data = co_await this->r.read_line("\r\n", 0x20);
-      if (!after_chunk_data.empty()) {
+      if (after_chunk_data != "\r\n") {
         throw HTTPError(400, "Incorrect trailing sequence after chunk data");
       }
       if (chunk_size == 0) {
@@ -358,14 +374,14 @@ asio::awaitable<void> HTTPClient::send_http_response(const HTTPResponse& resp) {
     bufs.emplace_back(asio::const_buffer(resp.data.data(), resp.data.size()));
   }
 
-  co_await asio::async_write(this->r.get_socket(), bufs, asio::use_awaitable);
+  co_await asio::async_write(this->r.get_stream(), bufs, asio::use_awaitable);
 }
 
 asio::awaitable<WebSocketMessage> HTTPClient::recv_websocket_message(size_t max_data_size) {
   WebSocketMessage prev_msg;
   bool prev_msg_present = false;
 
-  while (!this->should_disconnect && this->r.get_socket().is_open()) {
+  while (!this->should_disconnect && this->r.get_stream().is_open()) {
     WebSocketMessage msg;
 
     // We need at most 10 bytes to determine if there's a valid frame, or as little as 2
@@ -499,7 +515,7 @@ void HTTPClient::send_websocket_message(std::shared_ptr<const std::string> data,
 void HTTPClient::enable_websockets() {
   this->is_websocket = true;
   asio::co_spawn(
-      this->r.get_socket().get_executor(), HTTPClient::websocket_send_task(this->shared_from_this()), asio::detached);
+      this->r.get_stream().get_executor(), HTTPClient::websocket_send_task(this->shared_from_this()), asio::detached);
 }
 
 void HTTPClient::disconnect() {
@@ -512,7 +528,7 @@ void HTTPClient::disconnect() {
 }
 
 asio::awaitable<void> HTTPClient::websocket_send_task(std::shared_ptr<HTTPClient> client) {
-  while (client->r.get_socket().is_open()) {
+  while (client->r.get_stream().is_open()) {
     std::deque<std::variant<std::string, std::shared_ptr<const std::string>>> to_send;
     to_send.swap(client->outbound_data);
 
@@ -528,13 +544,13 @@ asio::awaitable<void> HTTPClient::websocket_send_task(std::shared_ptr<HTTPClient
           bufs.emplace_back(asio::buffer(str->data(), str->size()));
         }
       }
-      co_await asio::async_write(client->r.get_socket(), bufs, asio::use_awaitable);
+      co_await asio::async_write(client->r.get_stream(), bufs, asio::use_awaitable);
       to_send.clear();
     }
 
     if (client->outbound_data.empty()) {
       if (client->should_disconnect) {
-        client->r.get_socket().close();
+        client->r.get_stream().close();
       } else {
         client->send_buffer_nonempty_signal.clear();
         co_await client->send_buffer_nonempty_signal.wait();

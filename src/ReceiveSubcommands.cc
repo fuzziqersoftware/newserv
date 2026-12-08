@@ -241,7 +241,7 @@ static void forward_subcommand(std::shared_ptr<Client> c, SubcommandMessage& msg
     if (msg.flag >= l->max_clients) {
       return;
     }
-    auto target = l->clients[msg.flag];
+    const auto& target = l->clients[msg.flag];
     if (!target) {
       return;
     }
@@ -249,19 +249,18 @@ static void forward_subcommand(std::shared_ptr<Client> c, SubcommandMessage& msg
 
   } else {
     if (command_is_ep3) {
-      for (auto& lc : l->clients) {
-        if (!lc || (lc == c) || !is_ep3(lc->version())) {
-          continue;
+      for (const auto& lc : l->iter_clients_except(c)) {
+        if (is_ep3(lc->version())) {
+          send_to_client(lc);
         }
-        send_to_client(lc);
       }
       if ((msg.command == 0xCB) &&
           l->check_flag(Lobby::Flag::IS_SPECTATOR_TEAM) &&
           (def_flags & SDF::ALLOW_FORWARD_TO_WATCHED_LOBBY)) {
         auto watched_lobby = l->watched_lobby.lock();
         if (watched_lobby) {
-          for (auto& lc : watched_lobby->clients) {
-            if (lc && is_ep3(lc->version())) {
+          for (const auto& lc : watched_lobby->iter_clients()) {
+            if (is_ep3(lc->version())) {
               send_to_client(lc);
             }
           }
@@ -269,10 +268,8 @@ static void forward_subcommand(std::shared_ptr<Client> c, SubcommandMessage& msg
       }
 
     } else {
-      for (auto& lc : l->clients) {
-        if (lc && (lc != c)) {
-          send_to_client(lc);
-        }
+      for (const auto& lc : l->iter_clients_except(c)) {
+        send_to_client(lc);
       }
     }
 
@@ -282,8 +279,8 @@ static void forward_subcommand(std::shared_ptr<Client> c, SubcommandMessage& msg
     if ((l->ep3_server && (l->ep3_server->setup_phase != Episode3::SetupPhase::REGISTRATION)) ||
         (def_flags & SDF::ALWAYS_FORWARD_TO_WATCHERS)) {
       for (const auto& watcher_lobby : l->watcher_lobbies) {
-        for (auto& target : watcher_lobby->clients) {
-          if (target && is_ep3(target->version())) {
+        for (const auto& target : watcher_lobby->iter_clients()) {
+          if (is_ep3(target->version())) {
             send_to_client(target);
           }
         }
@@ -350,17 +347,14 @@ void forward_subcommand_with_item_transcode_t(std::shared_ptr<Client> c, uint8_t
   }
 
   auto l = c->require_lobby();
-  auto s = c->require_server_state();
-  for (auto& lc : l->clients) {
-    if (!lc || lc == c) {
-      continue;
-    }
+  for (const auto& lc : l->iter_clients_except(c)) {
     if (c->version() != lc->version()) {
       CmdT out_cmd = cmd;
       out_cmd.header.subcommand = translate_subcommand_number(lc->version(), c->version(), out_cmd.header.subcommand);
       if (out_cmd.header.subcommand) {
         out_cmd.item_data.decode_for_version(c->version());
-        out_cmd.item_data.encode_for_version(lc->version(), s->data->item_parameter_table_for_encode(lc->version()));
+        out_cmd.item_data.encode_for_version(
+            lc->version(), c->s->data->item_parameter_table_for_encode(lc->version()));
         send_command_t(lc, command, flag, out_cmd);
       } else {
         lc->log.info_f("Subcommand cannot be translated to client\'s version");
@@ -377,14 +371,13 @@ void forward_subcommand_with_entity_id_transcode_t(std::shared_ptr<Client> c, Su
   if (command_is_private(msg.command)) {
     throw std::runtime_error("entity subcommand sent via private command");
   }
-
-  auto& cmd = msg.check_size_t<CmdT>();
-
   auto l = c->require_lobby();
   if (!l->is_game()) {
     throw std::runtime_error("command cannot be used outside of a game");
   }
 
+  // Make a copy of cmd since we'll modify it for other versions during the loop below
+  CmdT cmd = msg.check_size_t<CmdT>();
   le_uint16_t& cmd_entity_id = *reinterpret_cast<le_uint16_t*>(reinterpret_cast<uint8_t*>(&cmd) + EntityIDOffset);
 
   std::shared_ptr<const MapState::EnemyState> ene_st;
@@ -395,12 +388,10 @@ void forward_subcommand_with_entity_id_transcode_t(std::shared_ptr<Client> c, Su
     obj_st = l->map_state->object_state_for_index(c->version(), cmd_entity_id - 0x4000);
   }
 
-  for (auto& lc : l->clients) {
-    if (!lc || lc == c) {
-      continue;
-    }
+  uint8_t original_subcommand = cmd.header.subcommand;
+  for (const auto& lc : l->iter_clients_except(c)) {
     if (c->version() != lc->version()) {
-      cmd.header.subcommand = translate_subcommand_number(lc->version(), c->version(), cmd.header.subcommand);
+      cmd.header.subcommand = translate_subcommand_number(lc->version(), c->version(), original_subcommand);
       if (cmd.header.subcommand) {
         bool should_forward = true;
         if (ene_st) {
@@ -416,8 +407,8 @@ void forward_subcommand_with_entity_id_transcode_t(std::shared_ptr<Client> c, Su
       } else {
         lc->log.info_f("Subcommand cannot be translated to client\'s version");
       }
-    } else {
-      send_command_t(lc, msg.command, msg.flag, cmd);
+    } else { // Same version as sender; send the unmodified command
+      lc->channel->send(msg.command, msg.flag, msg.data, msg.size);
     }
   }
 }
@@ -467,10 +458,7 @@ void forward_subcommand_with_entity_targets_transcode_and_track_hits_t(
     }
   }
 
-  for (auto& lc : l->clients) {
-    if (!lc || lc == c) {
-      continue;
-    }
+  for (const auto& lc : l->iter_clients_except(c)) {
     if (c->version() != lc->version()) {
       HeaderT out_header = header;
       std::vector<TargetEntry> out_targets;
@@ -954,7 +942,7 @@ Parsed6x70Data::Parsed6x70Data(
   this->name = cmd.visual.name.decode(this->language);
 }
 
-G_SyncPlayerDispAndInventory_DCNTE_6x70 Parsed6x70Data::as_dc_nte(std::shared_ptr<ServerState> s) const {
+G_SyncPlayerDispAndInventory_DCNTE_6x70 Parsed6x70Data::as_dc_nte(ServerState* s) const {
   G_SyncPlayerDispAndInventory_DCNTE_6x70 ret;
   ret.base = this->base;
   ret.unknown_a5 = this->unknown_a5_nte;
@@ -984,7 +972,7 @@ G_SyncPlayerDispAndInventory_DCNTE_6x70 Parsed6x70Data::as_dc_nte(std::shared_pt
   return ret;
 }
 
-G_SyncPlayerDispAndInventory_DC112000_6x70 Parsed6x70Data::as_dc_112000(std::shared_ptr<ServerState> s) const {
+G_SyncPlayerDispAndInventory_DC112000_6x70 Parsed6x70Data::as_dc_112000(ServerState* s) const {
   G_SyncPlayerDispAndInventory_DC112000_6x70 ret;
   ret.base = this->base;
   ret.bonus_hp_from_materials = this->bonus_hp_from_materials;
@@ -1015,7 +1003,7 @@ G_SyncPlayerDispAndInventory_DC112000_6x70 Parsed6x70Data::as_dc_112000(std::sha
   return ret;
 }
 
-G_SyncPlayerDispAndInventory_DC_PC_6x70 Parsed6x70Data::as_dc_pc(std::shared_ptr<ServerState> s, Version to_version) const {
+G_SyncPlayerDispAndInventory_DC_PC_6x70 Parsed6x70Data::as_dc_pc(ServerState* s, Version to_version) const {
   G_SyncPlayerDispAndInventory_DC_PC_6x70 ret;
   ret.base = this->base_v1(false);
   ret.visual.name.encode(this->name, this->language);
@@ -1034,7 +1022,7 @@ G_SyncPlayerDispAndInventory_DC_PC_6x70 Parsed6x70Data::as_dc_pc(std::shared_ptr
   return ret;
 }
 
-G_SyncPlayerDispAndInventory_GC_6x70 Parsed6x70Data::as_gc_gcnte(std::shared_ptr<ServerState> s, Version to_version) const {
+G_SyncPlayerDispAndInventory_GC_6x70 Parsed6x70Data::as_gc_gcnte(ServerState* s, Version to_version) const {
   G_SyncPlayerDispAndInventory_GC_6x70 ret;
   ret.base = this->base_v1(!is_v1_or_v2(to_version));
   ret.visual.name.encode(this->name, this->language);
@@ -1058,7 +1046,7 @@ G_SyncPlayerDispAndInventory_GC_6x70 Parsed6x70Data::as_gc_gcnte(std::shared_ptr
   return ret;
 }
 
-G_SyncPlayerDispAndInventory_XB_6x70 Parsed6x70Data::as_xb(std::shared_ptr<ServerState> s) const {
+G_SyncPlayerDispAndInventory_XB_6x70 Parsed6x70Data::as_xb(ServerState* s) const {
   G_SyncPlayerDispAndInventory_XB_6x70 ret;
   ret.base = this->base_v1(true);
   ret.visual.name.encode(this->name, this->language);
@@ -1081,7 +1069,7 @@ G_SyncPlayerDispAndInventory_XB_6x70 Parsed6x70Data::as_xb(std::shared_ptr<Serve
   return ret;
 }
 
-G_SyncPlayerDispAndInventory_BB_6x70 Parsed6x70Data::as_bb(std::shared_ptr<ServerState> s, Language language) const {
+G_SyncPlayerDispAndInventory_BB_6x70 Parsed6x70Data::as_bb(ServerState* s, Language language) const {
   G_SyncPlayerDispAndInventory_BB_6x70 ret;
   ret.base = this->base_v1(true);
   ret.visual.guild_card_number.encode(std::format("{:10}", this->guild_card_number), language);
@@ -1245,7 +1233,6 @@ uint32_t Parsed6x70Data::get_player_flags(bool is_v3) const {
 }
 
 static void on_sync_joining_player_disp_and_inventory(std::shared_ptr<Client> c, SubcommandMessage& msg) {
-  auto s = c->require_server_state();
   check_expected_loading_command(c, msg);
 
   // In V1/V2 games, this command sometimes is sent after the new client has finished loading, so we don't check
@@ -1374,7 +1361,6 @@ static void on_forward_check_ep3_lobby(std::shared_ptr<Client> c, SubcommandMess
 static void on_ep3_battle_subs(std::shared_ptr<Client> c, SubcommandMessage& msg) {
   const auto& header = msg.check_size_t<G_CardBattleCommandHeader>(0xFFFF);
 
-  auto s = c->require_server_state();
   auto l = c->require_lobby();
   if (!l->is_game() || !l->is_ep3() || !l->ep3_server) {
     return;
@@ -1444,11 +1430,8 @@ static void on_ep3_battle_subs(std::shared_ptr<Client> c, SubcommandMessage& msg
     c->clear_flag(Client::Flag::EP3_ALLOW_6xBC);
   }
 
-  for (const auto& lc : l->clients) {
-    if (!lc || (lc == c)) {
-      continue;
-    }
-    if (!(s->data->ep3_behavior_flags & Episode3::BehaviorFlag::DISABLE_MASKING) &&
+  for (const auto& lc : l->iter_clients_except(c)) {
+    if (!(l->s->data->ep3_behavior_flags & Episode3::BehaviorFlag::DISABLE_MASKING) &&
         (lc->version() != Version::GC_EP3_NTE)) {
       set_mask_for_ep3_game_command(msg.data, msg.size, (phosg::random_object<uint32_t>() % 0xFF) + 1);
     }
@@ -1544,23 +1527,19 @@ static void on_word_select_t(std::shared_ptr<Client> c, SubcommandMessage& msg) 
       return;
     }
 
-    auto s = c->require_server_state();
     auto l = c->require_lobby();
     if (l->battle_record && l->battle_record->battle_in_progress()) {
       l->battle_record->add_command(Episode3::BattleRecord::Event::Type::GAME_COMMAND, msg.data, msg.size);
     }
 
+    // TODO: It'd be nice to not do shared_ptr atomic operations here
     std::unordered_set<std::shared_ptr<Client>> target_clients;
-    for (const auto& lc : l->clients) {
-      if (lc) {
-        target_clients.emplace(lc);
-      }
+    for (const auto& lc : l->iter_clients()) {
+      target_clients.emplace(lc);
     }
     for (const auto& watcher_l : l->watcher_lobbies) {
-      for (const auto& lc : watcher_l->clients) {
-        if (lc) {
-          target_clients.emplace(lc);
-        }
+      for (const auto& lc : watcher_l->iter_clients()) {
+        target_clients.emplace(lc);
       }
     }
     target_clients.erase(c);
@@ -1591,12 +1570,12 @@ static void on_word_select_t(std::shared_ptr<Client> c, SubcommandMessage& msg) 
         if (is_big_endian(lc->version())) {
           G_WordSelectBE_6x74 out_cmd = {
               subcommand, cmd.size, cmd.client_id.load(),
-              s->data->word_select_table->translate(cmd.message, from_version, lc_version)};
+              c->s->data->word_select_table->translate(cmd.message, from_version, lc_version)};
           send_command_t(lc, 0x60, 0x00, out_cmd);
         } else {
           G_WordSelect_6x74 out_cmd = {
               subcommand, cmd.size, cmd.client_id.load(),
-              s->data->word_select_table->translate(cmd.message, from_version, lc_version)};
+              c->s->data->word_select_table->translate(cmd.message, from_version, lc_version)};
           send_command_t(lc, 0x60, 0x00, out_cmd);
         }
 
@@ -1697,6 +1676,12 @@ static void on_player_died(std::shared_ptr<Client> c, SubcommandMessage& msg) {
   auto l = c->require_lobby();
   if (!l->is_game() || (cmd.header.client_id != c->lobby_client_id)) {
     return;
+  }
+
+  // Deaths only count if they don't occur during battle or challenge quests (free-play battle mode deaths do count,
+  // however, so we can't just check the game mode here)
+  if (!c->has_overlay()) {
+    c->character_file()->death_count++;
   }
 
   // Decrease MAG's synchro
@@ -1839,10 +1824,7 @@ static void on_switch_state_changed(std::shared_ptr<Client> c, SubcommandMessage
       }
       obj_st->game_flags |= 1;
 
-      for (auto lc : l->clients) {
-        if (!lc) {
-          continue;
-        }
+      for (const auto& lc : l->iter_clients()) {
         uint16_t object_index = l->map_state->index_for_object_state(lc->version(), obj_st);
         lc->log.info_f("Switch assist: door object K-{:03X} has index {:04X} on version {}",
             obj_st->k_id, object_index, phosg::name_for_enum(lc->version()));
@@ -1853,7 +1835,7 @@ static void on_switch_state_changed(std::shared_ptr<Client> c, SubcommandMessage
           cmd0B.header.entity_id = object_index | 0x4000;
           cmd0B.flags = obj_st->game_flags;
           cmd0B.object_index = object_index;
-          send_command_t(l, 0x60, 0x00, cmd0B);
+          send_command_t(lc, 0x60, 0x00, cmd0B);
         }
       }
     }
@@ -1862,7 +1844,6 @@ static void on_switch_state_changed(std::shared_ptr<Client> c, SubcommandMessage
   if (cmd.header.entity_id != 0xFFFF && c->check_flag(Client::Flag::DEBUG_ENABLED)) {
     const auto& obj_st = l->map_state->object_state_for_index(
         c->version(), cmd.switch_flag_floor, cmd.header.entity_id - 0x4000);
-    auto s = c->require_server_state();
     uint8_t area = l->area_for_floor(c->version(), c->floor);
     auto type_name = obj_st->type_name(c->version(), area);
     send_text_message_fmt(c, "$C5K-{:03X} A {}", obj_st->k_id, type_name);
@@ -1971,12 +1952,10 @@ static void on_set_animation_state(std::shared_ptr<Client> c, SubcommandMessage&
 
   G_SetAnimationState_6x52 other_cmd = cmd;
   other_cmd.animation = 0x000A - cmd.animation;
-  for (auto lc : l->clients) {
-    if (lc && (lc != c)) {
-      auto& out_cmd = (is_v1_or_v2(lc->version()) != c_is_v1_or_v2) ? other_cmd : cmd;
-      out_cmd.header.subcommand = translate_subcommand_number(lc->version(), Version::BB_V4, 0x52);
-      send_command_t(lc, msg.command, msg.flag, out_cmd);
-    }
+  for (const auto& lc : l->iter_clients_except(c)) {
+    auto& out_cmd = (is_v1_or_v2(lc->version()) != c_is_v1_or_v2) ? other_cmd : cmd;
+    out_cmd.header.subcommand = translate_subcommand_number(lc->version(), Version::BB_V4, 0x52);
+    send_command_t(lc, msg.command, msg.flag, out_cmd);
   }
 }
 
@@ -1990,18 +1969,16 @@ static void on_player_drop_item(std::shared_ptr<Client> c, SubcommandMessage& ms
     return;
   }
 
-  auto s = c->require_server_state();
   auto l = c->require_lobby();
   auto p = c->character_file();
-  auto [item, stack_was_split] = p->remove_item(cmd.item_id, 0, *s->data->item_stack_limits(c->version()));
+  auto [item, stack_was_split] = p->remove_item(cmd.item_id, 0, *c->s->data->item_stack_limits(c->version()));
   if (stack_was_split) {
     throw std::logic_error("Stack should not be split when entire stack was dropped");
   }
   l->add_item(cmd.floor, item, cmd.pos, nullptr, nullptr, 0x00F);
 
   if (l->log.should_log(phosg::LogLevel::L_INFO)) {
-    auto s = c->require_server_state();
-    auto name = s->data->describe_item(c->version(), item);
+    auto name = c->s->data->describe_item(c->version(), item);
     l->log.info_f("Player {} dropped item {:08X} ({}) at {}:({:g}, {:g})",
         cmd.header.client_id, cmd.item_id, name, cmd.floor, cmd.pos.x, cmd.pos.z);
     c->print_inventory();
@@ -2028,7 +2005,6 @@ static void on_create_inventory_item_t(std::shared_ptr<Client> c, SubcommandMess
   // because when NPCs use or equip items, we ignore the command since it has the wrong client ID.
   // TODO: This won't work if NPCs ever drop items that players can interact with. Presumably we would have to track
   // all NPCs' inventory items to handle that.
-  auto s = c->require_server_state();
   if (cmd.header.client_id != c->lobby_client_id) {
     // Don't allow creating items in other players' inventories, only in NPCs'
     if (l->clients.at(cmd.header.client_id)) {
@@ -2036,16 +2012,16 @@ static void on_create_inventory_item_t(std::shared_ptr<Client> c, SubcommandMess
     }
 
     if (l->log.should_log(phosg::LogLevel::L_INFO)) {
-      auto name = s->data->describe_item(c->version(), item);
+      auto name = c->s->data->describe_item(c->version(), item);
       l->log.info_f("Player {} created inventory item {:08X} ({}) in inventory of NPC {:02X}; ignoring",
           c->lobby_client_id, item.id, name, cmd.header.client_id);
     }
 
   } else {
-    c->character_file()->add_item(item, *s->data->item_stack_limits(c->version()));
+    c->character_file()->add_item(item, *c->s->data->item_stack_limits(c->version()));
 
     if (l->log.should_log(phosg::LogLevel::L_INFO)) {
-      auto name = s->data->describe_item(c->version(), item);
+      auto name = c->s->data->describe_item(c->version(), item);
       l->log.info_f("Player {} created inventory item {:08X} ({})", c->lobby_client_id, item.id, name);
       c->print_inventory();
     }
@@ -2085,8 +2061,7 @@ static void on_drop_partial_stack_t(std::shared_ptr<Client> c, SubcommandMessage
   l->add_item(cmd.floor, item, cmd.pos, nullptr, nullptr, 0x00F);
 
   if (l->log.should_log(phosg::LogLevel::L_INFO)) {
-    auto s = c->require_server_state();
-    auto name = s->data->describe_item(c->version(), item);
+    auto name = c->s->data->describe_item(c->version(), item);
     l->log.info_f("Player {} split stack to create floor item {:08X} ({}) at {}:({:g},{:g})",
         cmd.header.client_id, item.id, name, cmd.floor, cmd.pos.x, cmd.pos.z);
     c->print_inventory();
@@ -2118,9 +2093,8 @@ static void on_drop_partial_stack_bb(std::shared_ptr<Client> c, SubcommandMessag
     throw std::runtime_error("6xC3 command sent by incorrect client");
   }
 
-  auto s = c->require_server_state();
   auto p = c->character_file();
-  const auto& limits = *s->data->item_stack_limits(c->version());
+  const auto& limits = *c->s->data->item_stack_limits(c->version());
   auto [item, stack_was_split] = p->remove_item(cmd.item_id, cmd.amount, limits);
 
   // If a stack was split, the original item still exists (or it was Meseta), so the dropped item needs a new ID
@@ -2136,8 +2110,7 @@ static void on_drop_partial_stack_bb(std::shared_ptr<Client> c, SubcommandMessag
   send_drop_stacked_item_to_lobby(l, item, cmd.floor, cmd.pos);
 
   if (l->log.should_log(phosg::LogLevel::L_INFO)) {
-    auto s = c->require_server_state();
-    auto name = s->data->describe_item(c->version(), item);
+    auto name = c->s->data->describe_item(c->version(), item);
     l->log.info_f("Player {} split stack {:08X} (removed: {}) at {}:({:g}, {:g})",
         cmd.header.client_id, cmd.item_id, name, cmd.floor, cmd.pos.x, cmd.pos.z);
     c->print_inventory();
@@ -2157,19 +2130,18 @@ static void on_buy_shop_item(std::shared_ptr<Client> c, SubcommandMessage& msg) 
     throw std::runtime_error("6x5E command sent by incorrect client");
   }
 
-  auto s = c->require_server_state();
   auto p = c->character_file();
   ItemData item = cmd.item_data;
   item.data2d = 0; // Clear the price field
   item.decode_for_version(c->version());
   l->on_item_id_generated_externally(item.id);
-  p->add_item(item, *s->data->item_stack_limits(c->version()));
+  p->add_item(item, *c->s->data->item_stack_limits(c->version()));
 
-  size_t price = s->data->item_parameter_table(c->version())->price_for_item(item);
+  size_t price = c->s->data->item_parameter_table(c->version())->price_for_item(item);
   p->remove_meseta(price, c->version() != Version::BB_V4);
 
   if (l->log.should_log(phosg::LogLevel::L_INFO)) {
-    auto name = s->data->describe_item(c->version(), item);
+    auto name = c->s->data->describe_item(c->version(), item);
     l->log.info_f("Player {} bought item {:08X} ({}) from shop ({} Meseta)",
         cmd.header.client_id, item.id, name, price);
     c->print_inventory();
@@ -2179,8 +2151,6 @@ static void on_buy_shop_item(std::shared_ptr<Client> c, SubcommandMessage& msg) 
 }
 
 void send_item_notification_if_needed(std::shared_ptr<Client> c, const ItemData& item, bool is_from_rare_table) {
-  auto s = c->require_server_state();
-
   bool should_notify = false;
   bool should_include_rare_header = false;
   switch (c->get_drop_notification_mode()) {
@@ -2188,7 +2158,7 @@ void send_item_notification_if_needed(std::shared_ptr<Client> c, const ItemData&
       break;
     case Client::ItemDropNotificationMode::RARES_ONLY:
       should_notify = (is_from_rare_table || (item.data1[0] == 0x03)) &&
-          s->data->item_parameter_table(c->version())->is_item_rare(item);
+          c->s->data->item_parameter_table(c->version())->is_item_rare(item);
       should_include_rare_header = true;
       break;
     case Client::ItemDropNotificationMode::ALL_ITEMS:
@@ -2200,7 +2170,7 @@ void send_item_notification_if_needed(std::shared_ptr<Client> c, const ItemData&
   }
 
   if (should_notify) {
-    std::string name = s->data->describe_item(c->version(), item, ItemNameIndex::Flag::INCLUDE_PSO_COLOR_ESCAPES);
+    std::string name = c->s->data->describe_item(c->version(), item, ItemNameIndex::Flag::INCLUDE_PSO_COLOR_ESCAPES);
     const char* rare_header = (should_include_rare_header ? "$C6Rare item dropped:\n" : "");
     send_text_message_fmt(c, "{}{}", rare_header, name);
   }
@@ -2215,7 +2185,6 @@ static void on_box_or_enemy_item_drop_t(std::shared_ptr<Client> c, SubcommandMes
 
   const auto& cmd = msg.check_size_t<CmdT>();
 
-  auto s = c->require_server_state();
   auto l = c->require_lobby();
   if (!l->is_game() || (c->lobby_client_id != l->leader_id)) {
     return;
@@ -2224,17 +2193,17 @@ static void on_box_or_enemy_item_drop_t(std::shared_ptr<Client> c, SubcommandMes
     throw std::runtime_error("BB client sent 6x5F command");
   }
 
-  bool should_notify = s->data->rare_notifs_enabled_for_client_drops && (l->drop_mode == ServerDropMode::CLIENT);
+  bool should_notify = c->s->data->rare_notifs_enabled_for_client_drops && (l->drop_mode == ServerDropMode::CLIENT);
 
   std::shared_ptr<const MapState::EnemyState> ene_st;
   std::shared_ptr<const MapState::ObjectState> obj_st;
-  std::string from_entity_str;
   if (cmd.item.source_type == 1) {
     ene_st = l->map_state->enemy_state_for_index(c->version(), cmd.item.floor, cmd.item.entity_index);
-    from_entity_str = std::format(" from E-{:03X}", ene_st->e_id);
   } else {
     obj_st = l->map_state->object_state_for_index(c->version(), cmd.item.floor, cmd.item.entity_index);
-    from_entity_str = std::format(" from K-{:03X}", obj_st->k_id);
+  }
+  if (!ene_st && !obj_st) {
+    throw std::runtime_error("6x5F command refers to nonexistent map entity");
   }
 
   ItemData item = cmd.item.item;
@@ -2242,14 +2211,18 @@ static void on_box_or_enemy_item_drop_t(std::shared_ptr<Client> c, SubcommandMes
   l->on_item_id_generated_externally(item.id);
   l->add_item(cmd.item.floor, item, cmd.item.pos, obj_st, ene_st, should_notify ? 0x100F : 0x000F);
 
-  auto name = s->data->describe_item(c->version(), item);
-  l->log.info_f("Player {} (leader) created floor item {:08X} ({}){} at {}:({:g}, {:g})",
-      l->leader_id, item.id, name, from_entity_str, cmd.item.floor, cmd.item.pos.x, cmd.item.pos.z);
+  auto name = c->s->data->describe_item(c->version(), item);
+  l->log.info_f("Player {} (leader) created floor item {:08X} ({}) from {:c}-{:03X} at {}:({:g}, {:g})",
+      l->leader_id,
+      item.id,
+      name,
+      ene_st ? 'E' : 'K',
+      ene_st ? ene_st->e_id : obj_st->k_id,
+      cmd.item.floor,
+      cmd.item.pos.x,
+      cmd.item.pos.z);
 
-  for (auto& lc : l->clients) {
-    if (!lc) {
-      continue;
-    }
+  for (const auto& lc : l->iter_clients()) {
     if (lc != c) {
       uint16_t entity_index = 0xFFFF;
       if (ene_st) {
@@ -2257,7 +2230,8 @@ static void on_box_or_enemy_item_drop_t(std::shared_ptr<Client> c, SubcommandMes
       } else if (obj_st) {
         entity_index = l->map_state->index_for_object_state(lc->version(), obj_st);
       }
-      send_drop_item_to_channel(s, lc->channel, item, cmd.item.source_type, cmd.item.floor, cmd.item.pos, entity_index);
+      send_drop_item_to_channel(
+          lc->s, lc->channel, item, cmd.item.source_type, cmd.item.floor, cmd.item.pos, entity_index);
     }
     send_item_notification_if_needed(lc, item, true);
   }
@@ -2291,7 +2265,6 @@ static asio::awaitable<void> on_pick_up_item_generic(
     // logic here instead of forwarding the 6x5A to the leader.
 
     auto p = c->character_file();
-    auto s = c->require_server_state();
     auto fi = l->remove_item(floor, item_id, c->lobby_client_id);
     if (!fi->visible_to_client(c->lobby_client_id)) {
       l->log.warning_f("Player {} requests to pick up {:08X}, but is it not visible to them; dropping command",
@@ -2310,7 +2283,7 @@ static asio::awaitable<void> on_pick_up_item_generic(
     }
 
     try {
-      p->add_item(fi->data, *s->data->item_stack_limits(c->version()));
+      p->add_item(fi->data, *c->s->data->item_stack_limits(c->version()));
     } catch (const std::out_of_range&) {
       // Inventory is full; put the item back where it was
       l->log.warning_f("Player {} requests to pick up {:08X}, but their inventory is full; dropping command",
@@ -2320,15 +2293,14 @@ static asio::awaitable<void> on_pick_up_item_generic(
     }
 
     if (l->log.should_log(phosg::LogLevel::L_INFO)) {
-      auto s = c->require_server_state();
-      auto name = s->data->describe_item(c->version(), fi->data);
+      auto name = c->s->data->describe_item(c->version(), fi->data);
       l->log.info_f("Player {} picked up {:08X} ({})", client_id, item_id, name);
       c->print_inventory();
     }
 
     for (size_t z = 0; z < 12; z++) {
-      auto lc = l->clients[z];
-      if ((!lc) || (!is_request && (lc == c))) {
+      const auto& lc = l->clients[z];
+      if (!lc || (!is_request && (lc == c))) {
         continue;
       }
       if (fi->visible_to_client(z)) {
@@ -2340,41 +2312,37 @@ static asio::awaitable<void> on_pick_up_item_generic(
 
     if (!c->login->account->check_user_flag(Account::UserFlag::DISABLE_DROP_NOTIFICATION_BROADCAST) && (fi->flags & 0x1000)) {
       uint32_t pi = fi->data.primary_identifier();
-      bool should_send_game_notif, should_send_global_notif;
+      bool send_game_notif, send_global_notif;
       if (is_v1_or_v2(c->version()) && (c->version() != Version::GC_NTE)) {
-        should_send_game_notif = s->data->notify_game_for_item_primary_identifiers_v1_v2.count(pi);
-        should_send_global_notif = s->data->notify_server_for_item_primary_identifiers_v1_v2.count(pi);
+        send_game_notif = c->s->data->notify_game_for_item_primary_identifiers_v1_v2.count(pi);
+        send_global_notif = c->s->data->notify_server_for_item_primary_identifiers_v1_v2.count(pi);
       } else if (!is_v4(c->version())) {
-        should_send_game_notif = s->data->notify_game_for_item_primary_identifiers_v3.count(pi);
-        should_send_global_notif = s->data->notify_server_for_item_primary_identifiers_v3.count(pi);
+        send_game_notif = c->s->data->notify_game_for_item_primary_identifiers_v3.count(pi);
+        send_global_notif = c->s->data->notify_server_for_item_primary_identifiers_v3.count(pi);
       } else {
-        should_send_game_notif = s->data->notify_game_for_item_primary_identifiers_v4.count(pi);
-        should_send_global_notif = s->data->notify_server_for_item_primary_identifiers_v4.count(pi);
+        send_game_notif = c->s->data->notify_game_for_item_primary_identifiers_v4.count(pi);
+        send_global_notif = c->s->data->notify_server_for_item_primary_identifiers_v4.count(pi);
       }
 
-      if (should_send_game_notif || should_send_global_notif) {
+      if (send_game_notif || send_global_notif) {
         std::string p_name = p->disp.visual.name.decode();
-        std::string desc_ingame = s->data->describe_item(c->version(), fi->data, ItemNameIndex::Flag::INCLUDE_PSO_COLOR_ESCAPES);
-        std::string desc_http = s->data->describe_item(c->version(), fi->data);
-
-        send_http_event_notif(s, HTTPEventType::RARE_DROP, [&]() {
-          return std::make_shared<phosg::JSON>(phosg::JSON::dict({
-              {"PlayerAccountID", c->login->account->account_id},
-              {"PlayerName", p_name},
-              {"PlayerVersion", phosg::name_for_enum(c->version())},
-              {"GameName", l->name},
-              {"GameDropMode", phosg::name_for_enum(l->drop_mode)},
-              {"ItemData", fi->data.hex()},
-              {"ItemDescription", desc_http},
-              {"NotifyGame", should_send_game_notif},
-              {"NotifyServer", should_send_global_notif},
-          }));
-        });
+        std::string desc_ingame = c->s->data->describe_item(c->version(), fi->data, ItemNameIndex::Flag::INCLUDE_PSO_COLOR_ESCAPES);
+        std::string desc_http = c->s->data->describe_item(c->version(), fi->data);
+        c->s->events.on_rare_drop(
+            c->ev_source(),
+            p_name,
+            c->version(),
+            l->name,
+            l->drop_mode,
+            fi->data,
+            desc_http,
+            send_game_notif,
+            send_global_notif);
 
         std::string message = std::format("$C6{}$C7 found\n{}", p_name, desc_ingame);
         std::string bb_message = std::format("$C6{}$C7 has found {}", p_name, desc_ingame);
-        if (should_send_global_notif) {
-          for (auto& it : s->game_server->all_clients()) {
+        if (send_global_notif) {
+          for (auto& it : c->s->game_server->all_clients()) {
             if (it->login &&
                 !is_patch(it->version()) &&
                 !is_ep3(it->version()) &&
@@ -2439,7 +2407,6 @@ static void on_use_item(std::shared_ptr<Client> c, SubcommandMessage& msg) {
   }
 
   auto l = c->require_lobby();
-  auto s = c->require_server_state();
   auto p = c->character_file();
   size_t index = p->inventory.find_item(cmd.item_id);
   std::string name;
@@ -2447,7 +2414,7 @@ static void on_use_item(std::shared_ptr<Client> c, SubcommandMessage& msg) {
     // Note: We manually downscope item here because player_use_item will likely move or delete the item, which will
     // break the reference, so we don't want to accidentally use it again after that.
     const auto& item = p->inventory.items[index].data;
-    name = s->data->describe_item(c->version(), item);
+    name = c->s->data->describe_item(c->version(), item);
   }
   player_use_item(c, index, l->rand_crypt);
 
@@ -2466,7 +2433,6 @@ static void on_feed_mag(std::shared_ptr<Client> c, SubcommandMessage& msg) {
     return;
   }
 
-  auto s = c->require_server_state();
   auto l = c->require_lobby();
   auto p = c->character_file();
 
@@ -2476,9 +2442,9 @@ static void on_feed_mag(std::shared_ptr<Client> c, SubcommandMessage& msg) {
   {
     // Note: We downscope these because player_feed_mag will likely delete the items, which will break these references
     const auto& fed_item = p->inventory.items[fed_index].data;
-    fed_name = s->data->describe_item(c->version(), fed_item);
+    fed_name = c->s->data->describe_item(c->version(), fed_item);
     const auto& mag_item = p->inventory.items[mag_index].data;
-    mag_name = s->data->describe_item(c->version(), mag_item);
+    mag_name = c->s->data->describe_item(c->version(), mag_item);
   }
   player_feed_mag(c, mag_index, fed_index);
 
@@ -2486,7 +2452,7 @@ static void on_feed_mag(std::shared_ptr<Client> c, SubcommandMessage& msg) {
   // fed item. So on BB, we should remove the fed item here, but on other versions, we allow the following 6x29 command
   // to do that.
   if (c->version() == Version::BB_V4) {
-    p->remove_item(cmd.fed_item_id, 1, *s->data->item_stack_limits(c->version()));
+    p->remove_item(cmd.fed_item_id, 1, *c->s->data->item_stack_limits(c->version()));
   }
 
   if (l->log.should_log(phosg::LogLevel::L_INFO)) {
@@ -2510,13 +2476,13 @@ static void on_xbox_voice_chat_control(std::shared_ptr<Client> c, SubcommandMess
     if (msg.flag >= l->max_clients) {
       return;
     }
-    auto target = l->clients[msg.flag];
+    const auto& target = l->clients[msg.flag];
     if (target && (target->version() == Version::XB_V3)) {
       send_command(target, msg.command, msg.flag, msg.data, msg.size);
     }
   } else {
-    for (auto& lc : l->clients) {
-      if (lc && (lc != c) && (lc->version() == Version::XB_V3)) {
+    for (const auto& lc : l->iter_clients_except(c)) {
+      if (lc->version() == Version::XB_V3) {
         send_command(lc, msg.command, msg.flag, msg.data, msg.size);
       }
     }
@@ -2537,12 +2503,11 @@ static void on_open_shop_bb_or_ep3_battle_subs(std::shared_ptr<Client> c, Subcom
     throw std::runtime_error("received BB shop subcommand from non-BB client");
   } else {
     const auto& cmd = msg.check_size_t<G_ShopContentsRequest_BB_6xB5>();
-    auto s = c->require_server_state();
     size_t level = c->character_file()->disp.stats.level + 1;
     switch (cmd.shop_type) {
       case 0:
         c->bb_shop_contents[0] = l->item_creator->generate_tool_shop_contents(
-            level, s->data->bb_extended_tool_shop_enabled);
+            level, c->s->data->bb_extended_tool_shop_enabled);
         break;
       case 1:
         c->bb_shop_contents[1] = l->item_creator->generate_weapon_shop_contents(level);
@@ -2567,7 +2532,7 @@ static void on_open_shop_bb_or_ep3_battle_subs(std::shared_ptr<Client> c, Subcom
 
     for (auto& item : contents) {
       item.id = 0xFFFFFFFF;
-      item.data2d = s->data->item_parameter_table(c->version())->price_for_item(item);
+      item.data2d = c->s->data->item_parameter_table(c->version())->price_for_item(item);
     }
 
     send_shop(c, cmd.shop_type);
@@ -2627,10 +2592,9 @@ static void on_ep3_private_word_select_bb_bank_action(std::shared_ptr<Client> c,
     throw std::runtime_error("6xBD command sent in non-game lobby");
   }
 
-  auto s = c->require_server_state();
   if (is_ep3(c->version())) {
     const auto& cmd = msg.check_size_t<G_PrivateWordSelect_Ep3_6xBD>();
-    s->data->word_select_table->validate(cmd.message, c->version());
+    c->s->data->word_select_table->validate(cmd.message, c->version());
 
     std::string from_name = c->character_file()->disp.visual.name.decode(c->language());
     static const std::string whisper_text = "(whisper)";
@@ -2650,21 +2614,21 @@ static void on_ep3_private_word_select_bb_bank_action(std::shared_ptr<Client> c,
       if (msg.flag >= l->max_clients) {
         return;
       }
-      auto target = l->clients[msg.flag];
+      const auto& target = l->clients[msg.flag];
       if (target) {
         send_to_client(target);
       }
     } else {
-      for (auto& lc : l->clients) {
-        if (lc && (lc != c) && is_ep3(lc->version())) {
+      for (const auto& lc : l->iter_clients_except(c)) {
+        if (is_ep3(lc->version())) {
           send_to_client(lc);
         }
       }
     }
 
     for (const auto& watcher_lobby : l->watcher_lobbies) {
-      for (auto& target : watcher_lobby->clients) {
-        if (target && is_ep3(target->version())) {
+      for (const auto& target : watcher_lobby->iter_clients()) {
+        if (is_ep3(target->version())) {
           send_command(target, msg.command, msg.flag, msg.data, msg.size);
         }
       }
@@ -2702,7 +2666,7 @@ static void on_ep3_private_word_select_bb_bank_action(std::shared_ptr<Client> c,
         }
 
       } else { // Deposit item
-        const auto& limits = *s->data->item_stack_limits(c->version());
+        const auto& limits = *c->s->data->item_stack_limits(c->version());
         auto [item, stack_was_split] = p->remove_item(cmd.item_id, cmd.item_amount, limits);
         // If a stack was split, the bank item retains the same item ID as the inventory item. This is annoying but
         // doesn't cause any problems because we always generate a new item ID when withdrawing from the bank, so
@@ -2719,7 +2683,7 @@ static void on_ep3_private_word_select_bb_bank_action(std::shared_ptr<Client> c,
         send_destroy_item_to_lobby(c, cmd.item_id, cmd.item_amount, true);
 
         if (l->log.should_log(phosg::LogLevel::L_INFO)) {
-          std::string name = s->data->describe_item(Version::BB_V4, item);
+          std::string name = c->s->data->describe_item(Version::BB_V4, item);
           l->log.info_f("Player {} deposited item {:08X} (x{}) ({}) in the bank",
               c->lobby_client_id, cmd.item_id, cmd.item_amount, name);
           c->print_inventory();
@@ -2742,7 +2706,7 @@ static void on_ep3_private_word_select_bb_bank_action(std::shared_ptr<Client> c,
         }
 
       } else { // Take item
-        const auto& limits = *s->data->item_stack_limits(c->version());
+        const auto& limits = *c->s->data->item_stack_limits(c->version());
         auto [item, _] = bank->remove_item(cmd.item_id, cmd.item_amount, limits);
         item.id = l->generate_item_id(c->lobby_client_id);
         try {
@@ -2754,7 +2718,7 @@ static void on_ep3_private_word_select_bb_bank_action(std::shared_ptr<Client> c,
         send_create_inventory_item_to_lobby(c, c->lobby_client_id, item);
 
         if (l->log.should_log(phosg::LogLevel::L_INFO)) {
-          std::string name = s->data->describe_item(Version::BB_V4, item);
+          std::string name = c->s->data->describe_item(Version::BB_V4, item);
           l->log.info_f("Player {} withdrew item {:08X} (x{}) ({}) from the bank",
               c->lobby_client_id, item.id, cmd.item_amount, name);
           c->print_inventory();
@@ -2978,7 +2942,6 @@ DropReconcileResult reconcile_drop_request_with_map(
 }
 
 static void on_entity_drop_item_request(std::shared_ptr<Client> c, SubcommandMessage& msg) {
-  auto s = c->require_server_state();
   auto l = c->require_lobby();
   if (!l->is_game() || l->episode == Episode::EP3) {
     return;
@@ -2997,7 +2960,7 @@ static void on_entity_drop_item_request(std::shared_ptr<Client> c, SubcommandMes
       // If the leader is BB, use SERVER_SHARED instead
       // TODO: We should also use server drops if any clients have incompatible object lists, since they might generate
       // incorrect IDs for items and we can't override them
-      auto leader = l->clients[l->leader_id];
+      const auto& leader = l->clients[l->leader_id];
       if (leader && leader->version() == Version::BB_V4) {
         drop_mode = ServerDropMode::SERVER_SHARED;
         break;
@@ -3066,17 +3029,24 @@ static void on_entity_drop_item_request(std::shared_ptr<Client> c, SubcommandMes
         if (res.item.empty()) {
           l->log.info_f("No item was created");
         } else {
-          std::string name = s->data->describe_item(c->version(), res.item);
+          std::string name = c->s->data->describe_item(c->version(), res.item);
           l->log.info_f("Entity {:04X} (area {:02X}) created item {}", cmd.entity_index, rec.effective_area, name);
           if (drop_mode == ServerDropMode::SERVER_DUPLICATE) {
-            for (const auto& lc : l->clients) {
-              if (lc && (rec.obj_st || (lc->floor == cmd.floor))) {
+            for (const auto& lc : l->iter_clients()) {
+              if (rec.obj_st || (lc->floor == cmd.floor)) {
                 res.item.id = l->generate_item_id(0xFF);
                 l->log.info_f("Creating item {:08X} at {:02X}:{:g},{:g} for {}",
                     res.item.id, cmd.floor, cmd.pos.x, cmd.pos.z, lc->channel->name);
-                l->add_item(cmd.floor, res.item, cmd.pos, rec.obj_st, rec.ref_ene_st, 0x1000 | (1 << lc->lobby_client_id));
+                l->add_item(
+                    cmd.floor, res.item, cmd.pos, rec.obj_st, rec.ref_ene_st, 0x1000 | (1 << lc->lobby_client_id));
                 send_drop_item_to_channel(
-                    s, lc->channel, res.item, rec.obj_st ? 2 : 1, cmd.floor, cmd.pos, get_entity_index(lc->version()));
+                    lc->s,
+                    lc->channel,
+                    res.item,
+                    rec.obj_st ? 2 : 1,
+                    cmd.floor,
+                    cmd.pos,
+                    get_entity_index(lc->version()));
                 send_item_notification_if_needed(lc, res.item, res.is_from_rare_table);
               }
             }
@@ -3086,32 +3056,42 @@ static void on_entity_drop_item_request(std::shared_ptr<Client> c, SubcommandMes
             l->log.info_f("Creating item {:08X} at {:02X}:{:g},{:g} for all clients",
                 res.item.id, cmd.floor, cmd.pos.x, cmd.pos.z);
             l->add_item(cmd.floor, res.item, cmd.pos, rec.obj_st, rec.ref_ene_st, 0x100F);
-            for (auto lc : l->clients) {
-              if (lc) {
-                send_drop_item_to_channel(
-                    s, lc->channel, res.item, rec.obj_st ? 2 : 1, cmd.floor, cmd.pos, get_entity_index(lc->version()));
-                send_item_notification_if_needed(lc, res.item, res.is_from_rare_table);
-              }
+            for (const auto& lc : l->iter_clients()) {
+              send_drop_item_to_channel(
+                  lc->s,
+                  lc->channel,
+                  res.item,
+                  rec.obj_st ? 2 : 1,
+                  cmd.floor,
+                  cmd.pos,
+                  get_entity_index(lc->version()));
+              send_item_notification_if_needed(lc, res.item, res.is_from_rare_table);
             }
           }
         }
         break;
       }
       case ServerDropMode::SERVER_PRIVATE: {
-        for (const auto& lc : l->clients) {
-          if (lc && (rec.obj_st || (lc->floor == cmd.floor))) {
+        for (const auto& lc : l->iter_clients()) {
+          if (rec.obj_st || (lc->floor == cmd.floor)) {
             auto res = generate_item_for_client(lc);
             if (res.item.empty()) {
               l->log.info_f("No item was created for {}", lc->channel->name);
             } else {
-              std::string name = s->data->describe_item(lc->version(), res.item);
+              std::string name = c->s->data->describe_item(lc->version(), res.item);
               l->log.info_f("Entity {:04X} (area {:02X}) created item {}", cmd.entity_index, rec.effective_area, name);
               res.item.id = l->generate_item_id(0xFF);
               l->log.info_f("Creating item {:08X} at {:02X}:{:g},{:g} for {}",
                   res.item.id, cmd.floor, cmd.pos.x, cmd.pos.z, lc->channel->name);
               l->add_item(cmd.floor, res.item, cmd.pos, rec.obj_st, rec.ref_ene_st, 0x1000 | (1 << lc->lobby_client_id));
               send_drop_item_to_channel(
-                  s, lc->channel, res.item, rec.obj_st ? 2 : 1, cmd.floor, cmd.pos, get_entity_index(lc->version()));
+                  lc->s,
+                  lc->channel,
+                  res.item,
+                  rec.obj_st ? 2 : 1,
+                  cmd.floor,
+                  cmd.pos,
+                  get_entity_index(lc->version()));
               send_item_notification_if_needed(lc, res.item, res.is_from_rare_table);
             }
           }
@@ -3160,14 +3140,13 @@ static void on_set_quest_flag(std::shared_ptr<Client> c, SubcommandMessage& msg)
   }
 
   if (c->version() == Version::BB_V4) {
-    auto s = c->require_server_state();
     // TODO: Should we allow overlays here?
     auto p = c->character_file(true, false);
     if (should_set) {
-      c->log.info_f("Setting quest flag {}:{:04X}", name_for_difficulty(difficulty), flag_num);
+      c->log.info_f("Setting quest flag {}:{:04X}", phosg::name_for_enum(difficulty), flag_num);
       p->quest_flags.set(difficulty, flag_num);
     } else {
-      c->log.info_f("Clearing quest flag {}:{:04X}", name_for_difficulty(difficulty), flag_num);
+      c->log.info_f("Clearing quest flag {}:{:04X}", phosg::name_for_enum(difficulty), flag_num);
       p->quest_flags.clear(difficulty, flag_num);
     }
   }
@@ -3224,7 +3203,6 @@ static void on_set_quest_flag(std::shared_ptr<Client> c, SubcommandMessage& msg)
             throw std::logic_error("invalid boss enemy type");
         }
 
-        auto s = c->require_server_state();
         G_StandardDropItemRequest_PC_V3_BB_6x60 drop_req = {
             {
                 {0x60, 0x06, 0x0000},
@@ -3480,15 +3458,13 @@ static void on_update_telepipe_state(std::shared_ptr<Client> c, SubcommandMessag
     c->telepipe_state.room_id = bswap32_high16(phosg::bswap32(c->telepipe_state.room_id));
   }
 
-  for (auto lc : l->clients) {
-    if (lc && (lc != c)) {
-      if (is_big_endian(lc->version())) {
-        cmd.state.room_id = phosg::bswap32(bswap32_high16(c->telepipe_state.room_id));
-      } else {
-        cmd.state.room_id = c->telepipe_state.room_id;
-      }
-      send_command_t(lc, 0x60, 0x00, cmd);
+  for (const auto& lc : l->iter_clients_except(c)) {
+    if (is_big_endian(lc->version())) {
+      cmd.state.room_id = phosg::bswap32(bswap32_high16(c->telepipe_state.room_id));
+    } else {
+      cmd.state.room_id = c->telepipe_state.room_id;
     }
+    send_command_t(lc, 0x60, 0x00, cmd);
   }
 }
 
@@ -3546,8 +3522,8 @@ static void on_update_enemy_state(std::shared_ptr<Client> c, SubcommandMessage& 
     ene_st->game_flags |= 0x00000800;
   }
 
-  for (auto lc : l->clients) {
-    if (lc && (is_fast_kill || (lc != c))) {
+  for (const auto& lc : l->iter_clients()) {
+    if (is_fast_kill || (lc != c)) {
       cmd.enemy_index = l->map_state->index_for_enemy_state(lc->version(), ene_st);
       if (cmd.enemy_index != 0xFFFF) {
         cmd.header.entity_id = 0x1000 | cmd.enemy_index;
@@ -3649,13 +3625,11 @@ static void on_update_object_state_t(std::shared_ptr<Client> c, SubcommandMessag
     throw std::runtime_error("mismatched object id/index");
   }
 
-  for (auto lc : l->clients) {
-    if (lc && (lc != c)) {
-      cmd.object_index = l->map_state->index_for_object_state(lc->version(), obj_st);
-      if (cmd.object_index != 0xFFFF) {
-        cmd.header.entity_id = 0x4000 | cmd.object_index;
-        send_command_t(lc, 0x60, 0x00, cmd);
-      }
+  for (const auto& lc : l->iter_clients_except(c)) {
+    cmd.object_index = l->map_state->index_for_object_state(lc->version(), obj_st);
+    if (cmd.object_index != 0xFFFF) {
+      cmd.header.entity_id = 0x4000 | cmd.object_index;
+      send_command_t(lc, 0x60, 0x00, cmd);
     }
   }
 }
@@ -3722,14 +3696,21 @@ static void on_battle_scores(std::shared_ptr<Client> c, SubcommandMessage& msg) 
     sw_entry.score = entry.score;
   }
   bool sender_is_be = is_big_endian(c->version());
-  for (auto lc : l->clients) {
-    if (lc && (lc != c)) {
-      if (is_big_endian(lc->version()) == sender_is_be) {
-        send_command_t(lc, 0x60, 0x00, cmd);
-      } else {
-        send_command_t(lc, 0x60, 0x00, sw_cmd);
-      }
+  for (const auto& lc : l->iter_clients_except(c)) {
+    if (is_big_endian(lc->version()) == sender_is_be) {
+      send_command_t(lc, 0x60, 0x00, cmd);
+    } else {
+      send_command_t(lc, 0x60, 0x00, sw_cmd);
     }
+  }
+}
+
+static void on_challenge_time(std::shared_ptr<Client> c, SubcommandMessage& msg) {
+  const auto& cmd = msg.check_size_t<G_SetChallengeTime_6x95>();
+  auto l = c->require_lobby();
+  if (l->is_game() && l->quest) {
+    c->s->events.on_challenge_time(c->ev_source(), l->quest->meta.quest_number, cmd.challenge_time.decode());
+    forward_subcommand(c, msg);
   }
 }
 
@@ -3755,18 +3736,16 @@ static void on_dragon_actions_6x12(std::shared_ptr<Client> c, SubcommandMessage&
   G_DragonBossActions_GC_6x12 sw_cmd = {{cmd.header.subcommand, cmd.header.size, cmd.header.entity_id.load()},
       cmd.phase.load(), cmd.attack_seq_index.load(), cmd.target_client_id.load(), cmd.x.load(), cmd.z.load()};
   bool sender_is_be = is_big_endian(c->version());
-  for (auto lc : l->clients) {
-    if (lc && (lc != c)) {
-      if (is_big_endian(lc->version()) == sender_is_be) {
-        cmd.header.entity_id = 0x1000 | l->map_state->index_for_enemy_state(lc->version(), ene_st);
-        if (cmd.header.entity_id != 0xFFFF) {
-          send_command_t(lc, 0x60, 0x00, cmd);
-        }
-      } else {
-        sw_cmd.header.entity_id = 0x1000 | l->map_state->index_for_enemy_state(lc->version(), ene_st);
-        if (sw_cmd.header.entity_id != 0xFFFF) {
-          send_command_t(lc, 0x60, 0x00, sw_cmd);
-        }
+  for (const auto& lc : l->iter_clients_except(c)) {
+    if (is_big_endian(lc->version()) == sender_is_be) {
+      cmd.header.entity_id = 0x1000 | l->map_state->index_for_enemy_state(lc->version(), ene_st);
+      if (cmd.header.entity_id != 0xFFFF) {
+        send_command_t(lc, 0x60, 0x00, cmd);
+      }
+    } else {
+      sw_cmd.header.entity_id = 0x1000 | l->map_state->index_for_enemy_state(lc->version(), ene_st);
+      if (sw_cmd.header.entity_id != 0xFFFF) {
+        send_command_t(lc, 0x60, 0x00, sw_cmd);
       }
     }
   }
@@ -3822,18 +3801,16 @@ static void on_gol_dragon_actions(std::shared_ptr<Client> c, SubcommandMessage& 
       cmd.z.load(),
       cmd.attack_variant,
       0};
-  for (auto lc : l->clients) {
-    if (lc && (lc != c)) {
-      uint16_t entity_id = 0x1000 | l->map_state->index_for_enemy_state(lc->version(), ene_st);
-      if (entity_id != 0xFFFF) {
-        if (is_big_endian(lc->version())) {
-          gc_cmd.header.subcommand = (lc->version() == Version::GC_NTE) ? 0xAA : 0xA8;
-          gc_cmd.header.entity_id = entity_id;
-          send_command_t(lc, 0x60, 0x00, gc_cmd);
-        } else {
-          cmd.header.entity_id = entity_id;
-          send_command_t(lc, 0x60, 0x00, cmd);
-        }
+  for (const auto& lc : l->iter_clients_except(c)) {
+    uint16_t entity_id = 0x1000 | l->map_state->index_for_enemy_state(lc->version(), ene_st);
+    if (entity_id != 0xFFFF) {
+      if (is_big_endian(lc->version())) {
+        gc_cmd.header.subcommand = (lc->version() == Version::GC_NTE) ? 0xAA : 0xA8;
+        gc_cmd.header.entity_id = entity_id;
+        send_command_t(lc, 0x60, 0x00, gc_cmd);
+      } else {
+        cmd.header.entity_id = entity_id;
+        send_command_t(lc, 0x60, 0x00, cmd);
       }
     }
   }
@@ -3942,8 +3919,7 @@ static void on_charge_attack_bb(std::shared_ptr<Client> c, SubcommandMessage& ms
 }
 
 static void send_max_level_notification_if_needed(std::shared_ptr<Client> c) {
-  auto s = c->require_server_state();
-  if (!s->data->notify_server_for_max_level_achieved) {
+  if (!c->s->data->notify_server_for_max_level_achieved) {
     return;
   }
 
@@ -3964,7 +3940,7 @@ static void send_max_level_notification_if_needed(std::shared_ptr<Client> c) {
         name, c->login->account->account_id, level_for_str);
     std::string bb_message = std::format("$C6{}$C7 (GC: {}) has reached Level $C6{}",
         name, c->login->account->account_id, level_for_str);
-    for (auto& it : s->game_server->all_clients()) {
+    for (auto& it : c->s->game_server->all_clients()) {
       if ((it != c) && it->login && !is_patch(it->version()) && it->lobby.lock()) {
         send_text_or_scrolling_message(it, message, bb_message);
       }
@@ -3982,8 +3958,7 @@ static void on_level_up(std::shared_ptr<Client> c, SubcommandMessage& msg) {
   auto p = c->character_file();
   if (is_pre_v1(c->version())) {
     msg.check_size_t<G_ChangePlayerLevel_DCNTE_6x30>();
-    auto s = c->require_server_state();
-    auto level_table = s->data->level_table(c->version());
+    auto level_table = c->s->data->level_table(c->version());
     const auto& incrs = level_table->stats_delta_for_level(p->disp.visual.sh.char_class, p->disp.stats.level + 1);
     p->disp.stats.char_stats.atp += incrs.atp;
     p->disp.stats.char_stats.mst += incrs.mst;
@@ -4008,8 +3983,7 @@ static void on_level_up(std::shared_ptr<Client> c, SubcommandMessage& msg) {
   forward_subcommand(c, msg);
 }
 
-static void add_player_exp(std::shared_ptr<Client> c, uint32_t exp, uint16_t from_enemy_id) {
-  auto s = c->require_server_state();
+static void add_player_exp(std::shared_ptr<Client> c, uint32_t exp, uint16_t from_enemy_id, bool is_steal) {
   auto p = c->character_file();
 
   p->disp.stats.exp += exp;
@@ -4019,7 +3993,7 @@ static void add_player_exp(std::shared_ptr<Client> c, uint32_t exp, uint16_t fro
 
   bool leveled_up = false;
   do {
-    const auto& level = s->data->level_table(c->version())->stats_delta_for_level(p->disp.visual.sh.char_class, p->disp.stats.level + 1);
+    const auto& level = c->s->data->level_table(c->version())->stats_delta_for_level(p->disp.visual.sh.char_class, p->disp.stats.level + 1);
     if (p->disp.stats.exp >= level.exp) {
       leveled_up = true;
       level.apply(p->disp.stats.char_stats);
@@ -4034,6 +4008,12 @@ static void add_player_exp(std::shared_ptr<Client> c, uint32_t exp, uint16_t fro
     if (c->version() == Version::BB_V4) {
       send_level_up(c);
     }
+  }
+
+  if (is_steal) {
+    c->s->events.on_steal_exp(c->ev_source(), exp);
+  } else {
+    c->s->events.on_earn_exp(c->ev_source(), exp);
   }
 }
 
@@ -4090,8 +4070,8 @@ static uint32_t base_exp_for_enemy_type(
   throw std::runtime_error(std::format(
       "no base exp is available (type={}, episode={}, difficulty={}, floor={:02X}, solo={})",
       phosg::name_for_enum(enemy_type),
-      name_for_episode(current_episode),
-      name_for_difficulty(difficulty),
+      phosg::name_for_enum(current_episode),
+      phosg::name_for_enum(difficulty),
       floor,
       is_solo ? "true" : "false"));
 }
@@ -4105,7 +4085,6 @@ static void on_steal_exp_bb(std::shared_ptr<Client> c, SubcommandMessage& msg) {
     throw std::runtime_error("6xC6 command sent in non-game lobby");
   }
 
-  auto s = c->require_server_state();
   const auto& cmd = msg.check_size_t<G_StealEXP_BB_6xC6>();
 
   auto p = c->character_file();
@@ -4124,7 +4103,7 @@ static void on_steal_exp_bb(std::shared_ptr<Client> c, SubcommandMessage& msg) {
   const auto& inventory = p->inventory;
   const auto& weapon = inventory.items[inventory.find_equipped_item(EquipSlot::WEAPON)];
 
-  auto item_parameter_table = s->data->item_parameter_table(c->version());
+  auto item_parameter_table = c->s->data->item_parameter_table(c->version());
 
   uint8_t special_id = 0;
   if (((weapon.data.data1[1] < 0x0A) && (weapon.data.data1[2] < 0x05)) ||
@@ -4143,7 +4122,7 @@ static void on_steal_exp_bb(std::shared_ptr<Client> c, SubcommandMessage& msg) {
   Episode episode = episode_for_area(area);
   auto type = ene_st->type(c->version(), area, l->difficulty, l->event);
   uint32_t enemy_exp = base_exp_for_enemy_type(
-      s->data->battle_params, l->quest, type, episode, l->difficulty, ene_st->super_ene->floor, l->mode == GameMode::SOLO);
+      c->s->data->battle_params, l->quest, type, episode, l->difficulty, ene_st->super_ene->floor, l->mode == GameMode::SOLO);
 
   // Note: The original code checks if special.type is 9, 10, or 11, and skips applying the android bonus if so. We
   // don't do anything for those special types, so we don't check for that here.
@@ -4155,11 +4134,10 @@ static void on_steal_exp_bb(std::shared_ptr<Client> c, SubcommandMessage& msg) {
         ene_st->e_id, enemy_exp, percent, stolen_exp);
     send_text_message_fmt(c, "$C5+{} E-{:03X} {}", stolen_exp, ene_st->e_id, phosg::name_for_enum(type));
   }
-  add_player_exp(c, stolen_exp, cmd.enemy_index | 0x1000);
+  add_player_exp(c, stolen_exp, cmd.enemy_index | 0x1000, true);
 }
 
 static void on_enemy_exp_request_bb(std::shared_ptr<Client> c, SubcommandMessage& msg) {
-  auto s = c->require_server_state();
   auto l = c->require_lobby();
 
   const auto& cmd = msg.check_size_t<G_EnemyEXPRequest_BB_6xC8>();
@@ -4190,24 +4168,27 @@ static void on_enemy_exp_request_bb(std::shared_ptr<Client> c, SubcommandMessage
     }
   }
 
-  // Update kill counts on unsealable items, but only for the player who actually killed the enemy
+  // Update kill counts on unsealable items and track the kill in stats (but only if this player killed the enemy)
+  uint8_t area = l->area_for_floor(c->version(), ene_st->super_ene->floor);
+  Episode episode = episode_for_area(area);
+  auto type = ene_st->type(c->version(), area, l->difficulty, l->event);
   if (ene_st->last_hit_by_client_id(c->lobby_client_id)) {
     auto& inventory = c->character_file()->inventory;
     for (size_t z = 0; z < inventory.num_items; z++) {
       auto& item = inventory.items[z];
-      if ((item.flags & 0x08) && s->data->item_parameter_table(c->version())->is_unsealable_item(item.data)) {
+      if ((item.flags & 0x08) && c->s->data->item_parameter_table(c->version())->is_unsealable_item(item.data)) {
         size_t new_kill_count = item.data.get_kill_count() + 1;
         item.data.set_kill_count(new_kill_count);
         c->log.info_f("Item {:08X} kill count updated to {}", item.data.id, new_kill_count);
       }
     }
+    if (cmd.is_killer) {
+      c->s->events.on_enemy_kill(c->ev_source(), episode, l->difficulty, l->mode, area, type);
+    }
   }
 
-  uint8_t area = l->area_for_floor(c->version(), ene_st->super_ene->floor);
-  Episode episode = episode_for_area(area);
-  auto type = ene_st->type(c->version(), area, l->difficulty, l->event);
   double base_exp = base_exp_for_enemy_type(
-      s->data->battle_params, l->quest, type, episode, l->difficulty, ene_st->super_ene->floor, l->mode == GameMode::SOLO);
+      c->s->data->battle_params, l->quest, type, episode, l->difficulty, ene_st->super_ene->floor, l->mode == GameMode::SOLO);
 
   // If this player killed the enemy, they get full EXP; if they tagged the enemy, they get 80% EXP; if auto EXP share
   // is enabled and they are close enough to the monster, they get a smaller share; if none of these situations apply,
@@ -4237,7 +4218,7 @@ static void on_enemy_exp_request_bb(std::shared_ptr<Client> c, SubcommandMessage
   }
 
   for (size_t client_id = 0; client_id < 4; client_id++) {
-    auto lc = l->clients[client_id];
+    const auto& lc = l->clients[client_id];
     if (!lc) {
       l->log.info_f("No client in slot {}", client_id);
       continue;
@@ -4278,7 +4259,7 @@ static void on_enemy_exp_request_bb(std::shared_ptr<Client> c, SubcommandMessage
       if (lc->check_flag(Client::Flag::DEBUG_ENABLED)) {
         send_text_message_fmt(lc, "$C5+{} E-{:03X} {}", exp_to_give, ene_st->e_id, phosg::name_for_enum(type));
       }
-      add_player_exp(lc, exp_to_give, cmd.enemy_index | 0x1000);
+      add_player_exp(lc, exp_to_give, cmd.enemy_index | 0x1000, false);
     }
   }
 }
@@ -4294,14 +4275,12 @@ static void on_adjust_player_meseta_bb(std::shared_ptr<Client> c, SubcommandMess
       p->disp.stats.meseta += cmd.amount;
     }
   } else if (cmd.amount > 0) {
-    auto s = c->require_server_state();
     auto l = c->require_lobby();
-
     ItemData item;
     item.data1[0] = 0x04;
     item.data2d = cmd.amount;
     item.id = l->generate_item_id(c->lobby_client_id);
-    p->add_item(item, *s->data->item_stack_limits(c->version()));
+    p->add_item(item, *c->s->data->item_stack_limits(c->version()));
     send_create_inventory_item_to_lobby(c, c->lobby_client_id, item);
   }
 }
@@ -4335,9 +4314,8 @@ static void assert_quest_item_create_allowed(std::shared_ptr<const Lobby> l, con
 
 static void on_quest_create_item_bb(std::shared_ptr<Client> c, SubcommandMessage& msg) {
   const auto& cmd = msg.check_size_t<G_QuestCreateItem_BB_6xCA>();
-  auto s = c->require_server_state();
   auto l = c->require_lobby();
-  const auto& limits = *s->data->item_stack_limits(c->version());
+  const auto& limits = *c->s->data->item_stack_limits(c->version());
 
   ItemData item;
   item = cmd.item_data;
@@ -4358,7 +4336,7 @@ static void on_quest_create_item_bb(std::shared_ptr<Client> c, SubcommandMessage
     c->character_file()->add_item(item, limits);
     send_create_inventory_item_to_lobby(c, c->lobby_client_id, item);
     if (l->log.should_log(phosg::LogLevel::L_INFO)) {
-      auto name = s->data->describe_item(c->version(), item);
+      auto name = c->s->data->describe_item(c->version(), item);
       l->log.info_f("Player {} created inventory item {:08X} ({}) via quest command",
           c->lobby_client_id, item.id, name);
       c->print_inventory();
@@ -4366,7 +4344,7 @@ static void on_quest_create_item_bb(std::shared_ptr<Client> c, SubcommandMessage
 
   } catch (const std::out_of_range&) {
     if (l->log.should_log(phosg::LogLevel::L_INFO)) {
-      auto name = s->data->describe_item(c->version(), item);
+      auto name = c->s->data->describe_item(c->version(), item);
       l->log.info_f("Player {} attempted to create inventory item {:08X} ({}) via quest command, but it cannot be placed in their inventory",
           c->lobby_client_id, item.id, name);
     }
@@ -4387,13 +4365,12 @@ static void on_transfer_item_via_mail_message_bb(std::shared_ptr<Client> c, Subc
     throw std::runtime_error("6xCB command sent by incorrect client");
   }
 
-  auto s = c->require_server_state();
   auto p = c->character_file();
-  const auto& limits = *s->data->item_stack_limits(c->version());
+  const auto& limits = *c->s->data->item_stack_limits(c->version());
   auto [item, _] = p->remove_item(cmd.item_id, cmd.amount, limits);
 
   if (l->log.should_log(phosg::LogLevel::L_INFO)) {
-    auto name = s->data->describe_item(c->version(), item);
+    auto name = c->s->data->describe_item(c->version(), item);
     l->log.info_f("Player {} sent inventory item {}:{:08X} ({}) x{} to player {:08X}",
         c->lobby_client_id, cmd.header.client_id, cmd.item_id, name, cmd.amount, cmd.target_guild_card_number);
     c->print_inventory();
@@ -4402,7 +4379,7 @@ static void on_transfer_item_via_mail_message_bb(std::shared_ptr<Client> c, Subc
   // To receive an item, the player must be online, using BB, have a character loaded (that is, be in a lobby or game),
   // not be at the bank counter at the moment, and there must be room in their bank to receive the item.
   bool item_sent = false;
-  auto target_c = s->find_client(nullptr, cmd.target_guild_card_number);
+  auto target_c = c->s->find_client(nullptr, cmd.target_guild_card_number);
   if (target_c &&
       (target_c->version() == Version::BB_V4) &&
       (target_c->character_file(false) != nullptr) &&
@@ -4448,17 +4425,16 @@ static void on_exchange_item_for_team_points_bb(std::shared_ptr<Client> c, Subco
     throw std::runtime_error("6xCC command sent by incorrect client");
   }
 
-  auto s = c->require_server_state();
   auto p = c->character_file();
-  const auto& limits = *s->data->item_stack_limits(c->version());
+  const auto& limits = *c->s->data->item_stack_limits(c->version());
   auto [item, _] = p->remove_item(cmd.item_id, cmd.amount, limits);
   size_t amount = item.stack_size(limits);
 
-  size_t points = s->data->item_parameter_table(Version::BB_V4)->get_item_team_points(item);
-  s->team_index->add_member_points(c->login->account->account_id, points * amount);
+  size_t points = c->s->data->item_parameter_table(Version::BB_V4)->get_item_team_points(item);
+  c->s->team_index->add_member_points(c->login->account->account_id, points * amount);
 
   if (l->log.should_log(phosg::LogLevel::L_INFO)) {
-    auto name = s->data->describe_item(c->version(), item);
+    auto name = c->s->data->describe_item(c->version(), item);
     l->log.info_f("Player {} exchanged inventory item {}:{:08X} ({}) x{} for {} * {} = {} team points",
         c->lobby_client_id, cmd.header.client_id, cmd.item_id, name, amount, points, amount, points * amount);
     c->print_inventory();
@@ -4484,12 +4460,11 @@ static void on_destroy_inventory_item(std::shared_ptr<Client> c, SubcommandMessa
     return;
   }
 
-  auto s = c->require_server_state();
   auto p = c->character_file();
-  auto [item, _] = p->remove_item(cmd.item_id, cmd.amount, *s->data->item_stack_limits(c->version()));
+  auto [item, _] = p->remove_item(cmd.item_id, cmd.amount, *c->s->data->item_stack_limits(c->version()));
 
   if (l->log.should_log(phosg::LogLevel::L_INFO)) {
-    auto name = s->data->describe_item(c->version(), item);
+    auto name = c->s->data->describe_item(c->version(), item);
     l->log.info_f("Player {} destroyed inventory item {}:{:08X} ({})",
         c->lobby_client_id, cmd.header.client_id, cmd.item_id, name);
     c->print_inventory();
@@ -4517,7 +4492,6 @@ static void on_destroy_floor_item(std::shared_ptr<Client> c, SubcommandMessage& 
     return;
   }
 
-  auto s = c->require_server_state();
   std::shared_ptr<Lobby::FloorItem> fi;
   try {
     fi = l->remove_item(cmd.floor, cmd.item_id, 0xFF);
@@ -4538,12 +4512,12 @@ static void on_destroy_floor_item(std::shared_ptr<Client> c, SubcommandMessage& 
         c->lobby_client_id, cmd.item_id);
 
   } else {
-    auto name = s->data->describe_item(c->version(), fi->data);
+    auto name = c->s->data->describe_item(c->version(), fi->data);
     l->log.info_f("Player {} destroyed floor item {:08X} ({})", c->lobby_client_id, cmd.item_id, name);
 
     // Only forward to players for whom the item was visible
     for (size_t z = 0; z < l->clients.size(); z++) {
-      auto lc = l->clients[z];
+      const auto& lc = l->clients[z];
       if (lc && fi->visible_to_client(z)) {
         if (lc->version() != c->version()) {
           G_DestroyFloorItem_6x5C_6x63 out_cmd = cmd;
@@ -4621,8 +4595,7 @@ static void on_accept_identify_item_bb(std::shared_ptr<Client> c, SubcommandMess
     if (c->bb_identify_result.id != cmd.item_id) {
       throw std::runtime_error("accepted item ID does not match previous identify request");
     }
-    auto s = c->require_server_state();
-    c->character_file()->add_item(c->bb_identify_result, *s->data->item_stack_limits(c->version()));
+    c->character_file()->add_item(c->bb_identify_result, *c->s->data->item_stack_limits(c->version()));
     send_create_inventory_item_to_lobby(c, c->lobby_client_id, c->bb_identify_result);
     c->bb_identify_result.clear();
   }
@@ -4639,18 +4612,17 @@ static void on_sell_item_at_shop_bb(std::shared_ptr<Client> c, SubcommandMessage
 
   const auto& cmd = msg.check_size_t<G_SellItemAtShop_BB_6xC0>();
 
-  auto s = c->require_server_state();
   auto p = c->character_file();
-  auto& stack_limits = *s->data->item_stack_limits(c->version());
+  auto& stack_limits = *c->s->data->item_stack_limits(c->version());
   auto [item, _] = p->remove_item(cmd.item_id, cmd.amount, stack_limits);
   if (item.stack_size(stack_limits) != cmd.amount) {
     throw std::runtime_error("Invalid stack size at sale time");
   }
-  size_t price = (s->data->item_parameter_table(c->version())->price_for_item(item) >> 3) * cmd.amount;
+  size_t price = (c->s->data->item_parameter_table(c->version())->price_for_item(item) >> 3) * cmd.amount;
   p->add_meseta(price);
 
   if (l->log.should_log(phosg::LogLevel::L_INFO)) {
-    auto name = s->data->describe_item(c->version(), item);
+    auto name = c->s->data->describe_item(c->version(), item);
     l->log.info_f("Player {} sold inventory item {:08X} ({}) for {} Meseta",
         c->lobby_client_id, cmd.item_id, name, price);
     c->print_inventory();
@@ -4669,8 +4641,7 @@ static void on_buy_shop_item_bb(std::shared_ptr<Client> c, SubcommandMessage& ms
   }
 
   const auto& cmd = msg.check_size_t<G_BuyShopItem_BB_6xB7>();
-  auto s = c->require_server_state();
-  const auto& limits = *s->data->item_stack_limits(c->version());
+  const auto& limits = *c->s->data->item_stack_limits(c->version());
 
   ItemData item;
   item = c->bb_shop_contents.at(cmd.shop_type).at(cmd.item_index);
@@ -4691,8 +4662,7 @@ static void on_buy_shop_item_bb(std::shared_ptr<Client> c, SubcommandMessage& ms
   send_create_inventory_item_to_lobby(c, c->lobby_client_id, item, true);
 
   if (l->log.should_log(phosg::LogLevel::L_INFO)) {
-    auto s = c->require_server_state();
-    auto name = s->data->describe_item(c->version(), item);
+    auto name = c->s->data->describe_item(c->version(), item);
     l->log.info_f("Player {} purchased item {:08X} ({}) for {} meseta", c->lobby_client_id, item.id, name, price);
     c->print_inventory();
   }
@@ -4708,6 +4678,38 @@ static void on_medical_center_bb(std::shared_ptr<Client> c, SubcommandMessage&) 
   }
 
   c->character_file()->remove_meseta(10, false);
+}
+
+static void set_lobby_battle_state(std::shared_ptr<Lobby> l, std::shared_ptr<const BattleRules> new_rules) {
+  if (!l->quest) {
+    throw std::runtime_error("Lobby has no quest loaded");
+  }
+  if (!new_rules) {
+    throw std::runtime_error("No battle rules provided");
+  }
+
+  l->battle_teams_enabled = (l->quest->meta.battle_rules->is_teams && (l->count_clients() == 4));
+  size_t next_team_id = 0;
+  for (const auto& lc : l->iter_clients()) {
+    lc->delete_overlay();
+    if (is_v4(lc->version())) {
+      lc->change_bank(lc->bb_character_index);
+    }
+    lc->create_battle_overlay(new_rules, l->s->data->level_table(lc->version()));
+    // This matches how the client implements disconnect tracking (increment it when the battle starts, decrement it
+    // when the battle ends)
+    auto& records = lc->character_file(true, false)->battle_records;
+    records.disconnect_count = std::min<size_t>(records.disconnect_count + 1, 0xFFFF);
+    lc->battle_score = -0x8000000000000000LL;
+    lc->battle_team_id = next_team_id;
+    // This matches how the client assigns teams - it just alternates each player if teams are enabled
+    next_team_id = l->battle_teams_enabled ? (1 - next_team_id) : (next_team_id + 1);
+  }
+  for (auto& m : l->floor_item_managers) {
+    m.clear();
+  }
+  l->item_creator->set_restrictions(new_rules);
+  l->map_state->reset();
 }
 
 static void on_battle_restart_bb(std::shared_ptr<Client> c, SubcommandMessage& msg) {
@@ -4734,22 +4736,10 @@ static void on_battle_restart_bb(std::shared_ptr<Client> c, SubcommandMessage& m
     throw std::runtime_error("6xCF command sent by non-leader");
   }
 
-  auto s = c->require_server_state();
   const auto& cmd = msg.check_size_t<G_StartBattle_BB_6xCF>();
 
   auto new_rules = std::make_shared<BattleRules>(cmd.rules);
-  l->item_creator->set_restrictions(new_rules);
-
-  for (auto& lc : l->clients) {
-    if (lc) {
-      lc->delete_overlay();
-      if (is_v4(lc->version())) {
-        lc->change_bank(lc->bb_character_index);
-      }
-      lc->create_battle_overlay(new_rules, s->data->level_table(c->version()));
-    }
-  }
-  l->map_state->reset();
+  set_lobby_battle_state(l, new_rules);
 }
 
 static void on_battle_level_up_bb(std::shared_ptr<Client> c, SubcommandMessage& msg) {
@@ -4778,13 +4768,12 @@ static void on_battle_level_up_bb(std::shared_ptr<Client> c, SubcommandMessage& 
     throw std::runtime_error("client requested incorrect level count");
   }
 
-  auto lc = l->clients.at(cmd.header.client_id);
+  auto& lc = l->clients.at(cmd.header.client_id);
   if (lc) {
-    auto s = c->require_server_state();
     auto lp = lc->character_file();
     uint32_t target_level = std::min<uint32_t>(lp->disp.stats.level + cmd.num_levels, 199);
     uint32_t before_exp = lp->disp.stats.exp;
-    s->data->level_table(lc->version())->advance_to_level(lp->disp.stats, target_level, lp->disp.visual.sh.char_class);
+    c->s->data->level_table(lc->version())->advance_to_level(lp->disp.stats, target_level, lp->disp.visual.sh.char_class);
     if ((lp->disp.stats.exp > before_exp) && (lc->version() == Version::BB_V4)) {
       send_give_experience(lc, lp->disp.stats.exp - before_exp, 0xFFFF);
       send_level_up(lc);
@@ -4815,11 +4804,10 @@ static void on_battle_tech_level_up(std::shared_ptr<Client> c, SubcommandMessage
     throw std::runtime_error("client requested incorrect technique level count");
   }
 
-  auto lc = l->clients.at(cmd.header.client_id);
+  auto& lc = l->clients.at(cmd.header.client_id);
   if (lc) {
-    auto s = c->require_server_state();
     auto lp = lc->character_file();
-    auto pmt = s->data->item_parameter_table(lc->version());
+    auto pmt = c->s->data->item_parameter_table(lc->version());
     for (uint8_t tech_num = 0; tech_num < 0x13; tech_num++) {
       size_t level = lp->get_technique_level(tech_num);
       if (level != 0xFF) {
@@ -4877,23 +4865,20 @@ static void on_challenge_mode_retry_or_quit(std::shared_ptr<Client> c, Subcomman
   cmd.unused2 = 0;
 
   if (l->is_game() && (cmd.is_retry == 1) && l->quest && (l->quest->meta.challenge_template_index >= 0)) {
-    auto s = l->require_server_state();
-
     for (auto& m : l->floor_item_managers) {
       m.clear();
     }
 
     // If the leader (c) is BB, they are expected to send 02DF later, which will recreate the overlays.
     if (!is_v4(c->version())) {
-      for (auto lc : l->clients) {
-        if (lc) {
-          if (is_v4(lc->version())) {
-            lc->change_bank(lc->bb_character_index);
-          }
-          lc->create_challenge_overlay(lc->version(), l->quest->meta.challenge_template_index, s->data->level_table(c->version()));
-          lc->log.info_f("Created challenge overlay");
-          l->assign_inventory_and_bank_item_ids(lc, true);
+      for (const auto& lc : l->iter_clients()) {
+        if (is_v4(lc->version())) {
+          lc->change_bank(lc->bb_character_index);
         }
+        lc->create_challenge_overlay(
+            lc->version(), l->quest->meta.challenge_template_index, lc->s->data->level_table(c->version()));
+        lc->log.info_f("Created challenge overlay");
+        l->assign_inventory_and_bank_item_ids(lc, true);
       }
     }
 
@@ -4919,27 +4904,19 @@ static void on_challenge_update_records(std::shared_ptr<Client> c, SubcommandMes
   Version c_version = c->version();
   switch (c_version) {
     case Version::DC_V2:
-    case Version::GC_NTE: {
-      const auto& cmd = msg.check_size_t<G_SetChallengeRecords_DC_6x7C>();
-      p->challenge_records = cmd.records;
+    case Version::GC_NTE:
+      c->import_challenge_records(msg.check_size_t<G_SetChallengeRecords_DC_6x7C>().records);
       break;
-    }
-    case Version::PC_V2: {
-      const auto& cmd = msg.check_size_t<G_SetChallengeRecords_PC_6x7C>();
-      p->challenge_records = cmd.records;
+    case Version::PC_V2:
+      c->import_challenge_records(msg.check_size_t<G_SetChallengeRecords_PC_6x7C>().records);
       break;
-    }
     case Version::GC_V3:
-    case Version::XB_V3: {
-      const auto& cmd = msg.check_size_t<G_SetChallengeRecords_V3_6x7C>();
-      p->challenge_records = cmd.records;
+    case Version::XB_V3:
+      c->import_challenge_records(msg.check_size_t<G_SetChallengeRecords_V3_6x7C>().records);
       break;
-    }
-    case Version::BB_V4: {
-      const auto& cmd = msg.check_size_t<G_SetChallengeRecords_BB_6x7C>();
-      p->challenge_records = cmd.records;
+    case Version::BB_V4:
+      c->import_challenge_records(msg.check_size_t<G_SetChallengeRecords_BB_6x7C>().records);
       break;
-    }
     default:
       throw std::runtime_error("game version cannot send 6x7C");
   }
@@ -5009,34 +4986,127 @@ static void on_challenge_update_records(std::shared_ptr<Client> c, SubcommandMes
   };
 
   if (command_is_private(msg.command)) {
-    if (msg.flag >= l->max_clients) {
-      return;
+    if ((msg.flag < l->max_clients) && l->clients[msg.flag]) {
+      send_to_client(l->clients[msg.flag]);
     }
-    auto target = l->clients[msg.flag];
-    if (!target) {
-      return;
-    }
-    send_to_client(target);
-
   } else {
-    for (auto& lc : l->clients) {
-      if (lc && (lc != c)) {
-        send_to_client(lc);
-      }
+    for (const auto& lc : l->iter_clients_except(c)) {
+      send_to_client(lc);
     }
   }
 }
 
-static void on_update_battle_data_6x7D(std::shared_ptr<Client> c, SubcommandMessage& msg) {
+static void on_update_battle_data(std::shared_ptr<Client> c, SubcommandMessage& msg) {
   auto l = c->lobby.lock();
   if (!l) {
     c->log.warning_f("Not in any lobby; dropping command");
     return;
   }
+  if (!l->quest) {
+    c->log.warning_f("No quest is loaded; dropping command");
+    return;
+  }
+  if (!l->quest->meta.battle_rules) {
+    c->log.warning_f("A non-battle quest is loaded; dropping command");
+    return;
+  }
 
   const auto& cmd = msg.check_size_t<G_SetBattleModeData_6x7D>(0xFFFF);
-  if ((cmd.what == 3 || cmd.what == 4) && cmd.params[0] >= 4) {
+  if ((cmd.what == 3 || cmd.what == 4) && (cmd.params[0] >= 4)) {
     throw std::runtime_error("invalid client ID in 6x7D command");
+  }
+
+  // Note: We don't require the phase to be NOT_STARTED here in order to be able to recover from a rare failure mode:
+  // if a client disconnects during COLLECTING_RESULTS, we need a way to get back to IN_PROGRESS if the leader chooses
+  // to battle again. In the case where this disconnect happens, we intentionally don't record any scores, because the
+  // disconnecting player legitimately did complete the battle, but we don't know which place they should have earned.
+  if ((cmd.what == 4) && (c->lobby_client_id == l->leader_id)) {
+    // If the leader is not BB, do the map and overlay setup (if the leader is BB, this is done by 6xCF instead)
+    if (!is_v4(c->version())) {
+      set_lobby_battle_state(l, l->quest->meta.battle_rules);
+    }
+    l->battle_phase = Lobby::BattlePhase::IN_PROGRESS;
+    l->log.info_f("Battle is now in progress");
+
+  } else if ((l->battle_phase == Lobby::BattlePhase::IN_PROGRESS) && (cmd.what == 0) && (cmd.phase == 3)) {
+    for (const auto& lc : l->iter_clients()) {
+      auto& records = lc->character_file(true, false)->battle_records;
+      records.disconnect_count = std::max<ssize_t>(0, records.disconnect_count - 1);
+      lc->battle_score = -0x8000000000000000LL;
+    }
+    l->battle_phase = Lobby::BattlePhase::COLLECTING_RESULTS;
+    l->log.info_f("Awaiting battle scores");
+
+  } else if ((l->battle_phase == Lobby::BattlePhase::COLLECTING_RESULTS) && (cmd.what == 3)) {
+    if (cmd.params[0] != c->lobby_client_id) {
+      throw std::runtime_error("Client sent battle score with another client\'s ID");
+    }
+    auto& updated_c = l->clients[c->lobby_client_id];
+    if (!updated_c) {
+      throw std::logic_error("Command received from client in incorrect slot");
+    }
+    updated_c->battle_score = phosg::sign_extend<int64_t, uint32_t>(cmd.params[1]);
+
+    // If all scores are in, update the players' battle records and set the phase back to NOT_STARTED
+    bool all_scores_received = true;
+    for (auto& lc : l->iter_clients()) {
+      all_scores_received = all_scores_received && (lc->battle_score >= -0x80000000LL);
+    }
+    if (all_scores_received) {
+      l->log.info_f("All battle scores received");
+
+      // If teams are enabled, collect scores and assign aggregated team scores back to players
+      if (l->battle_teams_enabled) {
+        l->log.info_f("Computing team scores");
+        std::array<int32_t, 4> team_scores = {0, 0, 0, 0};
+        for (const auto& lc : l->iter_clients()) {
+          team_scores.at(lc->battle_team_id) += lc->battle_score;
+          lc->log.info_f("Contributed score {} to team {}", lc->battle_score, lc->battle_team_id);
+        }
+        for (const auto& lc : l->iter_clients()) {
+          lc->battle_score = team_scores.at(lc->battle_team_id);
+          lc->log.info_f("Received total score {} from team {}", lc->battle_score, lc->battle_team_id);
+        }
+      }
+
+      // Sort client scores and assign places; equal scores share the better (lower) place value
+      struct ClientEntry {
+        Client* c;
+        size_t place = 0;
+      };
+      std::vector<ClientEntry> entries;
+      for (const auto& lc : l->iter_clients()) {
+        entries.emplace_back(ClientEntry{lc.get(), 0});
+      }
+      std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) -> bool {
+        return a.c->battle_score > b.c->battle_score;
+      });
+      for (size_t z = 0; z < entries.size(); z++) {
+        auto& entry = entries[z];
+        entry.place = ((z > 0) && (entry.c->battle_score == entries[z - 1].c->battle_score))
+            ? entries[z - 1].place
+            : (z + 1);
+      }
+
+      // If it's a complete tie (that is, the last entry is tied for first place), don't record anything. Otherwise,
+      // record the placements for each player in their battle records
+      if (entries.empty() || (entries.back().place == 1)) {
+        l->log.info_f("Battle result is a tie; not recording results");
+      } else {
+        for (const auto& entry : entries) {
+          auto& records = entry.c->character_file(true, false)->battle_records;
+          size_t new_place_count = std::min<size_t>(records.place_counts[entry.place - 1] + 1, 0xFFFF);
+          records.place_counts[entry.place - 1] = new_place_count;
+          l->s->events.on_battle_result(entry.c->ev_source(), l->quest->meta.quest_number, entry.place);
+          entry.c->log.info_f("Received battle score {} in place {}; total times in this place is now {}",
+              entry.c->battle_score, entry.place, new_place_count);
+        }
+      }
+
+      l->battle_phase = Lobby::BattlePhase::NOT_STARTED;
+      l->battle_teams_enabled = false;
+      l->log.info_f("Battle sequence has ended");
+    }
   }
 
   on_forward_check_game(c, msg);
@@ -5055,10 +5125,8 @@ static void on_quest_exchange_item_bb(std::shared_ptr<Client> c, SubcommandMessa
   }
 
   const auto& cmd = msg.check_size_t<G_QuestExchangeItem_BB_6xD5>();
-  auto s = c->require_server_state();
-
   auto p = c->character_file();
-  const auto& limits = *s->data->item_stack_limits(c->version());
+  const auto& limits = *c->s->data->item_stack_limits(c->version());
 
   ItemData new_item = cmd.replace_item;
   assert_quest_item_create_allowed(l, new_item);
@@ -5099,13 +5167,11 @@ static void on_wrap_item_bb(std::shared_ptr<Client> c, SubcommandMessage& msg) {
   }
 
   const auto& cmd = msg.check_size_t<G_WrapItem_BB_6xD6>();
-  auto s = c->require_server_state();
-
   auto p = c->character_file();
-  auto [item, _] = p->remove_item(cmd.item.id, 1, *s->data->item_stack_limits(c->version()));
+  auto [item, _] = p->remove_item(cmd.item.id, 1, *c->s->data->item_stack_limits(c->version()));
   send_destroy_item_to_lobby(c, item.id, 1);
-  item.wrap(*s->data->item_stack_limits(c->version()), cmd.present_color);
-  p->add_item(item, *s->data->item_stack_limits(c->version()));
+  item.wrap(*c->s->data->item_stack_limits(c->version()), cmd.present_color);
+  p->add_item(item, *c->s->data->item_stack_limits(c->version()));
   send_create_inventory_item_to_lobby(c, c->lobby_client_id, item);
 }
 
@@ -5119,11 +5185,10 @@ static void on_photon_drop_exchange_for_item_bb(std::shared_ptr<Client> c, Subco
   }
 
   const auto& cmd = msg.check_size_t<G_PaganiniPhotonDropExchange_BB_6xD7>();
-  auto s = c->require_server_state();
 
   try {
     auto p = c->character_file();
-    const auto& limits = *s->data->item_stack_limits(c->version());
+    const auto& limits = *c->s->data->item_stack_limits(c->version());
 
     ItemData new_item = cmd.new_item;
     assert_quest_item_create_allowed(l, new_item);
@@ -5155,8 +5220,7 @@ static void on_photon_drop_exchange_for_s_rank_special_bb(std::shared_ptr<Client
   }
 
   const auto& cmd = msg.check_size_t<G_AddSRankWeaponSpecial_BB_6xD8>();
-  auto s = c->require_server_state();
-  const auto& limits = *s->data->item_stack_limits(c->version());
+  const auto& limits = *c->s->data->item_stack_limits(c->version());
 
   try {
     auto p = c->character_file();
@@ -5254,8 +5318,7 @@ static void on_secret_lottery_ticket_exchange_bb(std::shared_ptr<Client> c, Subc
       }
       item.data1[z] = r.min;
     }
-    auto s = c->require_server_state();
-    const auto& limits = *s->data->item_stack_limits(c->version());
+    const auto& limits = *c->s->data->item_stack_limits(c->version());
     item.enforce_stack_size_limits(limits);
 
     uint32_t slt_item_id = p->inventory.items[currency_index].data.id;
@@ -5290,10 +5353,9 @@ static void on_photon_crystal_exchange_bb(std::shared_ptr<Client> c, SubcommandM
   }
 
   msg.check_size_t<G_ExchangePhotonCrystals_BB_6xDF>();
-  auto s = c->require_server_state();
   auto p = c->character_file();
   size_t index = p->inventory.find_item_by_primary_identifier(0x03100200);
-  auto [item, _] = p->remove_item(p->inventory.items[index].data.id, 1, *s->data->item_stack_limits(c->version()));
+  auto [item, _] = p->remove_item(p->inventory.items[index].data.id, 1, *c->s->data->item_stack_limits(c->version()));
   send_destroy_item_to_lobby(c, item.id, 1);
   l->drop_mode = ServerDropMode::DISABLED;
   l->allowed_drop_modes = (1 << static_cast<uint8_t>(l->drop_mode)); // DISABLED only
@@ -5312,7 +5374,6 @@ static void on_quest_F95E_result_bb(std::shared_ptr<Client> c, SubcommandMessage
   }
 
   const auto& cmd = msg.check_size_t<G_RequestItemDropFromQuest_BB_6xE0>();
-  auto s = c->require_server_state();
 
   static const std::array<std::vector<VectorXZF>, 4> difficulty_deltas{{{{0, 0}},
       {{-3, 0}, {3, 0}},
@@ -5322,7 +5383,7 @@ static void on_quest_F95E_result_bb(std::shared_ptr<Client> c, SubcommandMessage
 
   c->log.info_f("Creating {} F95E result items", deltas.size());
   for (size_t z = 0; z < deltas.size(); z++) {
-    const auto& results = s->data->quest_F95E_results.at(cmd.type).at(static_cast<size_t>(l->difficulty));
+    const auto& results = c->s->data->quest_F95E_results.at(cmd.type).at(static_cast<size_t>(l->difficulty));
     if (results.empty()) {
       throw std::runtime_error("invalid result type");
     }
@@ -5337,7 +5398,7 @@ static void on_quest_F95E_result_bb(std::shared_ptr<Client> c, SubcommandMessage
     } else if (item.data1[0] == 0x00) {
       item.data1[4] |= 0x80; // Unidentified
     } else {
-      item.enforce_stack_size_limits(*s->data->item_stack_limits(c->version()));
+      item.enforce_stack_size_limits(*c->s->data->item_stack_limits(c->version()));
     }
 
     item.id = l->generate_item_id(0xFF);
@@ -5365,15 +5426,14 @@ static void on_quest_F95F_result_bb(std::shared_ptr<Client> c, SubcommandMessage
   }
 
   const auto& cmd = msg.check_size_t<G_ExchangePhotonTickets_BB_6xE1>();
-  auto s = c->require_server_state();
   auto p = c->character_file();
 
-  const auto& result = s->data->quest_F95F_results.at(cmd.result_index);
+  const auto& result = c->s->data->quest_F95F_results.at(cmd.result_index);
   if (result.second.empty()) {
     throw std::runtime_error("invalid result index");
   }
 
-  const auto& limits = *s->data->item_stack_limits(c->version());
+  const auto& limits = *c->s->data->item_stack_limits(c->version());
 
   size_t index = p->inventory.find_item_by_primary_identifier(0x03100400); // Photon Ticket
   if (p->inventory.items[index].data.stack_size(limits) < result.first) {
@@ -5409,7 +5469,6 @@ static void on_quest_F960_result_bb(std::shared_ptr<Client> c, SubcommandMessage
   }
 
   const auto& cmd = msg.check_size_t<G_GetMesetaSlotPrize_BB_6xE2>();
-  auto s = c->require_server_state();
   auto p = c->character_file();
 
   time_t t_secs = phosg::now() / 1000000;
@@ -5424,7 +5483,7 @@ static void on_quest_F960_result_bb(std::shared_ptr<Client> c, SubcommandMessage
   ItemData item;
   for (size_t num_failures = 0; num_failures <= cmd.result_tier; num_failures++) {
     size_t tier = cmd.result_tier - num_failures;
-    const auto& results = s->data->quest_F960_success_results.at(tier);
+    const auto& results = c->s->data->quest_F960_success_results.at(tier);
     uint64_t probability = results.base_probability + num_failures * results.probability_upgrade;
     if (l->rand_crypt->next() <= probability) {
       c->log.info_f("Tier {} yielded a prize", tier);
@@ -5437,7 +5496,7 @@ static void on_quest_F960_result_bb(std::shared_ptr<Client> c, SubcommandMessage
   }
   if (item.empty()) {
     c->log.info_f("Choosing result from failure tier");
-    const auto& result_items = s->data->quest_F960_failure_results.results.at(weekday);
+    const auto& result_items = c->s->data->quest_F960_failure_results.results.at(weekday);
     item = result_items[l->rand_crypt->next() % result_items.size()];
   }
   if (item.empty()) {
@@ -5448,7 +5507,7 @@ static void on_quest_F960_result_bb(std::shared_ptr<Client> c, SubcommandMessage
 
   item.id = l->generate_item_id(c->lobby_client_id);
   // If it's a weapon, make it unidentified
-  auto item_parameter_table = s->data->item_parameter_table(c->version());
+  auto item_parameter_table = c->s->data->item_parameter_table(c->version());
   if ((item.data1[0] == 0x00) && (item_parameter_table->is_item_rare(item) || (item.data1[4] != 0))) {
     item.data1[4] |= 0x80;
   }
@@ -5462,7 +5521,7 @@ static void on_quest_F960_result_bb(std::shared_ptr<Client> c, SubcommandMessage
   // Add the item to the player's inventory if possible; if not, drop it on the floor where the player is standing
   bool added_to_inventory;
   try {
-    p->add_item(item, *s->data->item_stack_limits(c->version()));
+    p->add_item(item, *c->s->data->item_stack_limits(c->version()));
     added_to_inventory = true;
   } catch (const std::out_of_range&) {
     // If the game's drop mode is private or duplicate, make the item visible only to this player; in other modes, make
@@ -5475,13 +5534,13 @@ static void on_quest_F960_result_bb(std::shared_ptr<Client> c, SubcommandMessage
   }
 
   if (c->log.should_log(phosg::LogLevel::L_INFO)) {
-    std::string name = s->data->describe_item(c->version(), item);
+    std::string name = c->s->data->describe_item(c->version(), item);
     c->log.info_f("Awarded item {} {}", name, added_to_inventory ? "in inventory" : "on ground (inventory is full)");
   }
   if (added_to_inventory) {
     send_create_inventory_item_to_lobby(c, c->lobby_client_id, item);
   } else {
-    send_drop_item_to_channel(s, c->channel, item, 0, cmd.floor, cmd.pos, 0xFFFF);
+    send_drop_item_to_channel(c->s, c->channel, item, 0, cmd.floor, cmd.pos, 0xFFFF);
   }
 }
 
@@ -5499,10 +5558,9 @@ static void on_momoka_item_exchange_bb(std::shared_ptr<Client> c, SubcommandMess
 
   // See notes in CommandFormats.hh about why we allow larger commands here
   const auto& cmd = msg.check_size_t<G_MomokaItemExchange_BB_6xD9>(0xFFFF);
-  auto s = c->require_server_state();
   auto p = c->character_file();
 
-  const auto& limits = *s->data->item_stack_limits(c->version());
+  const auto& limits = *c->s->data->item_stack_limits(c->version());
 
   ItemData new_item = cmd.replace_item;
   assert_quest_item_create_allowed(l, new_item);
@@ -5552,7 +5610,6 @@ static void on_upgrade_weapon_attribute_bb(std::shared_ptr<Client> c, Subcommand
   }
 
   const auto& cmd = msg.check_size_t<G_UpgradeWeaponAttribute_BB_6xDA>();
-  auto s = c->require_server_state();
   auto p = c->character_file();
   try {
     auto* item = &p->inventory.items[p->inventory.find_item(cmd.item_id)].data;
@@ -5563,7 +5620,7 @@ static void on_upgrade_weapon_attribute_bb(std::shared_ptr<Client> c, Subcommand
     uint32_t payment_primary_identifier = cmd.payment_type ? 0x03100100 : 0x03100000;
     size_t payment_index = p->inventory.find_item_by_primary_identifier(payment_primary_identifier);
     auto& payment_item = p->inventory.items[payment_index].data;
-    if (payment_item.stack_size(*s->data->item_stack_limits(c->version())) < cmd.payment_count) {
+    if (payment_item.stack_size(*c->s->data->item_stack_limits(c->version())) < cmd.payment_count) {
       throw std::runtime_error("not enough payment items present");
     }
 
@@ -5594,7 +5651,7 @@ static void on_upgrade_weapon_attribute_bb(std::shared_ptr<Client> c, Subcommand
     }
 
     auto [removed_payment_item, _] = p->remove_item(
-        payment_item.id, cmd.payment_count, *s->data->item_stack_limits(c->version()));
+        payment_item.id, cmd.payment_count, *c->s->data->item_stack_limits(c->version()));
     send_destroy_item_to_lobby(c, removed_payment_item.id, cmd.payment_count);
 
     // Look up the item again, because removing the payment item could move the target item in the inventory
@@ -5750,7 +5807,7 @@ const std::vector<SubcommandDefinition> subcommand_definitions{
     /* 6x7A */ {NONE, NONE, 0x7A, 0x7A, on_forward_check_game_client},
     /* 6x7B */ {NONE, NONE, 0x7B, 0x7B, forward_subcommand},
     /* 6x7C */ {NONE, NONE, 0x7C, 0x7C, on_challenge_update_records},
-    /* 6x7D */ {NONE, NONE, 0x7D, 0x7D, on_update_battle_data_6x7D},
+    /* 6x7D */ {NONE, NONE, 0x7D, 0x7D, on_update_battle_data},
     /* 6x7E */ {NONE, NONE, 0x7E, 0x7E, forward_subcommand},
     /* 6x7F */ {NONE, NONE, 0x7F, 0x7F, on_battle_scores},
     /* 6x80 */ {NONE, NONE, 0x80, 0x80, on_forward_check_game},
@@ -5774,7 +5831,7 @@ const std::vector<SubcommandDefinition> subcommand_definitions{
     /* 6x92 */ {NONE, NONE, 0x92, 0x92, on_forward_check_game},
     /* 6x93 */ {NONE, NONE, 0x93, 0x93, on_activate_timed_switch},
     /* 6x94 */ {NONE, NONE, 0x94, 0x94, on_warp},
-    /* 6x95 */ {NONE, NONE, 0x95, 0x95, on_forward_check_game},
+    /* 6x95 */ {NONE, NONE, 0x95, 0x95, on_challenge_time},
     /* 6x96 */ {NONE, NONE, 0x96, 0x96, on_forward_check_game},
     /* 6x97 */ {NONE, NONE, 0x97, 0x97, on_challenge_mode_retry_or_quit},
     /* 6x98 */ {NONE, NONE, 0x98, 0x98, on_forward_check_game},

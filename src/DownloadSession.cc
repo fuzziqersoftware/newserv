@@ -749,7 +749,8 @@ void DownloadSession::send_next_request() {
   } else if (!this->pending_requests.empty()) {
     if (interactive) {
       const auto& config = this->game_configs[this->current_game_config_index];
-      this->log.info_f("Items available to expand (mode={}, episode={}):", name_for_mode(config.mode), name_for_episode(config.episode));
+      this->log.info_f("Items available to expand (mode={}, episode={}):",
+          phosg::name_for_enum(config.mode), phosg::name_for_enum(config.episode));
       for (const auto& it : this->pending_requests) {
         this->log.info_f("{:016X}: {}", it.first, it.second);
       }
@@ -816,7 +817,8 @@ void DownloadSession::on_request_complete() {
       this->channel->disconnect();
     } else {
       const auto& config = this->game_configs[this->current_game_config_index];
-      this->log.info_f("Advancing to {} mode in {}", name_for_mode(config.mode), name_for_episode(config.episode));
+      this->log.info_f("Advancing to {} mode in {}",
+          phosg::name_for_enum(config.mode), phosg::name_for_enum(config.episode));
       this->should_request_category_list = true;
     }
   }

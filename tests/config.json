@@ -10,6 +10,9 @@
   "ServerName": "Alexandria",
   "WorkerThreads": 1,
 
+  "MaxEventLogFileSize": 0,
+  "PersistStats": false,
+
   "PersistentGameIdleTimeout": 1800000000,
   "AllowedDropModesV1V2Normal": 0x1F,
   "AllowedDropModesV1V2Battle": 0x07,

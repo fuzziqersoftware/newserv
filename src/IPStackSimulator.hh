@@ -137,19 +137,19 @@ private:
 
 class IPStackSimulator : public Server<IPSSClient, IPSSSocket>, public std::enable_shared_from_this<IPStackSimulator> {
 public:
-  IPStackSimulator(std::shared_ptr<ServerState> state);
+  IPStackSimulator(ServerState* state);
   ~IPStackSimulator() = default;
 
   void listen(const std::string& name, const std::string& addr, int port, VirtualNetworkProtocol protocol);
 
   static uint32_t connect_address_for_remote_address(uint32_t remote_addr);
 
-  inline std::shared_ptr<ServerState> get_state() {
+  inline ServerState* get_state() {
     return this->state;
   }
 
 private:
-  std::shared_ptr<ServerState> state;
+  ServerState* state;
   uint64_t next_network_id = 1;
 
   parray<uint8_t, 6> host_mac_address_bytes;

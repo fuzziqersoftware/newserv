@@ -120,6 +120,8 @@ struct DataIndex {
   uint64_t client_ping_interval_usecs = 30000000;
   uint64_t client_idle_timeout_usecs = 60000000;
   uint64_t patch_client_idle_timeout_usecs = 300000000;
+  size_t max_event_log_file_size = 0;
+  bool persist_stats = false;
   bool is_debug = false;
   bool ip_stack_debug = false;
   bool allow_unregistered_users = false;

@@ -16,7 +16,7 @@ public:
 
 struct ShellCommand {
   struct Args {
-    std::shared_ptr<ServerState> s;
+    ServerState* s;
     std::string command;
     std::string args;
     std::string session_name;
@@ -34,7 +34,6 @@ struct ShellCommand {
 
   ShellCommand(const char* name, const char* help_text, asio::awaitable<std::deque<std::string>> (*run)(Args&));
 
-  static asio::awaitable<std::deque<std::string>> dispatch_str(
-      std::shared_ptr<ServerState> s, const std::string& command);
+  static asio::awaitable<std::deque<std::string>> dispatch_str(ServerState* s, const std::string& command);
   static asio::awaitable<std::deque<std::string>> dispatch(Args& args);
 };

@@ -9,7 +9,7 @@
 
 class SignalWatcher : public std::enable_shared_from_this<SignalWatcher> {
 public:
-  explicit SignalWatcher(std::shared_ptr<ServerState> state);
+  explicit SignalWatcher(ServerState* state);
   SignalWatcher(const SignalWatcher&) = delete;
   SignalWatcher(SignalWatcher&&) = delete;
   SignalWatcher& operator=(const SignalWatcher&) = delete;
@@ -18,7 +18,7 @@ public:
 
 protected:
   phosg::PrefixedLogger log;
-  std::shared_ptr<ServerState> state;
+  ServerState* state;
   asio::signal_set signals;
 
   asio::awaitable<void> signal_handler_task();

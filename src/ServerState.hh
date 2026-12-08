@@ -19,6 +19,7 @@
 #include "Episode3/DataIndexes.hh"
 #include "Episode3/Tournament.hh"
 #include "GSLArchive.hh"
+#include "GameEventReporter.hh"
 #include "HTTPServer.hh"
 #include "IPV4RangeSet.hh"
 #include "ItemNameIndex.hh"
@@ -39,6 +40,10 @@ class GameServer;
 class IPStackSimulator;
 class HTTPServer;
 
+// This is essentially the container of all relevant global variables; its lifetime should exceed the lifetimes of all
+// other types of objects referenced by it, so those objects are allowed to use raw pointers to refer to this object.
+// Creating a new one of these essentially creates a new instance of newserv within the process. In most contexts, this
+// object is referred to as simply `s`.
 class ServerState : public std::enable_shared_from_this<ServerState> {
 public:
   std::shared_ptr<DataIndex> data;
@@ -66,6 +71,7 @@ public:
   std::shared_ptr<DNSServer> dns_server;
   std::shared_ptr<GameServer> game_server;
   std::shared_ptr<HTTPServer> http_server;
+  GameEventReporter events;
 
   std::unordered_map<uint32_t, ProxySession::PersistentConfig> proxy_persistent_configs;
 
@@ -86,7 +92,7 @@ public:
   std::vector<std::shared_ptr<Lobby>> all_lobbies();
 
   std::shared_ptr<Lobby> create_lobby(bool is_game);
-  void remove_lobby(std::shared_ptr<Lobby> l);
+  void delete_lobby(uint32_t lobby_id);
   void on_player_left_lobby(std::shared_ptr<Lobby> l, uint8_t leaving_client_id);
 
   std::shared_ptr<Client> find_client(

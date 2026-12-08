@@ -162,8 +162,15 @@ std::string_view default_mask_C5() {
     for (size_t z = 0; z < entry.challenge.times_ep1_online.size(); z++) {
       entry.challenge.times_ep1_online[z].store_raw(0);
     }
-    for (size_t z = 0; z < entry.challenge.times_ep1_offline.size(); z++) {
-      entry.challenge.times_ep1_online[z].store_raw(0);
+    if constexpr (requires { entry.challenge.times_ep1_offline; }) {
+      for (size_t z = 0; z < entry.challenge.times_ep1_offline.size(); z++) {
+        entry.challenge.times_ep1_offline[z].store_raw(0);
+      }
+    }
+    if constexpr (requires { entry.challenge.extra_stage_time; }) {
+      entry.challenge.extra_stage_index.store_raw(0);
+      entry.challenge.maximum_rank.store_raw(0);
+      entry.challenge.extra_stage_time.store_raw(0);
     }
     if constexpr (requires { entry.challenge.times_ep2_online; }) {
       for (size_t z = 0; z < entry.challenge.times_ep2_online.size(); z++) {
@@ -759,7 +766,7 @@ asio::awaitable<void> ReplaySession::run() {
     }
   }
 
-  for (auto& [_, c] : this->clients) {
+  for (const auto& [_, c] : this->clients) {
     if (c->channel) {
       c->channel->disconnect();
     }

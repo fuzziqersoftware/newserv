@@ -14,7 +14,7 @@
 #include "NetworkAddresses.hh"
 #include "ServerState.hh"
 
-DNSServer::DNSServer(std::shared_ptr<ServerState> state) : state(state) {}
+DNSServer::DNSServer(ServerState* state) : state(state) {}
 
 void DNSServer::listen(const std::string& addr, int port) {
   if (port == 0) {

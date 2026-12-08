@@ -381,7 +381,7 @@ struct PlayerBank {
   size_t find_item(uint32_t item_id);
   void sort();
 
-  void assign_ids(uint32_t base_id);
+  uint32_t assign_ids(uint32_t base_id); // Returns the first unused ID after the assigned IDs
 
   void enforce_stack_limits(std::shared_ptr<const ItemData::StackLimits> stack_limits);
 };

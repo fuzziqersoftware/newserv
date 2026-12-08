@@ -20,7 +20,7 @@ public:
   GameServer() = delete;
   GameServer(const GameServer&) = delete;
   GameServer(GameServer&&) = delete;
-  explicit GameServer(std::shared_ptr<ServerState> state);
+  explicit GameServer(ServerState* state);
   virtual ~GameServer() = default;
 
   void listen(
@@ -31,12 +31,12 @@ public:
   std::shared_ptr<Client> get_client() const;
   std::vector<std::shared_ptr<Client>> get_clients_by_identifier(const std::string& ident) const;
 
-  inline std::shared_ptr<ServerState> get_state() const {
+  inline ServerState* get_state() {
     return this->state;
   }
 
 protected:
-  std::shared_ptr<ServerState> state;
+  ServerState* state;
 
   asio::awaitable<void> handle_client_command(std::shared_ptr<Client> c, std::unique_ptr<Channel::Message> msg);
 

@@ -283,7 +283,7 @@ asio::awaitable<void> IPSSChannel::recv_raw(void* data, size_t size) {
   }
 }
 
-IPStackSimulator::IPStackSimulator(std::shared_ptr<ServerState> state)
+IPStackSimulator::IPStackSimulator(ServerState* state)
     : Server(state->io_context, "[IPStackSimulator] "), state(state) {
   this->host_mac_address_bytes.clear(0x90);
   this->broadcast_mac_address_bytes.clear(0xFF);

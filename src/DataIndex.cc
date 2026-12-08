@@ -26,11 +26,7 @@ static constexpr bool IS_WINDOWS = false;
 #endif
 
 DataIndex::CheatFlags::CheatFlags(const phosg::JSON& json) : CheatFlags() {
-  std::unordered_set<std::string> enabled_keys;
-  for (const auto& it : json.as_list()) {
-    enabled_keys.emplace(it->as_string());
-  }
-
+  std::unordered_set<std::string> enabled_keys = json.as<std::unordered_set<std::string>>();
   this->create_items = enabled_keys.count("CreateItems");
   this->edit_section_id = enabled_keys.count("EditSectionID");
   this->edit_stats = enabled_keys.count("EditStats");
@@ -628,6 +624,9 @@ void DataIndex::load_config_early() {
   this->client_idle_timeout_usecs = this->config_json->get_int("ClientIdleTimeout", 60000000);
   this->patch_client_idle_timeout_usecs = this->config_json->get_int("PatchClientIdleTimeout", 300000000);
 
+  this->max_event_log_file_size = this->config_json->get_int("MaxEventLogFileSize", 0);
+  this->persist_stats = this->config_json->get_bool("PersistStats", false);
+
   this->ip_stack_debug = this->config_json->get_bool("IPStackDebug", false);
   this->allow_unregistered_users = this->config_json->get_bool("AllowUnregisteredUsers", false);
   this->allow_pc_nte = this->config_json->get_bool("AllowPCNTE", false);
@@ -687,8 +686,7 @@ void DataIndex::load_config_early() {
   this->quest_counter_fields.clear();
   try {
     for (const auto& it : this->config_json->get_dict("QuestCounterFields")) {
-      const auto& def = it.second->as_list();
-      this->quest_counter_fields.emplace(it.first, std::make_pair(def.at(0)->as_int(), def.at(1)->as_int()));
+      this->quest_counter_fields.emplace(it.first, it.second->as<std::pair<uint8_t, uint32_t>>());
     }
   } catch (const std::out_of_range&) {
   }
@@ -719,22 +717,14 @@ void DataIndex::load_config_early() {
   }
   this->enable_v3_v4_protected_subcommands = this->config_json->get_bool("EnableV3V4ProtectedSubcommands", false);
 
-  auto parse_int_list = +[](const phosg::JSON& json) -> std::vector<uint32_t> {
-    std::vector<uint32_t> ret;
-    for (const auto& item : json.as_list()) {
-      ret.emplace_back(item->as_int());
-    }
-    return ret;
-  };
-
   this->ep3_infinite_meseta = this->config_json->get_bool("Episode3InfiniteMeseta", false);
   try {
-    this->ep3_defeat_player_meseta_rewards = parse_int_list(this->config_json->at("Episode3DefeatPlayerMeseta"));
+    this->ep3_defeat_player_meseta_rewards = this->config_json->at("Episode3DefeatPlayerMeseta").as<std::vector<uint32_t>>();
   } catch (const std::out_of_range&) {
     this->ep3_defeat_player_meseta_rewards = {300, 400, 500, 600, 700};
   }
   try {
-    this->ep3_defeat_com_meseta_rewards = parse_int_list(this->config_json->get("Episode3DefeatCOMMeseta", phosg::JSON::list()));
+    this->ep3_defeat_com_meseta_rewards = this->config_json->get("Episode3DefeatCOMMeseta", phosg::JSON::list()).as<std::vector<uint32_t>>();
   } catch (const std::out_of_range&) {
     this->ep3_defeat_com_meseta_rewards = {100, 200, 300, 400, 500};
   }
@@ -944,11 +934,7 @@ void DataIndex::load_config_early() {
   try {
     const auto& orders_json = this->config_json->get_list("LobbySearchOrders");
     for (size_t v_s = 0; v_s < orders_json.size(); v_s++) {
-      auto& order = this->public_lobby_search_orders.at(v_s);
-      const auto& order_json = orders_json.at(v_s);
-      for (const auto& it : order_json->as_list()) {
-        order.emplace_back(it->as_int());
-      }
+      this->public_lobby_search_orders.at(v_s) = orders_json.at(v_s)->as<std::vector<uint32_t>>();
     }
   } catch (const std::out_of_range&) {
   }
@@ -1031,10 +1017,7 @@ void DataIndex::load_config_early() {
     ret_pds.clear();
 
     try {
-      std::map<std::string, const phosg::JSON&> sorted_jsons;
-      for (const auto& it : this->config_json->at(key).as_dict()) {
-        sorted_jsons.emplace(it.first, *it.second);
-      }
+      auto sorted_jsons = this->config_json->at(key).as<std::map<std::string, const phosg::JSON&>>();
 
       ret->items.emplace_back(ProxyDestinationsMenuItemID::GO_BACK, "Go back", "Return to the\nmain menu", 0);
       ret->items.emplace_back(ProxyDestinationsMenuItemID::OPTIONS, "Options", "Set proxy session\noptions", 0);
@@ -1117,7 +1100,7 @@ void DataIndex::load_config_early() {
         for (size_t z = 0; z < 4; z++) {
           levels[z] = ep_it.second->get_int(z) - 1;
         }
-        switch (episode_for_name(ep_it.first)) {
+        switch (phosg::enum_for_name<Episode>(ep_it.first)) {
           case Episode::EP1:
             dest[0] = levels;
             break;
@@ -1256,18 +1239,16 @@ void DataIndex::load_config_late() {
     }
     try {
       for (const auto& it : this->config_json->get_list("QuestF95FResultItems")) {
-        auto& list = it->as_list();
-        size_t price = list.at(0)->as_int();
-        const auto& desc = list.at(1);
-        if (desc->is_int()) {
+        const auto& [price, desc] = it->as<std::pair<size_t, const phosg::JSON&>>();
+        if (desc.is_int()) {
           this->quest_F95F_results.emplace_back(std::make_pair(
-              price, ItemData::from_primary_identifier(*this->item_stack_limits(Version::BB_V4), desc->as_int())));
+              price, ItemData::from_primary_identifier(*this->item_stack_limits(Version::BB_V4), desc.as_int())));
         } else {
           try {
             this->quest_F95F_results.emplace_back(std::make_pair(
-                price, this->parse_item_description(Version::BB_V4, list.at(1)->as_string())));
+                price, this->parse_item_description(Version::BB_V4, desc.as_string())));
           } catch (const std::exception& e) {
-            config_log.warning_f("Cannot parse item description \"{}\": {} (skipping entry)", list.at(1)->as_string(), e.what());
+            config_log.warning_f("Cannot parse item description \"{}\": {} (skipping entry)", desc.as_string(), e.what());
           }
         }
       }
@@ -1463,9 +1444,9 @@ void DataIndex::load_maps() {
                   // Uncomment for debugging
                   // config_log.info_f("Maps for {} {} {} {} {:02X} {:02} {:02} ({:08X} => {:016X}): objects={}({})+0x{:X} enemies={}({})+0x{:X} events={}({})+0x{:X}",
                   //     phosg::name_for_enum(v),
-                  //     name_for_episode(episode),
-                  //     name_for_mode(mode),
-                  //     name_for_difficulty(difficulty),
+                  //     phosg::name_for_enum(episode),
+                  //     phosg::name_for_enum(mode),
+                  //     phosg::name_for_enum(difficulty),
                   //     floor,
                   //     var_layout,
                   //     var_entities,
@@ -1522,9 +1503,9 @@ std::shared_ptr<const SuperMap> DataIndex::get_free_play_supermap(
 
   // Uncomment for debugging
   // phosg::fwrite_fmt(stderr, "SuperMap for {} {} {} {:02X} {:02X} {:02X} ({:08X}): {:016X} from",
-  //     name_for_episode(episode),
-  //     name_for_mode(mode),
-  //     name_for_difficulty(difficulty),
+  //     phosg::name_for_enum(episode),
+  //     phosg::name_for_enum(mode),
+  //     phosg::name_for_enum(difficulty),
   //     floor,
   //     layout,
   //     entities,
@@ -1647,14 +1628,8 @@ void DataIndex::load_text_index() {
 void DataIndex::load_word_select_table() {
   config_log.info_f("Loading Word Select table");
 
-  std::vector<std::vector<std::string>> name_alias_lists;
   auto json = phosg::JSON::parse(phosg::load_file("system/text-sets/ws-name-alias-lists.json"));
-  for (const auto& coll_it : json.as_list()) {
-    auto& coll = name_alias_lists.emplace_back();
-    for (const auto& str_it : coll_it->as_list()) {
-      coll.emplace_back(str_it->as_string());
-    }
-  }
+  auto name_alias_lists = json.as<std::vector<std::vector<std::string>>>();
 
   const std::vector<std::string>* pc_unitxt_collection = nullptr;
   const std::vector<std::string>* bb_unitxt_collection = nullptr;

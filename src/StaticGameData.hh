@@ -37,10 +37,12 @@ enum class Language : uint8_t {
 };
 
 bool episode_has_arpg_semantics(Episode ep);
-const char* name_for_episode(Episode ep);
+template <>
+const char* phosg::name_for_enum<Episode>(Episode ep);
+template <>
+Episode phosg::enum_for_name<Episode>(const std::string& name);
 const char* token_name_for_episode(Episode ep);
 const char* abbreviation_for_episode(Episode ep);
-Episode episode_for_name(const std::string& name);
 Episode episode_for_area(uint8_t area);
 
 enum class GameMode {
@@ -50,7 +52,8 @@ enum class GameMode {
   SOLO = 3,
 };
 
-const char* name_for_mode(GameMode mode);
+template <>
+const char* phosg::name_for_enum<GameMode>(GameMode mode);
 const char* abbreviation_for_mode(GameMode mode);
 
 extern const std::vector<std::string> tech_id_to_name;
@@ -83,15 +86,19 @@ bool char_class_is_hunter(uint8_t cls);
 bool char_class_is_ranger(uint8_t cls);
 bool char_class_is_force(uint8_t cls);
 
-const char* name_for_difficulty(Difficulty difficulty);
+template <>
+const char* phosg::name_for_enum<Difficulty>(Difficulty difficulty);
+template <>
+Difficulty phosg::enum_for_name<Difficulty>(const std::string& name);
 const char* token_name_for_difficulty(Difficulty difficulty);
 char abbreviation_for_difficulty(Difficulty difficulty);
-Difficulty difficulty_for_name(const std::string& name);
 
-const char* name_for_language(Language language);
+template <>
+const char* phosg::name_for_enum<Language>(Language language);
+template <>
+Language phosg::enum_for_name<Language>(const std::string& name);
 char char_for_language(Language language);
 Language language_for_char(char language_char);
-Language language_for_name(const std::string& name);
 
 extern const std::vector<const char*> name_for_mag_color;
 extern const std::unordered_map<std::string, uint8_t> mag_color_for_name;
@@ -121,9 +128,28 @@ struct FloorDefinition {
   std::vector<const char*> aliases;
 
   static const FloorDefinition& get(Episode episode, uint8_t floor);
+  static const FloorDefinition& get_by_area(Episode episode, uint8_t area);
   static const FloorDefinition& get(Episode episode, const std::string& name);
   static const FloorDefinition& get_by_drop_area_norm(Episode episode, uint8_t area_norm);
-  static size_t limit_for_episode(Episode ep);
+
+  static constexpr size_t EP1_FIRST_FLOOR = 0x00;
+  static constexpr size_t EP1_LAST_FLOOR = 0x11;
+  static constexpr size_t EP2_FIRST_FLOOR = 0x12;
+  static constexpr size_t EP2_LAST_FLOOR = 0x23;
+  static constexpr size_t EP4_FIRST_FLOOR = 0x24;
+  static constexpr size_t EP4_LAST_FLOOR = 0x2E;
+  static constexpr size_t limit_for_episode(Episode ep) {
+    switch (ep) {
+      case Episode::EP1:
+        return (EP1_LAST_FLOOR - EP1_FIRST_FLOOR) + 1;
+      case Episode::EP2:
+        return (EP2_LAST_FLOOR - EP2_FIRST_FLOOR) + 1;
+      case Episode::EP4:
+        return (EP4_LAST_FLOOR - EP4_FIRST_FLOOR) + 1;
+      default:
+        return 0;
+    }
+  }
 };
 
 uint32_t class_flags_for_class(uint8_t char_class);

@@ -20,7 +20,7 @@ ProxySession::~ProxySession() {
 }
 
 void ProxySession::set_drop_mode(
-    std::shared_ptr<ServerState> s, Version version, int64_t override_random_seed, ProxyDropMode new_mode) {
+    ServerState* s, Version version, int64_t override_random_seed, ProxyDropMode new_mode) {
   this->drop_mode = new_mode;
   if (this->drop_mode == ProxyDropMode::INTERCEPT) {
     auto rand_crypt = std::make_shared<MT19937Generator>((override_random_seed >= 0) ? override_random_seed : this->lobby_random_seed);

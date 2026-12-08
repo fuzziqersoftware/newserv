@@ -81,6 +81,7 @@ struct Args {
   std::string text;
   bool check_permissions;
   std::shared_ptr<Client> c;
+  ServerState* s;
 
   void check_is_proxy(bool is_proxy) const {
     if (is_proxy && (this->c->proxy_session == nullptr)) {
@@ -142,7 +143,7 @@ struct Args {
   void check_cheat_mode_available(bool behavior_is_cheating) const {
     if (behavior_is_cheating &&
         this->check_permissions &&
-        (this->c->require_server_state()->data->cheat_mode_behavior == DataIndex::BehaviorSwitch::OFF) &&
+        (this->s->data->cheat_mode_behavior == DataIndex::BehaviorSwitch::OFF) &&
         (!this->c->login || !this->c->login->account->check_flag(Account::Flag::CHEAT_ANYWHERE))) {
       throw precondition_failed("$C6Cheats are disabled");
     }
@@ -200,8 +201,7 @@ ChatCommandDefinition cc_allevent(
         throw precondition_failed("$C6No such lobby event");
       }
 
-      auto s = a.c->require_server_state();
-      for (auto l : s->all_lobbies()) {
+      for (auto l : a.s->all_lobbies()) {
         if (l->is_game() || !l->check_flag(Lobby::Flag::DEFAULT)) {
           continue;
         }
@@ -216,20 +216,19 @@ static asio::awaitable<void> server_command_announce_inner(const Args& a, bool m
   a.check_is_proxy(false);
   a.check_account_flag(Account::Flag::ANNOUNCE);
 
-  auto s = a.c->require_server_state();
   if (anonymous) {
     if (mail) {
-      send_simple_mail(s, 0, s->data->name, a.text);
+      send_simple_mail(a.s, 0, a.s->data->name, a.text);
     } else {
-      send_text_or_scrolling_message(s, a.text, a.text);
+      send_text_or_scrolling_message(a.s, a.text, a.text);
     }
   } else {
     auto from_name = a.c->character_file()->disp.visual.name.decode(a.c->language());
     if (mail) {
-      send_simple_mail(s, 0, from_name, a.text);
+      send_simple_mail(a.s, 0, from_name, a.text);
     } else {
       auto message = from_name + ": " + a.text;
-      send_text_or_scrolling_message(s, message, message);
+      send_text_or_scrolling_message(a.s, message, message);
     }
   }
   co_return;
@@ -349,7 +348,6 @@ ChatCommandDefinition cc_ban(
       a.check_is_proxy(false);
       a.check_account_flag(Account::Flag::BAN_USER);
 
-      auto s = a.c->require_server_state();
       auto l = a.c->require_lobby();
 
       size_t space_pos = a.text.find(' ');
@@ -358,7 +356,7 @@ ChatCommandDefinition cc_ban(
       }
 
       std::string identifier = a.text.substr(space_pos + 1);
-      auto target = s->find_client(&identifier);
+      auto target = a.s->find_client(&identifier);
       if (!target->login) {
         // This should be impossible, but I'll bet it's not actually
         throw precondition_failed("$C6Client not logged in");
@@ -427,7 +425,9 @@ ChatCommandDefinition cc_bank(
       }
 
       auto bank = a.c->bank_file();
-      bank->assign_ids(0x99000000 + (a.c->lobby_client_id << 20));
+      auto l = a.c->require_lobby();
+      auto& next_bank_item_id = l->next_bank_item_id_for_client.at(a.c->lobby_client_id);
+      next_bank_item_id = bank->assign_ids(next_bank_item_id);
       a.c->log.info_f("Assigned bank item IDs");
       a.c->print_bank();
 
@@ -440,7 +440,6 @@ static asio::awaitable<void> server_command_bbchar_savechar(const Args& a, bool 
   a.check_is_proxy(false);
   a.check_is_game(false);
 
-  auto s = a.c->require_server_state();
   auto l = a.c->require_lobby();
 
   if (is_bb_conversion && is_ep3(a.c->version())) {
@@ -463,7 +462,7 @@ static asio::awaitable<void> server_command_bbchar_savechar(const Args& a, bool 
     }
 
     try {
-      auto dest_login = s->account_index->from_bb_credentials(tokens[0], &tokens[1], false);
+      auto dest_login = a.s->account_index->from_bb_credentials(tokens[0], &tokens[1], false);
       dest_account = dest_login->account;
       dest_bb_license = dest_login->bb_license;
     } catch (const std::exception& e) {
@@ -472,8 +471,8 @@ static asio::awaitable<void> server_command_bbchar_savechar(const Args& a, bool 
 
   } else {
     dest_character_index = stoull(a.text) - 1;
-    if (dest_character_index >= s->data->num_backup_character_slots) {
-      throw precondition_failed("$C6Player index must\nbe in range 1-{}", s->data->num_backup_character_slots);
+    if (dest_character_index >= a.s->data->num_backup_character_slots) {
+      throw precondition_failed("$C6Player index must\nbe in range 1-{}", a.s->data->num_backup_character_slots);
     }
     dest_account = a.c->login->account;
   }
@@ -514,25 +513,29 @@ static asio::awaitable<void> server_command_bbchar_savechar(const Args& a, bool 
     // Client sent 61; generate a BB-format player from the information we have and save that instead
     if (ch.character) {
       auto bb_player = PSOBBCharacterFile::create_from_config(
-          a.c->login->account->account_id, a.c->language(), ch.character->disp.visual, s->data->level_table(a.c->version()));
+          a.c->login->account->account_id,
+          a.c->language(),
+          ch.character->disp.visual,
+          a.s->data->level_table(a.c->version()));
       bb_player->disp.visual.sh.version = 4;
       bb_player->disp.visual.sh.name_color_checksum = 0x00000000;
       bb_player->inventory = ch.character->inventory;
       // Before V3, player stats can't be correctly computed from other fields because material usage isn't stored
       // anywhere. For these versions, we have to trust the stats field from the player's data.
-      auto level_table = s->data->level_table(a.c->version());
+      auto level_table = a.s->data->level_table(a.c->version());
       if (is_v1_or_v2(a.c->version())) {
         bb_player->disp.stats = ch.character->disp.stats;
         bb_player->import_tethealla_material_usage(level_table);
       } else {
+        using MT = PSOBBCharacterFile::MaterialType;
         level_table->advance_to_level(
             bb_player->disp.stats, ch.character->disp.stats.level, bb_player->disp.visual.sh.char_class);
-        bb_player->disp.stats.char_stats.atp += bb_player->get_material_usage(PSOBBCharacterFile::MaterialType::POWER) * 2;
-        bb_player->disp.stats.char_stats.mst += bb_player->get_material_usage(PSOBBCharacterFile::MaterialType::MIND) * 2;
-        bb_player->disp.stats.char_stats.evp += bb_player->get_material_usage(PSOBBCharacterFile::MaterialType::EVADE) * 2;
-        bb_player->disp.stats.char_stats.dfp += bb_player->get_material_usage(PSOBBCharacterFile::MaterialType::DEF) * 2;
-        bb_player->disp.stats.char_stats.lck += bb_player->get_material_usage(PSOBBCharacterFile::MaterialType::LUCK) * 2;
-        bb_player->disp.stats.char_stats.hp += bb_player->get_material_usage(PSOBBCharacterFile::MaterialType::HP) * 2;
+        bb_player->disp.stats.char_stats.atp += bb_player->get_material_usage(MT::POWER) * 2;
+        bb_player->disp.stats.char_stats.mst += bb_player->get_material_usage(MT::MIND) * 2;
+        bb_player->disp.stats.char_stats.evp += bb_player->get_material_usage(MT::EVADE) * 2;
+        bb_player->disp.stats.char_stats.dfp += bb_player->get_material_usage(MT::DEF) * 2;
+        bb_player->disp.stats.char_stats.lck += bb_player->get_material_usage(MT::LUCK) * 2;
+        bb_player->disp.stats.char_stats.hp += bb_player->get_material_usage(MT::HP) * 2;
         bb_player->disp.stats.exp = ch.character->disp.stats.exp;
         bb_player->disp.stats.meseta = ch.character->disp.stats.meseta;
       }
@@ -575,11 +578,10 @@ ChatCommandDefinition cc_cheat(
         l->toggle_flag(Lobby::Flag::CHEATS_ENABLED);
         send_text_message_fmt(l, "Cheat mode {}", l->check_flag(Lobby::Flag::CHEATS_ENABLED) ? "enabled" : "disabled");
 
-        auto s = a.c->require_server_state();
         if (!l->check_flag(Lobby::Flag::CHEATS_ENABLED) &&
             !a.c->login->account->check_flag(Account::Flag::CHEAT_ANYWHERE) &&
-            s->data->cheat_flags.insufficient_minimum_level) {
-          size_t default_min_level = s->data->default_min_level_for_game(a.c->version(), l->episode, l->difficulty);
+            a.s->data->cheat_flags.insufficient_minimum_level) {
+          size_t default_min_level = a.s->data->default_min_level_for_game(a.c->version(), l->episode, l->difficulty);
           if (l->min_level < default_min_level) {
             l->min_level = default_min_level;
             send_text_message_fmt(l, "$C6Minimum level set\nto {}", l->min_level + 1);
@@ -596,14 +598,12 @@ ChatCommandDefinition cc_checkchar(
         throw precondition_failed("$C7This command cannot\nbe used on a shared\naccount");
       }
 
-      auto s = a.c->require_server_state();
-
       if (a.text.empty()) {
         bool is_ep3 = ::is_ep3(a.c->version());
 
         std::vector<bool> flags;
         flags.emplace_back(false);
-        for (size_t z = 0; z < s->data->num_backup_character_slots; z++) {
+        for (size_t z = 0; z < a.s->data->num_backup_character_slots; z++) {
           std::string filename = a.c->backup_character_filename(a.c->login->account->account_id, z, is_ep3);
           flags.emplace_back(std::filesystem::is_regular_file(filename));
         }
@@ -615,8 +615,8 @@ ChatCommandDefinition cc_checkchar(
 
       } else {
         size_t index = stoull(a.text, nullptr, 0) - 1;
-        if (index >= s->data->num_backup_character_slots) {
-          throw precondition_failed("$C6Player index must\nbe in range 1-{}", s->data->num_backup_character_slots);
+        if (index >= a.s->data->num_backup_character_slots) {
+          throw precondition_failed("$C6Player index must\nbe in range 1-{}", a.s->data->num_backup_character_slots);
         }
 
         try {
@@ -759,8 +759,7 @@ ChatCommandDefinition cc_dropmode(
     {"$dropmode"},
     +[](const Args& a) -> asio::awaitable<void> {
       a.check_is_game(true);
-      auto s = a.c->require_server_state();
-      a.check_cheats_enabled_or_allowed(s->data->cheat_flags.proxy_override_drops);
+      a.check_cheats_enabled_or_allowed(a.s->data->cheat_flags.proxy_override_drops);
 
       if (a.c->proxy_session) {
 
@@ -789,7 +788,7 @@ ChatCommandDefinition cc_dropmode(
             throw precondition_failed("Invalid drop mode");
           }
 
-          a.c->proxy_session->set_drop_mode(s, a.c->version(), a.c->override_random_seed, new_mode);
+          a.c->proxy_session->set_drop_mode(a.s, a.c->version(), a.c->override_random_seed, new_mode);
           switch (a.c->proxy_session->drop_mode) {
             case ProxyDropMode::DISABLED:
               send_text_message(a.c->channel, "Item drops disabled");
@@ -874,82 +873,81 @@ ChatCommandDefinition cc_edit(
       a.check_is_proxy(false);
       a.check_is_game(false);
 
-      auto s = a.c->require_server_state();
       auto l = a.c->require_lobby();
       if (!is_v1_or_v2(a.c->version()) && (a.c->version() != Version::BB_V4)) {
         throw precondition_failed("$C6This command cannot\nbe used for your\nversion of PSO.");
       }
 
       bool cheats_allowed = (!a.check_permissions ||
-          (s->data->cheat_mode_behavior != DataIndex::BehaviorSwitch::OFF) ||
+          (a.s->data->cheat_mode_behavior != DataIndex::BehaviorSwitch::OFF) ||
           a.c->login->account->check_flag(Account::Flag::CHEAT_ANYWHERE));
 
       std::string encoded_args = phosg::tolower(a.text);
       std::vector<std::string> tokens = phosg::split(encoded_args, ' ');
 
-      using MatType = PSOBBCharacterFile::MaterialType;
+      using MT = PSOBBCharacterFile::MaterialType;
 
       try {
         auto p = a.c->character_file();
-        if (tokens.at(0) == "atp" && (cheats_allowed || !s->data->cheat_flags.edit_stats)) {
+        if (tokens.at(0) == "atp" && (cheats_allowed || !a.s->data->cheat_flags.edit_stats)) {
           p->disp.stats.char_stats.atp = std::stoul(tokens.at(1));
-        } else if (tokens.at(0) == "mst" && (cheats_allowed || !s->data->cheat_flags.edit_stats)) {
+        } else if (tokens.at(0) == "mst" && (cheats_allowed || !a.s->data->cheat_flags.edit_stats)) {
           p->disp.stats.char_stats.mst = std::stoul(tokens.at(1));
-        } else if (tokens.at(0) == "evp" && (cheats_allowed || !s->data->cheat_flags.edit_stats)) {
+        } else if (tokens.at(0) == "evp" && (cheats_allowed || !a.s->data->cheat_flags.edit_stats)) {
           p->disp.stats.char_stats.evp = std::stoul(tokens.at(1));
-        } else if (tokens.at(0) == "hp" && (cheats_allowed || !s->data->cheat_flags.edit_stats)) {
+        } else if (tokens.at(0) == "hp" && (cheats_allowed || !a.s->data->cheat_flags.edit_stats)) {
           p->disp.stats.char_stats.hp = std::stoul(tokens.at(1));
-        } else if (tokens.at(0) == "dfp" && (cheats_allowed || !s->data->cheat_flags.edit_stats)) {
+        } else if (tokens.at(0) == "dfp" && (cheats_allowed || !a.s->data->cheat_flags.edit_stats)) {
           p->disp.stats.char_stats.dfp = std::stoul(tokens.at(1));
-        } else if (tokens.at(0) == "ata" && (cheats_allowed || !s->data->cheat_flags.edit_stats)) {
+        } else if (tokens.at(0) == "ata" && (cheats_allowed || !a.s->data->cheat_flags.edit_stats)) {
           p->disp.stats.char_stats.ata = std::stoul(tokens.at(1));
-        } else if (tokens.at(0) == "lck" && (cheats_allowed || !s->data->cheat_flags.edit_stats)) {
+        } else if (tokens.at(0) == "lck" && (cheats_allowed || !a.s->data->cheat_flags.edit_stats)) {
           p->disp.stats.char_stats.lck = std::stoul(tokens.at(1));
-        } else if (tokens.at(0) == "meseta" && (cheats_allowed || !s->data->cheat_flags.edit_stats)) {
+        } else if (tokens.at(0) == "meseta" && (cheats_allowed || !a.s->data->cheat_flags.edit_stats)) {
           p->disp.stats.meseta = std::stoul(tokens.at(1));
-        } else if (tokens.at(0) == "exp" && (cheats_allowed || !s->data->cheat_flags.edit_stats)) {
+        } else if (tokens.at(0) == "exp" && (cheats_allowed || !a.s->data->cheat_flags.edit_stats)) {
           p->disp.stats.exp = std::stoul(tokens.at(1));
-        } else if (tokens.at(0) == "level" && (cheats_allowed || !s->data->cheat_flags.edit_stats)) {
+        } else if (tokens.at(0) == "level" && (cheats_allowed || !a.s->data->cheat_flags.edit_stats)) {
           p->disp.stats.level = std::stoul(tokens.at(1)) - 1;
-          p->recompute_stats(s->data->level_table(a.c->version()), true);
-        } else if (((tokens.at(0) == "material") || (tokens.at(0) == "mat")) && !is_v1_or_v2(a.c->version()) && (cheats_allowed || !s->data->cheat_flags.reset_materials)) {
+          p->recompute_stats(a.s->data->level_table(a.c->version()), true);
+        } else if (((tokens.at(0) == "material") || (tokens.at(0) == "mat")) && !is_v1_or_v2(a.c->version()) && (cheats_allowed || !a.s->data->cheat_flags.reset_materials)) {
           if (tokens.at(1) == "reset") {
             const auto& which = tokens.at(2);
             if (which == "power") {
-              p->set_material_usage(MatType::POWER, 0);
+              p->set_material_usage(MT::POWER, 0);
             } else if (which == "mind") {
-              p->set_material_usage(MatType::MIND, 0);
+              p->set_material_usage(MT::MIND, 0);
             } else if (which == "evade") {
-              p->set_material_usage(MatType::EVADE, 0);
+              p->set_material_usage(MT::EVADE, 0);
             } else if (which == "def") {
-              p->set_material_usage(MatType::DEF, 0);
+              p->set_material_usage(MT::DEF, 0);
             } else if (which == "luck") {
-              p->set_material_usage(MatType::LUCK, 0);
+              p->set_material_usage(MT::LUCK, 0);
             } else if (which == "hp") {
-              p->set_material_usage(MatType::HP, 0);
+              p->set_material_usage(MT::HP, 0);
             } else if (which == "tp") {
-              p->set_material_usage(MatType::TP, 0);
+              p->set_material_usage(MT::TP, 0);
             } else if (which == "all") {
-              p->set_material_usage(MatType::POWER, 0);
-              p->set_material_usage(MatType::MIND, 0);
-              p->set_material_usage(MatType::EVADE, 0);
-              p->set_material_usage(MatType::DEF, 0);
-              p->set_material_usage(MatType::LUCK, 0);
+              p->set_material_usage(MT::POWER, 0);
+              p->set_material_usage(MT::MIND, 0);
+              p->set_material_usage(MT::EVADE, 0);
+              p->set_material_usage(MT::DEF, 0);
+              p->set_material_usage(MT::LUCK, 0);
             } else if (which == "every") {
-              p->set_material_usage(MatType::POWER, 0);
-              p->set_material_usage(MatType::MIND, 0);
-              p->set_material_usage(MatType::EVADE, 0);
-              p->set_material_usage(MatType::DEF, 0);
-              p->set_material_usage(MatType::LUCK, 0);
-              p->set_material_usage(MatType::HP, 0);
-              p->set_material_usage(MatType::TP, 0);
+              p->set_material_usage(MT::POWER, 0);
+              p->set_material_usage(MT::MIND, 0);
+              p->set_material_usage(MT::EVADE, 0);
+              p->set_material_usage(MT::DEF, 0);
+              p->set_material_usage(MT::LUCK, 0);
+              p->set_material_usage(MT::HP, 0);
+              p->set_material_usage(MT::TP, 0);
             } else {
               throw precondition_failed("$C6Invalid subcommand");
             }
           } else {
             throw precondition_failed("$C6Invalid subcommand");
           }
-          p->recompute_stats(s->data->level_table(a.c->version()), false);
+          p->recompute_stats(a.s->data->level_table(a.c->version()), false);
         } else if (tokens.at(0) == "namecolor") {
           p->disp.visual.sh.name_color = std::stoul(tokens.at(1), nullptr, 16);
         } else if (tokens.at(0) == "language" || tokens.at(0) == "lang") {
@@ -965,7 +963,7 @@ ChatCommandDefinition cc_edit(
             sys->language = new_language;
           }
         } else if (tokens.at(0) == "secid") {
-          if (!cheats_allowed && (p->disp.stats.level > 0) && s->data->cheat_flags.edit_section_id) {
+          if (!cheats_allowed && (p->disp.stats.level > 0) && a.s->data->cheat_flags.edit_section_id) {
             throw precondition_failed("$C6You cannot change\nyour Section ID\nafter level 1");
           }
           uint8_t secid = section_id_for_name(tokens.at(1));
@@ -991,7 +989,7 @@ ChatCommandDefinition cc_edit(
             p->disp.visual.sh.extra_model = npc;
             p->disp.visual.sh.validation_flags |= 0x02;
           }
-        } else if (tokens.at(0) == "tech" && (cheats_allowed || !s->data->cheat_flags.edit_stats)) {
+        } else if (tokens.at(0) == "tech" && (cheats_allowed || !a.s->data->cheat_flags.edit_stats)) {
           uint8_t level = std::stoul(tokens.at(2)) - 1;
           if (tokens.at(1) == "all") {
             for (size_t x = 0; x < 0x14; x++) {
@@ -1021,7 +1019,7 @@ ChatCommandDefinition cc_edit(
         send_complete_player_bb(a.c);
       }
       a.c->v1_v2_last_reported_disp.reset();
-      s->send_lobby_join_notifications(l, a.c);
+      a.s->send_lobby_join_notifications(l, a.c);
       co_return;
     });
 
@@ -1103,10 +1101,9 @@ ChatCommandDefinition cc_exit(
       if (a.c->check_flag(Client::Flag::HAS_SEND_FUNCTION_CALL) &&
           a.c->check_flag(Client::Flag::SEND_FUNCTION_CALL_ACTUALLY_RUNS_CODE)) {
         co_await prepare_client_for_patches(a.c);
-        auto s = a.c->require_server_state();
         std::shared_ptr<const ClientFunctionIndex::Function> fn;
         try {
-          fn = s->data->client_functions->get("ExitAnywhere", a.c->specific_version);
+          fn = a.s->data->client_functions->get("ExitAnywhere", a.c->specific_version);
         } catch (const std::out_of_range&) {
         }
         if (fn) {
@@ -1153,8 +1150,7 @@ ChatCommandDefinition cc_infhp(
         a.c->clear_flag(Client::Flag::INFINITE_HP_ENABLED);
         send_text_message(a.c, "$C6Infinite HP disabled");
       } else {
-        auto s = a.c->require_server_state();
-        a.check_cheats_enabled_or_allowed(s->data->cheat_flags.infinite_hp_tp);
+        a.check_cheats_enabled_or_allowed(a.s->data->cheat_flags.infinite_hp_tp);
         a.c->set_flag(Client::Flag::INFINITE_HP_ENABLED);
         co_await send_remove_negative_conditions(a.c);
         if (a.c->proxy_session) {
@@ -1201,8 +1197,7 @@ ChatCommandDefinition cc_inftp(
         a.c->clear_flag(Client::Flag::INFINITE_TP_ENABLED);
         send_text_message(a.c, "$C6Infinite TP disabled");
       } else {
-        auto s = a.c->require_server_state();
-        a.check_cheats_enabled_or_allowed(s->data->cheat_flags.infinite_hp_tp);
+        a.check_cheats_enabled_or_allowed(a.s->data->cheat_flags.infinite_hp_tp);
         a.c->set_flag(Client::Flag::INFINITE_TP_ENABLED);
         send_text_message(a.c, "$C6Infinite TP enabled");
       }
@@ -1213,8 +1208,7 @@ ChatCommandDefinition cc_item(
     {"$item", "$i"},
     +[](const Args& a) -> asio::awaitable<void> {
       a.check_is_game(true);
-      auto s = a.c->require_server_state();
-      a.check_cheats_enabled_or_allowed(s->data->cheat_flags.create_items);
+      a.check_cheats_enabled_or_allowed(a.s->data->cheat_flags.create_items);
 
       ItemData item;
       bool was_enqueued = false;
@@ -1225,33 +1219,34 @@ ChatCommandDefinition cc_item(
         a.check_is_leader();
 
         if (a.text.starts_with("!")) {
-          item = s->data->parse_item_description(a.c->version(), a.text.substr(1));
+          item = a.s->data->parse_item_description(a.c->version(), a.text.substr(1));
           a.c->proxy_session->next_drop_item = item;
           was_enqueued = true;
 
         } else {
-          item = s->data->parse_item_description(a.c->version(), a.text);
+          item = a.s->data->parse_item_description(a.c->version(), a.text);
           item.id = phosg::random_object<uint32_t>() | 0x80000000;
 
-          send_drop_stacked_item_to_channel(s, a.c->channel, item, a.c->floor, a.c->pos);
-          send_drop_stacked_item_to_channel(s, a.c->proxy_session->server_channel, item, a.c->floor, a.c->pos);
+          send_drop_stacked_item_to_channel(a.s, a.c->channel, item, a.c->floor, a.c->pos);
+          send_drop_stacked_item_to_channel(a.s, a.c->proxy_session->server_channel, item, a.c->floor, a.c->pos);
         }
 
       } else {
         auto l = a.c->require_lobby();
-        item = s->data->parse_item_description(a.c->version(), a.text);
+        item = a.s->data->parse_item_description(a.c->version(), a.text);
         item.id = l->generate_item_id(0xFF);
 
         if ((l->drop_mode == ServerDropMode::SERVER_PRIVATE) || (l->drop_mode == ServerDropMode::SERVER_DUPLICATE)) {
           l->add_item(a.c->floor, item, a.c->pos, nullptr, nullptr, 0x1000 | (1 << a.c->lobby_client_id));
-          send_drop_stacked_item_to_channel(s, a.c->channel, item, a.c->floor, a.c->pos);
+          send_drop_stacked_item_to_channel(a.s, a.c->channel, item, a.c->floor, a.c->pos);
         } else {
           l->add_item(a.c->floor, item, a.c->pos, nullptr, nullptr, 0x1000 | 0x00F);
           send_drop_stacked_item_to_lobby(l, item, a.c->floor, a.c->pos);
         }
       }
 
-      std::string name = s->data->describe_item(a.c->version(), item, ItemNameIndex::Flag::INCLUDE_PSO_COLOR_ESCAPES);
+      std::string name = a.s->data->describe_item(
+          a.c->version(), item, ItemNameIndex::Flag::INCLUDE_PSO_COLOR_ESCAPES);
       if (was_enqueued) {
         send_text_message(a.c, "$C7Next item:\n" + name);
       } else {
@@ -1287,8 +1282,7 @@ ChatCommandDefinition cc_kick(
       a.check_is_proxy(false);
       a.check_account_flag(Account::Flag::KICK_USER);
 
-      auto s = a.c->require_server_state();
-      auto target = s->find_client(&a.text);
+      auto target = a.s->find_client(&a.text);
       if (!target->login) {
         // This should be impossible, but I'll bet it's not actually
         throw precondition_failed("$C6Client not logged in");
@@ -1337,10 +1331,9 @@ ChatCommandDefinition cc_killcount(
           send_text_message(a.c, "As of game join:");
         }
 
-        auto s = a.c->require_server_state();
         for (size_t z : item_indexes) {
           const auto& item = p->inventory.items[z];
-          std::string name = s->data->describe_item(
+          std::string name = a.s->data->describe_item(
               a.c->version(), item.data, ItemNameIndex::Flag::INCLUDE_PSO_COLOR_ESCAPES | ItemNameIndex::Flag::NAME_ONLY);
           send_text_message_fmt(a.c, "{}$C7: {} kills", name, item.data.get_kill_count());
         }
@@ -1526,12 +1519,11 @@ ChatCommandDefinition cc_loadchar(
         throw precondition_failed("$C7This command cannot\nbe used on a shared\naccount");
       }
 
-      auto s = a.c->require_server_state();
       auto l = a.c->require_lobby();
 
       size_t index = stoull(a.text, nullptr, 0) - 1;
-      if (index >= s->data->num_backup_character_slots) {
-        throw precondition_failed("$C6Player index must\nbe in range 1-{}", s->data->num_backup_character_slots);
+      if (index >= a.s->data->num_backup_character_slots) {
+        throw precondition_failed("$C6Player index must\nbe in range 1-{}", a.s->data->num_backup_character_slots);
       }
 
       std::shared_ptr<PSOGCEp3CharacterFile::Character> ep3_char;
@@ -1545,7 +1537,7 @@ ChatCommandDefinition cc_loadchar(
         // On BB, it suffices to simply send the character file again
         send_complete_player_bb(a.c);
         send_player_leave_notification(l, a.c->lobby_client_id);
-        s->send_lobby_join_notifications(l, a.c);
+        a.s->send_lobby_join_notifications(l, a.c);
 
       } else if ((a.c->version() == Version::DC_V2) ||
           (a.c->version() == Version::GC_NTE) ||
@@ -1554,21 +1546,20 @@ ChatCommandDefinition cc_loadchar(
           (a.c->version() == Version::GC_EP3) ||
           (a.c->version() == Version::XB_V3)) {
         // TODO: Support extended player info on other versions
-        auto s = a.c->require_server_state();
         if (!a.c->check_flag(Client::Flag::HAS_SEND_FUNCTION_CALL) ||
             !a.c->check_flag(Client::Flag::SEND_FUNCTION_CALL_ACTUALLY_RUNS_CODE)) {
           throw precondition_failed("Can\'t load character\ndata on this game\nversion");
         }
 
-        auto send_set_extended_player_info = [&a, &s]<typename CharT>(const CharT& char_file) -> asio::awaitable<void> {
+        auto send_set_extended_player_info = [&a]<typename CharT>(const CharT& char_file) -> asio::awaitable<void> {
           co_await prepare_client_for_patches(a.c);
           try {
-            auto fn = s->data->client_functions->get("SetExtendedPlayerInfo", a.c->specific_version);
+            auto fn = a.s->data->client_functions->get("SetExtendedPlayerInfo", a.c->specific_version);
             co_await send_function_call(a.c, fn, {}, &char_file, sizeof(CharT));
             auto l = a.c->lobby.lock();
             if (l) {
               send_player_leave_notification(l, a.c->lobby_client_id);
-              s->send_lobby_join_notifications(l, a.c);
+              a.s->send_lobby_join_notifications(l, a.c);
             }
           } catch (const std::exception& e) {
             a.c->log.warning_f("Failed to set extended player info: {}", e.what());
@@ -1605,9 +1596,8 @@ ChatCommandDefinition cc_loadchar(
       } else {
         // On v1 and v2, the client will assign its character data from the lobby join command, so it suffices to just
         // resend the join notification.
-        auto s = a.c->require_server_state();
         send_player_leave_notification(l, a.c->lobby_client_id);
-        s->send_lobby_join_notifications(l, a.c);
+        a.s->send_lobby_join_notifications(l, a.c);
       }
       co_return;
     });
@@ -1739,8 +1729,7 @@ ChatCommandDefinition cc_makeobj(
       };
 
       co_await prepare_client_for_patches(a.c);
-      auto s = a.c->require_server_state();
-      auto fn = s->data->client_functions->get("CreateObject", a.c->specific_version);
+      auto fn = a.s->data->client_functions->get("CreateObject", a.c->specific_version);
       co_await send_function_call(a.c, fn, label_writes);
     });
 
@@ -1798,11 +1787,10 @@ ChatCommandDefinition cc_minlevel(
       size_t new_min_level = stoull(a.text) - 1;
 
       auto l = a.c->require_lobby();
-      auto s = a.c->require_server_state();
       bool cheats_allowed = (l->check_flag(Lobby::Flag::CHEATS_ENABLED) ||
           a.c->login->account->check_flag(Account::Flag::CHEAT_ANYWHERE));
-      if (!cheats_allowed && s->data->cheat_flags.insufficient_minimum_level) {
-        size_t default_min_level = s->data->default_min_level_for_game(a.c->version(), l->episode, l->difficulty);
+      if (!cheats_allowed && a.s->data->cheat_flags.insufficient_minimum_level) {
+        size_t default_min_level = a.s->data->default_min_level_for_game(a.c->version(), l->episode, l->difficulty);
         if (new_min_level < default_min_level) {
           throw precondition_failed("$C6Cannot set minimum\nlevel below {}", default_min_level + 1);
         }
@@ -1817,8 +1805,7 @@ ChatCommandDefinition cc_next(
     {"$next"},
     +[](const Args& a) -> asio::awaitable<void> {
       a.check_is_game(true);
-      auto s = a.c->require_server_state();
-      a.check_cheats_enabled_or_allowed(s->data->cheat_flags.warp);
+      a.check_cheats_enabled_or_allowed(a.s->data->cheat_flags.warp);
 
       auto episode = a.c->proxy_session ? a.c->proxy_session->lobby_episode : a.c->require_lobby()->episode;
       size_t limit = FloorDefinition::limit_for_episode(episode);
@@ -1877,9 +1864,8 @@ ChatCommandDefinition cc_patch(
 
       co_await prepare_client_for_patches(a.c);
       try {
-        auto s = a.c->require_server_state();
         // Note: We can't look this up before prepare_client_for_patches because specific_version may not be set
-        auto fn = s->data->client_functions->get(patch_name, a.c->specific_version);
+        auto fn = a.s->data->client_functions->get(patch_name, a.c->specific_version);
 
         switch (fn->visibility) {
           case ClientFunctionIndex::Function::Visibility::DEBUG_ONLY:
@@ -1963,7 +1949,6 @@ ChatCommandDefinition cc_playrec(
         l->battle_player->start();
       } else if (!l->is_game()) {
 
-        auto s = a.c->require_server_state();
         std::string filename = a.text;
         bool start_battle_player_immediately = (filename.at(0) != '!');
         if (!start_battle_player_immediately) {
@@ -1982,14 +1967,14 @@ ChatCommandDefinition cc_playrec(
           }
         }
         auto record = std::make_shared<Episode3::BattleRecord>(data);
-        auto battle_player = std::make_shared<Episode3::BattleRecordPlayer>(s->io_context, record);
+        auto battle_player = std::make_shared<Episode3::BattleRecordPlayer>(a.s->io_context, record);
         auto game = create_game_generic(
-            s, a.c, filename, "", Episode::EP3, GameMode::NORMAL, Difficulty::NORMAL, false, nullptr, battle_player);
+            a.c, filename, "", Episode::EP3, GameMode::NORMAL, Difficulty::NORMAL, false, nullptr, battle_player);
         if (game) {
           if (start_battle_player_immediately) {
             game->set_flag(Lobby::Flag::START_BATTLE_PLAYER_IMMEDIATELY);
           }
-          s->change_client_lobby(a.c, game);
+          a.s->change_client_lobby(a.c, game);
           a.c->set_flag(Client::Flag::LOADING);
           a.c->log.info_f("LOADING flag set");
         }
@@ -2025,16 +2010,16 @@ ChatCommandDefinition cc_qcheck(
           send_text_message_fmt(a.c, "$C7Game: flag 0x{:X} ({})\nis {} on {}",
               flag_num, flag_num,
               a.c->character_file()->quest_flags.get(l->difficulty, flag_num) ? "set" : "not set",
-              name_for_difficulty(l->difficulty));
+              phosg::name_for_enum(l->difficulty));
         } else {
           send_text_message_fmt(a.c, "$C7Game: flag 0x{:X} ({})\nis unknown on {}",
-              flag_num, flag_num, name_for_difficulty(l->difficulty));
+              flag_num, flag_num, phosg::name_for_enum(l->difficulty));
         }
       } else if (a.c->version() == Version::BB_V4) {
         send_text_message_fmt(a.c, "$C7Player: flag 0x{:X} ({})\nis {} on {}",
             flag_num, flag_num,
             a.c->character_file()->quest_flags.get(l->difficulty, flag_num) ? "set" : "not set",
-            name_for_difficulty(l->difficulty));
+            phosg::name_for_enum(l->difficulty));
       }
       co_return;
     });
@@ -2096,12 +2081,11 @@ ChatCommandDefinition cc_qfread(
     {"$qfread"},
     +[](const Args& a) -> asio::awaitable<void> {
       a.check_is_proxy(false);
-      auto s = a.c->require_server_state();
 
       uint8_t counter_index;
       uint32_t mask;
       try {
-        const auto& def = s->data->quest_counter_fields.at(a.text);
+        const auto& def = a.s->data->quest_counter_fields.at(a.text);
         counter_index = def.first;
         mask = def.second;
       } catch (const std::out_of_range&) {
@@ -2229,8 +2213,7 @@ ChatCommandDefinition cc_quest(
       a.check_is_proxy(false);
       a.check_is_game(true);
 
-      auto s = a.c->require_server_state();
-      auto q = s->data->quest_index->get(stoul(a.text));
+      auto q = a.s->data->quest_index->get(stoul(a.text));
       if (!q) {
         throw precondition_failed("$C6Quest not found");
       }
@@ -2246,11 +2229,9 @@ ChatCommandDefinition cc_quest(
       }
 
       for (size_t client_id = 0; client_id < l->max_clients; client_id++) {
-        auto lc = l->clients[client_id];
-        if (lc) {
-          if (!q->version(lc->version(), lc->language())) {
-            throw precondition_failed("$C6Quest does not exist\nfor all players\' game\nversions");
-          }
+        const auto& lc = l->clients[client_id];
+        if (lc && !q->version(lc->version(), lc->language())) {
+          throw precondition_failed("$C6Quest does not exist\nfor all players\' game\nversions");
         }
       }
 
@@ -2269,8 +2250,7 @@ ChatCommandDefinition cc_fastkill(
         a.c->clear_flag(Client::Flag::FAST_KILLS_ENABLED);
         send_text_message(a.c, "$C6Fast kills disabled");
       } else {
-        auto s = a.c->require_server_state();
-        a.check_cheats_enabled_or_allowed(s->data->cheat_flags.fast_kills);
+        a.check_cheats_enabled_or_allowed(a.s->data->cheat_flags.fast_kills);
         a.c->set_flag(Client::Flag::FAST_KILLS_ENABLED);
         send_text_message(a.c, "$C6Fast kills enabled");
       }
@@ -2289,10 +2269,9 @@ ChatCommandDefinition cc_allrare(
 ChatCommandDefinition cc_rand(
     {"$rand"},
     +[](const Args& a) -> asio::awaitable<void> {
-      auto s = a.c->require_server_state();
       auto l = a.c->require_lobby();
       a.check_is_game(false);
-      a.check_cheats_enabled_or_allowed(s->data->cheat_flags.override_random_seed);
+      a.check_cheats_enabled_or_allowed(a.s->data->cheat_flags.override_random_seed);
 
       if (a.text.empty()) {
         a.c->override_random_seed = -1;
@@ -2328,8 +2307,7 @@ ChatCommandDefinition cc_readmem(
 
       std::shared_ptr<const ClientFunctionIndex::Function> fn;
       try {
-        auto s = a.c->require_server_state();
-        fn = s->data->client_functions->get("ReadMemoryWord", a.c->specific_version);
+        fn = a.s->data->client_functions->get("ReadMemoryWord", a.c->specific_version);
       } catch (const std::out_of_range&) {
         throw precondition_failed("Invalid patch name");
       }
@@ -2372,14 +2350,12 @@ ChatCommandDefinition cc_savefiles(
     +[](const Args& a) -> asio::awaitable<void> {
       a.check_is_proxy(true);
 
-      auto s = a.c->require_server_state();
-      if (!s->data->proxy_allow_save_files) {
+      if (!a.s->data->proxy_allow_save_files) {
         send_text_message(a.c, "$C6Save files is not\nallowed");
       } else if (a.c->check_flag(Client::Flag::PROXY_SAVE_FILES)) {
         a.c->clear_flag(Client::Flag::PROXY_SAVE_FILES);
         send_text_message(a.c, "$C6Save files disabled");
       } else {
-        auto s = a.c->require_server_state();
         a.c->set_flag(Client::Flag::PROXY_SAVE_FILES);
         send_text_message(a.c, "$C6Save files enabled");
       }
@@ -2446,8 +2422,7 @@ ChatCommandDefinition cc_scp(
 ChatCommandDefinition cc_secid(
     {"$secid"},
     +[](const Args& a) -> asio::awaitable<void> {
-      auto s = a.c->require_server_state();
-      a.check_cheats_enabled_or_allowed(s->data->cheat_flags.override_section_id);
+      a.check_cheats_enabled_or_allowed(a.s->data->cheat_flags.override_section_id);
 
       uint8_t new_override_section_id;
       if (a.text.empty()) {
@@ -2479,8 +2454,7 @@ ChatCommandDefinition cc_setassist(
       a.check_is_proxy(false);
       a.check_is_game(true);
       a.check_is_ep3(true);
-      auto s = a.c->require_server_state();
-      a.check_cheats_enabled_in_game(s->data->cheat_flags.ep3_replace_assist);
+      a.check_cheats_enabled_in_game(a.s->data->cheat_flags.ep3_replace_assist);
 
       auto l = a.c->require_lobby();
       if (l->episode != Episode::EP3) {
@@ -2526,13 +2500,12 @@ ChatCommandDefinition cc_setassist(
 ChatCommandDefinition cc_server_info(
     {"$si"},
     +[](const Args& a) -> asio::awaitable<void> {
-      auto s = a.c->require_server_state();
-      std::string uptime_str = phosg::format_duration(phosg::now() - s->data->creation_time);
+      std::string uptime_str = phosg::format_duration(phosg::now() - a.s->data->creation_time);
       send_text_message_fmt(a.c,
           "Uptime: $C6{}$C7\nLobbies: $C6{}$C7\nClients: $C6{}$C7(g) $C6{}$C7(p)",
           uptime_str,
-          s->id_to_lobby.size(),
-          s->game_server->all_clients().size() - ProxySession::num_proxy_sessions,
+          a.s->id_to_lobby.size(),
+          a.s->game_server->all_clients().size() - ProxySession::num_proxy_sessions,
           ProxySession::num_proxy_sessions);
       co_return;
     });
@@ -2543,8 +2516,7 @@ ChatCommandDefinition cc_silence(
       a.check_is_proxy(false);
       a.check_account_flag(Account::Flag::SILENCE_USER);
 
-      auto s = a.c->require_server_state();
-      auto target = s->find_client(&a.text);
+      auto target = a.s->find_client(&a.text);
       if (!target->login) {
         // This should be impossible, but I'll bet it's not actually
         throw precondition_failed("$C6Client not logged in");
@@ -2622,7 +2594,7 @@ ChatCommandDefinition cc_spec(
 
       } else {
         l->set_flag(Lobby::Flag::SPECTATORS_FORBIDDEN);
-        for (auto watcher_l : l->watcher_lobbies) {
+        for (const auto& watcher_l : l->watcher_lobbies) {
           send_command(watcher_l, 0xED, 0x00);
         }
         l->watcher_lobbies.clear();
@@ -2750,7 +2722,6 @@ ChatCommandDefinition cc_surrender(
 ChatCommandDefinition cc_swa(
     {"$swa"},
     +[](const Args& a) -> asio::awaitable<void> {
-      auto s = a.c->require_server_state();
       auto l = a.c->require_lobby();
       a.check_is_game(true);
 
@@ -2847,7 +2818,6 @@ ChatCommandDefinition cc_switchchar(
     {"$switchchar"},
     +[](const Args& a) -> asio::awaitable<void> {
       auto l = a.c->require_lobby();
-      auto s = a.c->require_server_state();
 
       a.check_is_proxy(false);
       a.check_is_game(false);
@@ -2876,7 +2846,7 @@ ChatCommandDefinition cc_switchchar(
       // of this bug.
       send_complete_player_bb(a.c);
       send_player_leave_notification(l, a.c->lobby_client_id);
-      s->send_lobby_join_notifications(l, a.c);
+      a.s->send_lobby_join_notifications(l, a.c);
 
       co_return;
     });
@@ -2887,8 +2857,7 @@ ChatCommandDefinition cc_unset(
       a.check_is_proxy(false);
       a.check_is_game(true);
       a.check_is_ep3(true);
-      auto s = a.c->require_server_state();
-      a.check_cheats_enabled_in_game(s->data->cheat_flags.ep3_unset_field_character);
+      a.check_cheats_enabled_in_game(a.s->data->cheat_flags.ep3_unset_field_character);
       auto l = a.c->require_lobby();
       if (l->episode != Episode::EP3) {
         throw std::logic_error("non-Ep3 client in Ep3 game");
@@ -2915,8 +2884,7 @@ ChatCommandDefinition cc_variations(
       // Note: This command is intentionally undocumented, since it's primarily used for testing
       a.check_is_proxy(false);
       a.check_is_game(false);
-      auto s = a.c->require_server_state();
-      a.check_cheats_enabled_in_game(s->data->cheat_flags.override_variations);
+      a.check_cheats_enabled_in_game(a.s->data->cheat_flags.override_variations);
 
       a.c->override_variations = std::make_unique<Variations>();
       for (size_t z = 0; z < std::min<size_t>(a.c->override_variations->entries.size() * 2, a.text.size()); z++) {
@@ -2934,8 +2902,7 @@ ChatCommandDefinition cc_variations(
 
 static void command_warp(const Args& a, bool is_warpall) {
   a.check_is_game(true);
-  auto s = a.c->require_server_state();
-  a.check_cheats_enabled_or_allowed(s->data->cheat_flags.warp);
+  a.check_cheats_enabled_or_allowed(a.s->data->cheat_flags.warp);
 
   uint32_t floor = std::stoul(a.text, nullptr, 0);
   if (!is_warpall && (a.c->floor == floor)) {
@@ -3007,10 +2974,9 @@ ChatCommandDefinition cc_what(
       if (!nearest_fi) {
         throw precondition_failed("$C4No items are near you");
       } else {
-        auto s = a.c->require_server_state();
         send_text_message(
             a.c,
-            s->data->describe_item(a.c->version(), nearest_fi->data, ItemNameIndex::Flag::INCLUDE_PSO_COLOR_ESCAPES));
+            a.s->data->describe_item(a.c->version(), nearest_fi->data, ItemNameIndex::Flag::INCLUDE_PSO_COLOR_ESCAPES));
       }
       co_return;
     });
@@ -3026,7 +2992,6 @@ static void whatobj_whatene_fn(const Args& a, bool include_objs, bool include_en
   }
 
   uint8_t area, layout_var;
-  auto s = a.c->require_server_state();
   if (l->episode != Episode::EP3) {
     area = l->area_for_floor(a.c->version(), a.c->floor);
     layout_var = (a.c->floor < 0x10) ? l->variations.entries[a.c->floor].layout.load() : 0x00;
@@ -3044,7 +3009,7 @@ static void whatobj_whatene_fn(const Args& a, bool include_objs, bool include_en
     VectorXYZF worldspace_pos;
     if (l->episode != Episode::EP3) {
       try {
-        const auto& room = s->data->room_layout_index->get_room(area, layout_var, def.set_entry->room);
+        const auto& room = a.s->data->room_layout_index->get_room(area, layout_var, def.set_entry->room);
         // This is the order in which the game does the rotations; not sure why
         worldspace_pos = def.set_entry->pos.rotate_x(room.angle.x).rotate_z(room.angle.z).rotate_y(room.angle.y) + room.position;
       } catch (const std::out_of_range&) {
@@ -3147,12 +3112,10 @@ ChatCommandDefinition cc_where(
           floor, area, static_cast<int32_t>(a.c->pos.x), static_cast<int32_t>(a.c->pos.z));
 
       if (!a.c->proxy_session && l && l->is_game()) {
-        for (auto lc : l->clients) {
-          if (lc && (lc != a.c)) {
-            std::string name = lc->character_file()->disp.visual.name.decode(lc->language());
-            send_text_message_fmt(a.c, "$C6{}$C7 {:X}:{}",
-                name, lc->floor, FloorDefinition::get(l->episode, lc->floor).short_name);
-          }
+        for (const auto& lc : l->iter_clients_except(a.c)) {
+          std::string name = lc->character_file()->disp.visual.name.decode(lc->language());
+          send_text_message_fmt(a.c, "$C6{}$C7 {:X}:{}",
+              name, lc->floor, FloorDefinition::get(l->episode, lc->floor).short_name);
         }
       }
       co_return;
@@ -3179,8 +3142,7 @@ ChatCommandDefinition cc_writemem(
       co_await prepare_client_for_patches(a.c);
 
       try {
-        auto s = a.c->require_server_state();
-        auto fn = s->data->client_functions->get("WriteMemory", a.c->specific_version);
+        auto fn = a.s->data->client_functions->get("WriteMemory", a.c->specific_version);
         std::unordered_map<std::string, uint32_t> label_writes{{"dest_addr", addr}, {"size", data.size()}};
         co_await send_function_call(a.c, fn, label_writes, data.data(), data.size());
       } catch (const std::out_of_range&) {
@@ -3219,8 +3181,7 @@ ChatCommandDefinition cc_nativecall(
       co_await prepare_client_for_patches(a.c);
 
       try {
-        auto s = a.c->require_server_state();
-        auto fn = s->data->client_functions->get("CallNativeFunction", a.c->specific_version);
+        auto fn = a.s->data->client_functions->get("CallNativeFunction", a.c->specific_version);
         co_await send_function_call(a.c, fn, label_writes);
       } catch (const std::out_of_range&) {
         throw precondition_failed("Invalid patch name");
@@ -3268,7 +3229,7 @@ asio::awaitable<void> on_chat_command(std::shared_ptr<Client> c, const std::stri
   }
 
   try {
-    co_await def->handler(Args{cmd.args, check_permissions, c});
+    co_await def->handler(Args{cmd.args, check_permissions, c, c->s});
   } catch (const precondition_failed& e) {
     send_text_message(c, e.what());
   } catch (const std::exception& e) {

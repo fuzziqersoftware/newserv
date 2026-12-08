@@ -303,7 +303,7 @@ private:
 void decrypt_trivial_gci_data(void* data, size_t size, uint8_t basis);
 
 uint32_t encrypt_challenge_time(uint16_t value);
-uint16_t decrypt_challenge_time(uint32_t value);
+uint16_t decrypt_challenge_time(uint32_t value, uint16_t invalid_value = 0xFFFF);
 
 template <bool BE>
 class ChallengeTimeT {
@@ -331,8 +331,8 @@ public:
     this->value = value;
   }
 
-  uint16_t decode() const {
-    return decrypt_challenge_time(this->value);
+  uint16_t decode(uint16_t invalid_value = 0xFFFF) const {
+    return decrypt_challenge_time(this->value, invalid_value);
   }
   void encode(uint16_t v) {
     this->value = ((v == 0) || (v == 0xFFFF)) ? 0 : encrypt_challenge_time(v);

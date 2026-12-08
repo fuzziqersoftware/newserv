@@ -235,6 +235,7 @@ std::unordered_map<uint32_t, std::string> ClientFunctionIndex::preprocess_functi
         version_lines.emplace_back(std::move(line_text));
       }
     }
+
     ret.emplace(specific_version, phosg::join(version_lines, "\n"));
   }
 

@@ -317,7 +317,7 @@ struct S_ServerInitWithAfterMessageT_DC_PC_V3_02_17_91_9B {
 // 03 (C->S): Legacy register (non-BB)
 // Internal name: SndRegist
 
-struct C_LegacyLogin_PC_V3_03 {
+struct C_LegacyLogin_PC_V3_03_04 {
   /* 00 */ be_uint64_t hardware_id = 0;
   /* 08 */ le_uint32_t sub_version = 0;
   /* 0C */ uint8_t is_extended = 0;
@@ -329,7 +329,17 @@ struct C_LegacyLogin_PC_V3_03 {
   /* 10 */ pstring<TextEncoding::ASCII, 0x10> serial_number2;
   /* 20 */ pstring<TextEncoding::ASCII, 0x10> access_key2;
   /* 30 */
-} __packed_ws__(C_LegacyLogin_PC_V3_03, 0x30);
+} __packed_ws__(C_LegacyLogin_PC_V3_03_04, 0x30);
+
+struct C_LegacyLogin_BB_03_04 {
+  /* 00 */ le_uint32_t sub_version = 0;
+  /* 04 */ uint8_t is_extended = 0;
+  /* 05 */ Language language = Language::JAPANESE;
+  /* 06 */ le_uint16_t unused = 0;
+  /* 08 */ pstring<TextEncoding::ASCII, 0x10> username;
+  /* 18 */ pstring<TextEncoding::ASCII, 0x10> password;
+  /* 28 */
+} __packed_ws__(C_LegacyLogin_BB_03_04, 0x28);
 
 // 03 (S->C): Legacy register result (non-BB)
 // Internal name: RcvRegist
@@ -359,30 +369,9 @@ struct S_ServerInitWithAfterMessageT_BB_03_9B {
 
 // 04 (C->S): Legacy login
 // Internal name: SndLogin2
-// header.flag is 1 if the client has UDP disabled.
+// Same format as 03 (C->S). header.flag is 1 if the client has UDP disabled.
 // Curiously, there is a SndLogin3 function, but it does not send anything. See comments on non-BB 03 (S->C). This is
 // likely a relic of an older, now-unused sequence. Like 03, this command isn't used by any known PSO version.
-
-struct C_LegacyLogin_PC_V3_04 {
-  /* 00 */ be_uint64_t hardware_id = 0;
-  /* 08 */ le_uint32_t sub_version = 0;
-  /* 0C */ uint8_t is_extended = 0;
-  /* 0D */ Language language = Language::JAPANESE;
-  /* 0E */ le_uint16_t unused = 0;
-  /* 10 */ pstring<TextEncoding::ASCII, 0x10> serial_number;
-  /* 20 */ pstring<TextEncoding::ASCII, 0x10> access_key;
-  /* 30 */
-} __packed_ws__(C_LegacyLogin_PC_V3_04, 0x30);
-
-struct C_LegacyLogin_BB_04 {
-  /* 00 */ le_uint32_t sub_version = 0;
-  /* 04 */ uint8_t is_extended = 0;
-  /* 05 */ Language language = Language::JAPANESE;
-  /* 06 */ le_uint16_t unused = 0;
-  /* 08 */ pstring<TextEncoding::ASCII, 0x10> username;
-  /* 18 */ pstring<TextEncoding::ASCII, 0x10> password;
-  /* 28 */
-} __packed_ws__(C_LegacyLogin_BB_04, 0x28);
 
 // 04 (S->C): Set guild card number and update client config ("security data")
 // Internal name: RcvLogin
@@ -559,7 +548,8 @@ struct SC_MeetUserExtensionT {
   } __packed_ws__(LobbyReference, 8);
   /* 00 */ parray<LobbyReference, 8> lobby_refs;
   /* 40 */ le_uint32_t unknown_a2 = 0; // Possibly a server-side token; client appears to treat it as opaque
-  /* 44 */ pstring<Encoding, 0x20> player_name;
+  /* 44 */ pstring<Encoding, 0x10> player_name1;
+  /* 54 */ pstring<Encoding, 0x10> player_name2;
   /* 64 (or 84 on UTF16 versions) */
 } __attribute__((packed));
 using SC_MeetUserExtension_DC_V3 = SC_MeetUserExtensionT<TextEncoding::MARKED>;
@@ -2689,7 +2679,9 @@ struct C_SetChallengeRankThreshold_BB_06DF {
 } __packed_ws__(C_SetChallengeRankThreshold_BB_06DF, 0x0C);
 
 struct C_CreateChallengeModeAwardItem_BB_07DF {
-  le_uint32_t prize_rank = 0xFFFFFFFF; // 0 = B, 1 = A, 2 = S, anything else = error
+  // The values here do not match those in the PlayerRecordsChallenge structure! Here, 0 = B, 1 = A, and 2 = S; any
+  // other value signals an error
+  le_uint32_t prize_rank = 0xFFFFFFFF;
   le_uint32_t rank_bitmask = 0; // Same as in 06DF
   ItemData item;
 } __packed_ws__(C_CreateChallengeModeAwardItem_BB_07DF, 0x1C);
@@ -3650,8 +3642,6 @@ struct G_LegacyActivateSwitchByToken_6x04 {
 } __packed_ws__(G_LegacyActivateSwitchByToken_6x04, 8);
 
 // 6x05: Write switch flag
-// Some things that don't look like switches are implemented as switches using this subcommand. For example, when all
-// enemies in a room are defeated, this subcommand is used to unlock the doors.
 // Note: In the client, this is a subclass of 6x04, similar to how 6xA2 is a subclass of 6x60.
 
 struct G_WriteSwitchFlag_6x05 {
@@ -4083,7 +4073,7 @@ struct G_CreateInventoryItem_DC_6x2B {
 
 struct G_CreateInventoryItem_PC_V3_BB_6x2B : G_CreateInventoryItem_DC_6x2B {
   uint8_t unused1 = 2; // Client sets this to 2 when sending 6x2B, but doesn't use this field upon receipt
-  uint8_t equip_item = 0;
+  int8_t equip_item = 0;
   parray<uint8_t, 2> unused2 = 0;
 } __packed_ws__(G_CreateInventoryItem_PC_V3_BB_6x2B, 0x1C);
 
@@ -4096,8 +4086,7 @@ struct G_ImposeHold_6x2C {
   G_ClientIDHeader header;
   le_uint16_t duration_frames = 0;
   le_uint16_t particle_type = 0; // 1 = 0x12F, 2 = 0x20F, 3 = 0x223
-  le_float x = 0.0f;
-  le_float z = 0.0f;
+  VectorXZF pos;
   le_float trigger_radius2 = 0.0f; // "2" here means "squared"
 } __packed_ws__(G_ImposeHold_6x2C, 0x14);
 
@@ -4304,7 +4293,7 @@ struct G_MoveToPosition_6x41_6x42 {
 struct G_Attack_6x43_6x44_6x45 {
   G_ClientIDHeader header;
   le_uint16_t angle_y = 0;
-  le_uint16_t attack_type = 0;
+  le_uint16_t attack_type = 0; // 0 = normal attack, 1 = hard attack, 2 = special attack
 } __packed_ws__(G_Attack_6x43_6x44_6x45, 8);
 
 // 6x46: Set attack strike targets (sent after each of 43, 44, and 45) (protected on GC NTE/V3/V4)
@@ -4409,8 +4398,7 @@ struct G_SwitchInteraction_6x50 {
 
 struct G_SetPlayerAngle_6x51 {
   G_ClientIDHeader header;
-  le_uint16_t angle = 0;
-  parray<uint8_t, 2> unused;
+  le_uint32_t angle = 0;
 } __packed_ws__(G_SetPlayerAngle_6x51, 8);
 
 // 6x52: Set animation state (protected on GC NTE/V3/V4)
@@ -4418,7 +4406,7 @@ struct G_SetPlayerAngle_6x51 {
 struct G_SetAnimationState_6x52 {
   G_ClientIDHeader header;
   le_uint16_t animation = 0;
-  le_uint16_t unknown_a2 = 0; // Unused in v3; TODO: is it used in v1/v2?
+  le_uint16_t state = 0;
   le_uint32_t angle = 0;
 } __packed_ws__(G_SetAnimationState_6x52, 0x0C);
 
@@ -4446,7 +4434,6 @@ struct G_IntraMapWarp_6x55 {
 } __packed_ws__(G_IntraMapWarp_6x55, 0x20);
 
 // 6x56: Set player position and angle (protected on GC NTE/V3/V4)
-// On GC V3, this also enters the warp-arrival phase (0x15).
 
 struct G_SetPlayerPositionAndAngle_6x56 {
   G_ClientIDHeader header;
@@ -4516,6 +4503,7 @@ struct G_BuyShopItem_6x5E {
 } __packed_ws__(G_BuyShopItem_6x5E, 0x18);
 
 // 6x5F: Drop item from box/enemy
+// Similar to 6x5D, but also marks the relevant enemy or box as having dropped its item.
 
 struct FloorItem {
   /* 00 */ uint8_t floor = 0;
@@ -4523,7 +4511,7 @@ struct FloorItem {
   /* 02 */ le_uint16_t entity_index = 0; // < 0x0B50 if source_type == 1; otherwise < 0x0BA0
   /* 04 */ VectorXZF pos;
   /* 0C */ le_uint16_t room_id = 0;
-  // The drop number is scoped to the floor and increments by 1 each time an item is dropped. The last item dropped in
+  // The drop number is scoped to the floor and increments by 1 each time an item is dropped. The last item dropped on
   // each floor has drop_number equal to total_items_dropped_per_floor[floor - 1] - 1.
   /* 0E */ le_uint16_t drop_number = 0;
   /* 10 */ ItemData item;
@@ -4563,7 +4551,7 @@ struct G_StandardDropItemRequest_PC_V3_BB_6x60 : G_StandardDropItemRequest_DC_6x
 
 struct G_ActivateMagEffect_6x61 {
   G_UnusedHeader header;
-  le_uint32_t mag_item_id = 0;
+  le_uint32_t item_id = 0;
   le_uint32_t effect_number = 0;
 } __packed_ws__(G_ActivateMagEffect_6x61, 0x0C);
 
@@ -4590,7 +4578,7 @@ struct G_DestroyFloorItem_6x5C_6x63 {
 
 struct G_UseStarAtomizer_6x66 {
   G_UnusedHeader header;
-  parray<le_uint16_t, 4> target_client_ids;
+  parray<le_uint16_t, 4> target_client_ids; // FFFF = no target in slot
 } __packed_ws__(G_UseStarAtomizer_6x66, 0x0C);
 
 // 6x67: Trigger set event
@@ -4600,7 +4588,7 @@ struct G_TriggerSetEvent_6x67 {
   G_EntityIDHeader header;
   le_uint32_t floor = 0;
   le_uint32_t event_id = 0; // NOT event index
-  le_uint32_t client_id = 0;
+  le_uint32_t client_id = 0; // Client ID that triggered the event
 } __packed_ws__(G_TriggerSetEvent_6x67, 0x10);
 
 // 6x68: Set telepipe state
@@ -5000,20 +4988,21 @@ struct G_SetChallengeRecordsBase_6x7C {
   G_UnusedHeader header;
   le_uint16_t client_id = 0;
   parray<uint8_t, 2> unused;
-} __packed_ws__(G_SetChallengeRecordsBase_6x7C, 8);
+} __attribute__((packed));
+check_struct_size(G_SetChallengeRecordsBase_6x7C, 8);
 
-struct G_SetChallengeRecords_DC_6x7C : G_SetChallengeRecordsBase_6x7C {
-  PlayerRecordsChallengeDC records;
-} __packed_ws__(G_SetChallengeRecords_DC_6x7C, 0xA8);
-struct G_SetChallengeRecords_PC_6x7C : G_SetChallengeRecordsBase_6x7C {
-  PlayerRecordsChallengePC records;
-} __packed_ws__(G_SetChallengeRecords_PC_6x7C, 0xE0);
-struct G_SetChallengeRecords_V3_6x7C : G_SetChallengeRecordsBase_6x7C {
-  PlayerRecordsChallengeV3 records;
-} __packed_ws__(G_SetChallengeRecords_V3_6x7C, 0x108);
-struct G_SetChallengeRecords_BB_6x7C : G_SetChallengeRecordsBase_6x7C {
-  PlayerRecordsChallengeBB records;
-} __packed_ws__(G_SetChallengeRecords_BB_6x7C, 0x148);
+template <typename RecordsT>
+struct G_SetChallengeRecordsT_6x7C : G_SetChallengeRecordsBase_6x7C {
+  RecordsT records;
+} __attribute__((packed));
+using G_SetChallengeRecords_DC_6x7C = G_SetChallengeRecordsT_6x7C<PlayerRecordsChallengeDC>;
+using G_SetChallengeRecords_PC_6x7C = G_SetChallengeRecordsT_6x7C<PlayerRecordsChallengePC>;
+using G_SetChallengeRecords_V3_6x7C = G_SetChallengeRecordsT_6x7C<PlayerRecordsChallengeV3>;
+using G_SetChallengeRecords_BB_6x7C = G_SetChallengeRecordsT_6x7C<PlayerRecordsChallengeBB>;
+check_struct_size(G_SetChallengeRecords_DC_6x7C, 0xA8);
+check_struct_size(G_SetChallengeRecords_PC_6x7C, 0xE0);
+check_struct_size(G_SetChallengeRecords_V3_6x7C, 0x108);
+check_struct_size(G_SetChallengeRecords_BB_6x7C, 0x148);
 
 // 6x7D: Set battle mode data (not valid on Episode 3)
 
@@ -5066,7 +5055,7 @@ struct G_TriggerTrap_6x80 {
   // Traps set by players are numbered according to their type and who set them. The trap number is (client_id * 80) +
   // (trap_type * 20) + trap_index. trap_index comes from the 6x83 command, described below. Note that the trap number
   // does not directly correspond to a specific object ID; instead, object IDs past the end of the map data are
-  //  dynamically allocated when players place traps.
+  // dynamically allocated when players place traps.
   // TODO: What happens in the case of data races, e.g. if two players set traps at the same time? Does the game just
   // desync because they get different object IDs on different clients?
   le_uint16_t trap_number = 0;
@@ -5192,10 +5181,10 @@ struct G_AddBattleDamageScores_6x8F {
 
 struct G_SetPlayerBattleTeam_6x90 {
   G_ClientIDHeader header;
-  le_uint32_t team_number = 0; // 0 or 1
+  le_uint32_t team_number = 0; // 1 or 2
 } __packed_ws__(G_SetPlayerBattleTeam_6x90, 8);
 
-// 6x91: Hit destructible object
+// 6x91: Update attackable object state
 // This command only has an effect for TOAttackableCol objects.
 
 struct G_UpdateAttackableColState_6x91 : G_UpdateObjectState_6x0B {
@@ -5207,7 +5196,7 @@ struct G_UpdateAttackableColState_6x91 : G_UpdateObjectState_6x0B {
 } __packed_ws__(G_UpdateAttackableColState_6x91, 0x14);
 
 // 6x92: Set ending screen parameters (not valid on Episode 3)
-// There are 4 parameters, one per client_id, but they each have different meanings and valud ranges. The command is
+// There are 4 parameters, one per client_id, but they each have different meanings and value ranges. The command is
 // ignored if there is no player with client ID (param) present. TODO: Document the params' meanings and value ranges.
 
 struct G_SetEndingScreenParams_6x92 {
@@ -5486,7 +5475,7 @@ struct G_CreateLobbyChair_6xAB {
   G_ClientIDHeader header;
   le_uint16_t animation_number = 0;
   // Only two bits in this field have meanings:
-  //   01 = unknown
+  //   01 = use opposite gender lobby animations (e.g. by holding shift on keyboard)
   //   02 = which pose/animation (on GC, 0 = X+A, 1 = X+B)
   le_uint16_t flags = 0;
 } __packed_ws__(G_CreateLobbyChair_6xAB, 8);

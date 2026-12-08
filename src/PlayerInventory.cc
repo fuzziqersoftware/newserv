@@ -104,10 +104,11 @@ void PlayerBank::sort() {
   std::sort(this->items.begin(), this->items.end());
 }
 
-void PlayerBank::assign_ids(uint32_t base_id) {
+uint32_t PlayerBank::assign_ids(uint32_t base_id) {
   for (size_t z = 0; z < this->items.size(); z++) {
     this->items[z].data.id = base_id + z;
   }
+  return base_id + this->items.size();
 }
 
 void PlayerBank::enforce_stack_limits(std::shared_ptr<const ItemData::StackLimits> stack_limits) {

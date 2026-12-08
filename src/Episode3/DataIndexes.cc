@@ -3027,7 +3027,7 @@ MapIndex::MapIndex(const std::string& directory, bool raise_on_any_failure) {
       if (base_filename.size() < 2) {
         throw std::runtime_error("filename too short for language code");
       }
-      if (base_filename[base_filename.size() - 2] != '-') {
+      if ((base_filename[base_filename.size() - 2] != '-') && (base_filename[base_filename.size() - 2] != '_')) {
         throw std::runtime_error("language code not present");
       }
       Language language = language_for_char(base_filename[base_filename.size() - 1]);

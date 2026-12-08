@@ -285,7 +285,7 @@ std::string VersionedQuest::encode_qst() const {
 phosg::JSON VersionedQuest::json() const {
   return phosg::JSON::dict({
       {"Version", phosg::name_for_enum(this->meta.version)},
-      {"Language", ::name_for_language(this->meta.language)},
+      {"Language", phosg::name_for_enum(this->meta.language)},
       {"Name", this->meta.name},
       {"ShortDescription", this->meta.short_description},
       {"LongDescription", this->meta.long_description},
@@ -312,7 +312,7 @@ uint32_t Quest::versions_key(Version v, Language language) {
   return (static_cast<uint32_t>(v) << 8) | static_cast<uint8_t>(language);
 }
 
-const std::string& Quest::name_for_language(Language language) const {
+const std::string& Quest::name_in_language(Language language) const {
   size_t lang_index = static_cast<size_t>(language);
   if (!this->names_by_language.at(lang_index).empty()) {
     return this->names_by_language[lang_index];
@@ -730,7 +730,7 @@ QuestIndex::QuestIndex(
             char_for_language(vq->meta.language),
             vq->meta.quest_number,
             vq->meta.name,
-            name_for_episode(vq->meta.episode),
+            phosg::name_for_enum(vq->meta.episode),
             category_name,
             vq->meta.category_id,
             vq->meta.joinable ? "joinable" : "not joinable");

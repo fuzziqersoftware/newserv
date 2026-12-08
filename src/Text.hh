@@ -100,6 +100,8 @@ bool is_language_marker_utf16(char marker);
 
 template <typename ItemT, size_t Count>
 struct parray {
+  using value_type = ItemT;
+
   ItemT items[Count];
 
   parray(ItemT v) {

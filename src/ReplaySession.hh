@@ -13,6 +13,8 @@
 
 class ReplaySession {
 public:
+  // Unlike other objects, ReplaySession is allowed to own a ServerState, since it essentially operates within its own
+  // instance of the server
   ReplaySession(std::shared_ptr<ServerState> state, FILE* input_log);
   ReplaySession(const ReplaySession&) = delete;
   ReplaySession(ReplaySession&&) = delete;

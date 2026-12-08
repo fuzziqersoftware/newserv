@@ -14,54 +14,7 @@
 #include "Server.hh"
 #include "ShellCommands.hh"
 
-HTTPEventType http_event_type_for_name(const std::string& name) {
-  std::string upper_name = phosg::toupper(name);
-  if (upper_name == "PLAYER_LOGIN") {
-    return HTTPEventType::PLAYER_LOGIN;
-  } else if (upper_name == "PLAYER_LOGOUT") {
-    return HTTPEventType::PLAYER_LOGOUT;
-  } else if (upper_name == "CREATE_LOBBY") {
-    return HTTPEventType::CREATE_LOBBY;
-  } else if (upper_name == "DESTROY_LOBBY") {
-    return HTTPEventType::DESTROY_LOBBY;
-  } else if (upper_name == "PLAYER_JOIN_LOBBY") {
-    return HTTPEventType::PLAYER_JOIN_LOBBY;
-  } else if (upper_name == "PLAYER_LEAVE_LOBBY") {
-    return HTTPEventType::PLAYER_LEAVE_LOBBY;
-  } else if (upper_name == "SET_LOBBY_QUEST") {
-    return HTTPEventType::SET_LOBBY_QUEST;
-  } else if (upper_name == "RARE_DROP") {
-    return HTTPEventType::RARE_DROP;
-  } else {
-    throw std::runtime_error("Invalid event type");
-  }
-}
-
-const char* name_for_http_event_type(HTTPEventType type) {
-  switch (type) {
-    case HTTPEventType::PLAYER_LOGIN:
-      return "PLAYER_LOGIN";
-    case HTTPEventType::PLAYER_LOGOUT:
-      return "PLAYER_LOGOUT";
-    case HTTPEventType::CREATE_LOBBY:
-      return "CREATE_LOBBY";
-    case HTTPEventType::DESTROY_LOBBY:
-      return "DESTROY_LOBBY";
-    case HTTPEventType::PLAYER_JOIN_LOBBY:
-      return "PLAYER_JOIN_LOBBY";
-    case HTTPEventType::PLAYER_LEAVE_LOBBY:
-      return "PLAYER_LEAVE_LOBBY";
-    case HTTPEventType::SET_LOBBY_QUEST:
-      return "SET_LOBBY_QUEST";
-    case HTTPEventType::RARE_DROP:
-      return "RARE_DROP";
-    default:
-      throw std::runtime_error("Invalid event type");
-  }
-}
-
-HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
-    : AsyncHTTPServer(state->io_context, "[HTTPServer] "), state(state) {
+HTTPServer::HTTPServer(ServerState* state) : AsyncHTTPServer(state->io_context, "[HTTPServer] "), state(state) {
   using RouterRetT = std::variant<RawResponse, SharedRawResponse, std::shared_ptr<const phosg::JSON>>;
   using RetT = asio::awaitable<RouterRetT>;
   using ArgsT = HTTPRouter<RouterRetT, NewservHTTPClient>::Args;
@@ -70,7 +23,7 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
     auto routes_json = phosg::JSON::list();
     for (const auto& it : router->all_routes()) {
       routes_json.emplace_back(
-          std::format("{} /{}", HTTPRequest::name_for_http_method(it.method), phosg::join(it.path_tokens, "/")));
+          std::format("{} {}", phosg::name_for_enum(it.method), phosg::join(it.path_tokens, "/")));
     }
     co_return std::make_shared<phosg::JSON>(phosg::JSON::dict({
         {"ServerType", "newserv"},
@@ -108,22 +61,22 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
     if (!(co_await this->enable_websockets(args.client, args.req))) {
       throw HTTPError(400, "this path requires a websocket connection");
     }
-    this->subscribers_for_event_type(HTTPEventType::RARE_DROP).emplace(args.client);
-    args.client->subscribed_event_types.emplace(HTTPEventType::RARE_DROP);
+    this->subscribers_for_event_type(GameEventType::RARE_DROP).emplace(args.client);
+    args.client->subscribed_event_types.emplace(GameEventType::RARE_DROP);
     args.client->send_websocket_message(generate_ws_server_version_event_json().serialize());
     co_return nullptr;
   });
   this->router.add_GET("/y/events/stream", [this, generate_ws_server_version_event_json](ArgsT&& args) -> RetT {
-    std::unordered_map<HTTPEventType, std::unordered_set<std::shared_ptr<NewservHTTPClient>>*> to_subscribe;
+    std::unordered_map<GameEventType, std::unordered_set<std::shared_ptr<NewservHTTPClient>>*> to_subscribe;
     const std::string* events = args.req.get_query_param("events");
     if (events) {
       for (const auto& event_name : phosg::split(*events, ',')) {
-        auto event_type = http_event_type_for_name(event_name);
+        auto event_type = phosg::enum_for_name<GameEventType>(event_name);
         to_subscribe.emplace(event_type, &this->subscribers_for_event_type(event_type));
       }
     } else {
       for (size_t event_type_s = 0; event_type_s < this->NUM_EVENT_TYPES; event_type_s++) {
-        auto event_type = static_cast<HTTPEventType>(event_type_s);
+        auto event_type = static_cast<GameEventType>(event_type_s);
         to_subscribe.emplace(event_type, &this->subscribers_for_event_type(event_type));
       }
     }
@@ -162,7 +115,7 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
         {"RemoteAddress", c->channel->default_name()},
         {"Version", phosg::name_for_enum(c->version())},
         {"SubVersion", c->sub_version},
-        {"Language", name_for_language(c->language())},
+        {"Language", phosg::name_for_enum(c->language())},
         {"LocationX", c->pos.x.load()},
         {"LocationZ", c->pos.z.load()},
         {"LocationFloor", c->floor},
@@ -185,12 +138,10 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
         {"OverrideSectionID", ((c->override_section_id != 0xFF) ? c->override_section_id : phosg::JSON(nullptr))},
         {"OverrideLobbyEvent", ((c->override_lobby_event != 0xFF) ? c->override_lobby_event : phosg::JSON(nullptr))},
         {"OverrideLobbyNumber", ((c->override_lobby_number != 0x80) ? c->override_lobby_number : phosg::JSON(nullptr))},
+        {"Account", c->login ? c->login->account->json() : nullptr},
+        {"ClientStats", this->state->events.json_for_client_stats(c->id)},
+        {"CharacterStats", (c->login && (c->bb_character_index >= 0)) ? this->state->events.json_for_character_stats(c->login->account->account_id, c->bb_character_index) : nullptr},
     });
-    if (c->login) {
-      client_json.emplace("Account", c->login->account->json());
-    } else {
-      client_json.emplace("Account", phosg::JSON());
-    }
     auto l = c->lobby.lock();
     if (l) {
       client_json.emplace("LobbyID", l->lobby_id);
@@ -203,7 +154,7 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
     if (p) {
       if (!is_ep3(c->version())) {
         if (c->version() != Version::DC_NTE) {
-          client_json.emplace("InventoryLanguage", name_for_language(p->inventory.language));
+          client_json.emplace("InventoryLanguage", phosg::name_for_enum(p->inventory.language));
           client_json.emplace("NumHPMaterialsUsed", p->get_material_usage(PSOBBCharacterFile::MaterialType::HP));
           client_json.emplace("NumTPMaterialsUsed", p->get_material_usage(PSOBBCharacterFile::MaterialType::TP));
           if (!is_v1_or_v2(c->version())) {
@@ -339,11 +290,11 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
           lobby_players_json.emplace_back(phosg::JSON::dict({
               {"GuildCardNumber", p.guild_card_number},
               {"Name", p.name},
-              {"Language", name_for_language(p.language)},
+              {"Language", phosg::name_for_enum(p.language)},
               {"SectionID", name_for_section_id(p.section_id)},
               {"CharClass", name_for_char_class(p.char_class)},
+              {"XBUserID", p.xb_user_id ? phosg::JSON{p.xb_user_id} : nullptr},
           }));
-          lobby_players_json.back().emplace("XBUserID", p.xb_user_id ? p.xb_user_id : phosg::JSON(nullptr));
         } else {
           lobby_players_json.emplace_back(nullptr);
         }
@@ -357,10 +308,10 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
           {"IsInQuest", ses->is_in_quest},
           {"LobbyLeaderClientID", ses->leader_client_id},
           {"LobbyEvent", ses->lobby_event},
-          {"LobbyDifficulty", name_for_difficulty(ses->lobby_difficulty)},
+          {"LobbyDifficulty", phosg::name_for_enum(ses->lobby_difficulty)},
           {"LobbySectionID", name_for_section_id(ses->lobby_section_id)},
-          {"LobbyMode", name_for_mode(ses->lobby_mode)},
-          {"LobbyEpisode", name_for_episode(ses->lobby_episode)},
+          {"LobbyMode", phosg::name_for_enum(ses->lobby_mode)},
+          {"LobbyEpisode", phosg::name_for_enum(ses->lobby_episode)},
           {"LobbyRandomSeed", ses->lobby_random_seed},
           {"LobbyPlayers", std::move(lobby_players_json)},
       });
@@ -398,7 +349,7 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
   });
 
   auto json_for_lobby = [this](std::shared_ptr<const Lobby> l) -> phosg::JSON {
-    auto leader = l->clients[l->leader_id];
+    const auto& leader = l->clients[l->leader_id];
     Version v = leader ? leader->version() : Version::BB_V4;
     auto item_name_index = this->state->data->item_name_index_opt(v);
 
@@ -417,13 +368,14 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
         {"ClientIDs", std::move(client_ids_json)},
         {"IsGame", l->is_game()},
         {"IsPersistent", l->check_flag(Lobby::Flag::PERSISTENT)},
+        {"Stats", this->state->events.json_for_lobby_stats(l->lobby_id)},
     });
 
     if (l->is_game()) {
       lobby_json.emplace("CheatsEnabled", l->check_flag(Lobby::Flag::CHEATS_ENABLED));
       lobby_json.emplace("MinLevel", l->min_level + 1);
       lobby_json.emplace("MaxLevel", l->max_level + 1);
-      lobby_json.emplace("Episode", name_for_episode(l->episode));
+      lobby_json.emplace("Episode", phosg::name_for_enum(l->episode));
       lobby_json.emplace("HasPassword", !l->password.empty());
       lobby_json.emplace("Name", l->name);
       lobby_json.emplace("RandomSeed", l->random_seed);
@@ -438,8 +390,8 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
         } else {
           lobby_json.emplace("SectionID", nullptr);
         }
-        lobby_json.emplace("Mode", name_for_mode(l->mode));
-        lobby_json.emplace("Difficulty", name_for_difficulty(l->difficulty));
+        lobby_json.emplace("Mode", phosg::name_for_enum(l->mode));
+        lobby_json.emplace("Difficulty", phosg::name_for_enum(l->difficulty));
         lobby_json.emplace("BaseEXPMultiplier", l->base_exp_multiplier);
         lobby_json.emplace("EXPShareMultiplier", l->exp_share_multiplier);
         lobby_json.emplace("AllowedDropModes", l->allowed_drop_modes);
@@ -509,7 +461,7 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
             if (!ep3s->name_entries[z].present) {
               players_json.emplace_back(nullptr);
             } else {
-              auto lc = l->clients[z];
+              const auto& lc = l->clients[z];
 
               auto deck_entry = ep3s->deck_entries[z];
               phosg::JSON deck_json = nullptr;
@@ -615,38 +567,48 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
     co_return std::make_shared<phosg::JSON>(json_for_lobby(it->second));
   });
 
-  this->router.add_GET("/y/accounts", [this](ArgsT&&) -> RetT {
-    auto res = std::make_shared<phosg::JSON>(phosg::JSON::list());
+  auto json_for_account = [this](std::shared_ptr<const Account> acc) -> phosg::JSON {
+    auto ret = acc->json();
+    ret.emplace("Stats", this->state->events.json_for_account_stats(acc->account_id));
+    return ret;
+  };
+  this->router.add_GET("/y/accounts", [this, json_for_account](ArgsT&&) -> RetT {
+    auto ret = std::make_shared<phosg::JSON>(phosg::JSON::list());
     for (const auto& it : this->state->account_index->all()) {
-      res->emplace_back(it->json());
+      ret->emplace_back(json_for_account(it));
     }
-    co_return res;
+    co_return ret;
   });
 
-  this->router.add_GET("/y/account/:account_id", [this](ArgsT&& args) -> RetT {
+  this->router.add_GET("/y/account/:account_id", [this, json_for_account](ArgsT&& args) -> RetT {
     uint32_t account_id = args.get_param<uint32_t>("account_id");
     try {
-      co_return std::make_shared<phosg::JSON>(this->state->account_index->from_account_id(account_id)->json());
+      co_return std::make_shared<phosg::JSON>(json_for_account(
+          this->state->account_index->from_account_id(account_id)));
     } catch (const AccountIndex::missing_account&) {
       throw HTTPError(404, "Account does not exist");
     }
   });
 
-  this->router.add_GET("/y/teams", [this](ArgsT&&) -> RetT {
+  auto json_for_team = [this](std::shared_ptr<const TeamIndex::Team> team) -> phosg::JSON {
+    auto ret = team->json();
+    ret.emplace("Stats", this->state->events.json_for_team_stats(team->team_id));
+    return ret;
+  };
+  this->router.add_GET("/y/teams", [this, json_for_team](ArgsT&&) -> RetT {
     auto res = std::make_shared<phosg::JSON>(phosg::JSON::dict());
     for (const auto& it : this->state->team_index->all()) {
-      res->emplace(std::format("{}", it->team_id), it->json());
+      res->emplace(std::format("{}", it->team_id), json_for_team(it));
     }
     co_return res;
   });
-
-  this->router.add_GET("/y/team/:team_id", [this](ArgsT&& args) -> RetT {
+  this->router.add_GET("/y/team/:team_id", [this, json_for_team](ArgsT&& args) -> RetT {
     uint32_t team_id = args.get_param<uint32_t>("team_id");
     auto team = this->state->team_index->get_by_id(team_id);
     if (!team) {
       throw HTTPError(404, "Team does not exist");
     }
-    co_return std::make_shared<phosg::JSON>(team->json());
+    co_return std::make_shared<phosg::JSON>(json_for_team(team));
   });
 
   this->router.add_GET("/y/team/:team_id/flag", [this](ArgsT&& args) -> RetT {
@@ -683,6 +645,7 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
         {"ClientCount", this->state->game_server->all_clients().size() - ProxySession::num_proxy_sessions},
         {"ProxySessionCount", ProxySession::num_proxy_sessions},
         {"ServerName", this->state->data->name},
+        {"Stats", this->state->events.json_for_root_stats()},
     });
   };
 
@@ -704,7 +667,7 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
           {"AccountID", c->login ? c->login->account->account_id : phosg::JSON(nullptr)},
           {"Name", p ? p->disp.visual.name.decode(c->language()) : phosg::JSON(nullptr)},
           {"Version", phosg::name_for_enum(c->version())},
-          {"Language", name_for_language(c->language())},
+          {"Language", phosg::name_for_enum(c->language())},
           {"Level", p ? (p->disp.stats.level + 1) : phosg::JSON(nullptr)},
           {"Class", p ? name_for_char_class(p->disp.visual.sh.char_class) : phosg::JSON(nullptr)},
           {"SectionID", p ? name_for_section_id(p->disp.visual.sh.section_id) : phosg::JSON(nullptr)},
@@ -722,7 +685,7 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
             {"Name", l->name},
             {"Players", l->count_clients()},
             {"CheatsEnabled", l->check_flag(Lobby::Flag::CHEATS_ENABLED)},
-            {"Episode", name_for_episode(l->episode)},
+            {"Episode", phosg::name_for_enum(l->episode)},
             {"HasPassword", !l->password.empty()},
         });
         if (l->episode == Episode::EP3) {
@@ -741,8 +704,8 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
           } else {
             game_json.emplace("SectionID", nullptr);
           }
-          game_json.emplace("Mode", name_for_mode(l->mode));
-          game_json.emplace("Difficulty", name_for_difficulty(l->difficulty));
+          game_json.emplace("Mode", phosg::name_for_enum(l->mode));
+          game_json.emplace("Difficulty", phosg::name_for_enum(l->difficulty));
           game_json.emplace("Quest", l->quest ? l->quest->json() : phosg::JSON(nullptr));
         }
         games_json.emplace_back(std::move(game_json));
@@ -791,7 +754,7 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
         auto languages_json = phosg::JSON::list();
         for (const auto& vm : map->all_versions()) {
           if (vm) {
-            languages_json.emplace_back(name_for_language(vm->language));
+            languages_json.emplace_back(phosg::name_for_enum(vm->language));
           }
         }
         auto map_json = phosg::JSON::dict({
@@ -809,7 +772,7 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
     co_return co_await call_on_thread_pool(*this->state->thread_pool, [&]() -> std::shared_ptr<phosg::JSON> {
       try {
         auto map = this->state->data->ep3_map_index->map_for_id(args.get_param<uint32_t>("map_number", true));
-        auto vm = map->version(language_for_name(args.params.at("language")));
+        auto vm = map->version(phosg::enum_for_name<Language>(args.params.at("language")));
         return std::make_shared<phosg::JSON>(vm->map->json(vm->language));
       } catch (const std::out_of_range&) {
         throw HTTPError(404, "Map version does not exist");
@@ -821,7 +784,7 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
     co_return co_await call_on_thread_pool(*this->state->thread_pool, [&]() -> RawResponse {
       try {
         auto map = this->state->data->ep3_map_index->map_for_id(args.get_param<uint32_t>("map_number"));
-        auto vm = map->version(language_for_name(args.params.at("language")));
+        auto vm = map->version(phosg::enum_for_name<Language>(args.params.at("language")));
         std::string data(reinterpret_cast<const char*>(vm->map.get()), sizeof(Episode3::MapDefinition));
         return RawResponse{
             .content_type = "application/octet-stream",
@@ -892,7 +855,7 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
     } else {
       throw HTTPError(400, "Invalid online/offline specification");
     }
-    Episode episode = episode_for_name(args.params.at("episode"));
+    Episode episode = phosg::enum_for_name<Episode>(args.params.at("episode"));
     auto battle_params = this->state->data->battle_params;
     co_return co_await call_on_thread_pool(*this->state->thread_pool, [&]() -> std::shared_ptr<phosg::JSON> {
       return std::make_shared<phosg::JSON>(battle_params->get_table(offline, episode).json());
@@ -912,7 +875,8 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
     });
   });
   this->router.add_GET("/y/data/shop-table/weapon/:difficulty", [this](ArgsT&& args) -> RetT {
-    auto random_set = this->state->data->weapon_random_set(difficulty_for_name(args.params.at("difficulty")));
+    auto random_set = this->state->data->weapon_random_set(
+        phosg::enum_for_name<Difficulty>(args.params.at("difficulty")));
     co_return co_await call_on_thread_pool(*this->state->thread_pool, [&]() -> std::shared_ptr<phosg::JSON> {
       return std::make_shared<phosg::JSON>(random_set->json());
     });
@@ -969,7 +933,7 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
   };
   auto get_quest_version = [get_quest](const ArgsT& args) -> std::shared_ptr<const VersionedQuest> {
     auto vq = get_quest(args)->version(
-        phosg::enum_for_name<Version>(args.params.at("version")), language_for_name(args.params.at("language")));
+        phosg::enum_for_name<Version>(args.params.at("version")), phosg::enum_for_name<Language>(args.params.at("language")));
     if (!vq) {
       throw HTTPError(404, "Quest version does not exist");
     }
@@ -1009,10 +973,9 @@ HTTPServer::HTTPServer(std::shared_ptr<ServerState> state)
   });
 }
 
-void HTTPServer::send_event_notification(HTTPEventType type, std::shared_ptr<const phosg::JSON> message) {
-  auto data = std::make_shared<const std::string>(message->serialize());
+void HTTPServer::send_event_notification(GameEventType type, std::shared_ptr<const std::string> message) {
   for (const auto& c : this->subscribers_for_event_type(type)) {
-    c->send_websocket_message(data);
+    c->send_websocket_message(message);
   }
 }
 
@@ -1113,7 +1076,7 @@ asio::awaitable<std::unique_ptr<HTTPResponse>> HTTPServer::handle_request(
 }
 
 asio::awaitable<void> HTTPServer::destroy_client(std::shared_ptr<NewservHTTPClient> c) {
-  for (HTTPEventType type : c->subscribed_event_types) {
+  for (GameEventType type : c->subscribed_event_types) {
     this->event_subscribers.at(static_cast<size_t>(type)).erase(c);
   }
   co_await this->AsyncHTTPServer::destroy_client(c);

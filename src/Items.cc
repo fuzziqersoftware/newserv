@@ -5,7 +5,7 @@
 #include "SendCommands.hh"
 
 void player_use_item(std::shared_ptr<Client> c, size_t item_index, std::shared_ptr<RandomGenerator> rand_crypt) {
-  auto s = c->require_server_state();
+  auto* s = c->s;
 
   // On PC (and presumably DC), the client sends a 6x29 after this to delete the used item. On GC and later versions,
   // this does not happen, so we should delete the item here.
@@ -205,10 +205,8 @@ void player_use_item(std::shared_ptr<Client> c, size_t item_index, std::shared_p
         should_delete_item = false;
 
         auto l = c->require_lobby();
-        for (const auto& lc : l->clients) {
-          if (lc && (lc->version() == Version::BB_V4)) {
-            send_create_inventory_item_to_client(lc, c->lobby_client_id, item.data);
-          }
+        for (const auto& lc : l->iter_clients_with_version<Version::BB_V4>()) {
+          send_create_inventory_item_to_client(lc, c->lobby_client_id, item.data);
         }
         break;
       }
@@ -509,13 +507,12 @@ void apply_mag_feed_result(
 }
 
 void player_feed_mag(std::shared_ptr<Client> c, size_t mag_item_index, size_t fed_item_index) {
-  auto s = c->require_server_state();
   auto player = c->character_file();
   apply_mag_feed_result(
       player->inventory.items[mag_item_index].data,
       player->inventory.items[fed_item_index].data,
-      s->data->item_parameter_table(c->version()),
-      s->data->mag_metadata_table(c->version()),
+      c->s->data->item_parameter_table(c->version()),
+      c->s->data->mag_metadata_table(c->version()),
       player->disp.visual.sh.char_class,
       player->disp.visual.sh.section_id,
       !is_v1_or_v2(c->version()));

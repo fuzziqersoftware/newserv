@@ -6,99 +6,11 @@
 #include "StaticGameData.hh"
 #include "Types.hh"
 
-template <typename IntT, size_t Count>
-phosg::JSON to_json(const parray<IntT, Count>& v) {
-  auto ret = phosg::JSON::list();
-  for (size_t z = 0; z < Count; z++) {
-    ret.emplace_back(v[z]);
-  }
-  return ret;
-}
-
-template <typename IntT, size_t Count>
-void from_json_into(const phosg::JSON& json, parray<IntT, Count>& ret) {
-  if (json.size() != Count) {
-    throw std::runtime_error("incorrect array length");
-  }
-  for (size_t z = 0; z < Count; z++) {
-    ret[z] = json.at(z).as_int();
-  }
-}
-
-template <typename IntT, size_t Count>
-phosg::JSON to_json(const parray<CommonItemSet::Table::Range<IntT>, Count>& v) {
-  auto ret = phosg::JSON::list();
-  for (size_t z = 0; z < Count; z++) {
-    ret.emplace_back(to_json(v[z]));
-  }
-  return ret;
-}
-
-template <typename IntT, size_t Count>
-void from_json_into(const phosg::JSON& json, parray<CommonItemSet::Table::Range<IntT>, Count>& ret) {
-  if (json.size() != Count) {
-    throw std::runtime_error("incorrect array length");
-  }
-  for (size_t z = 0; z < Count; z++) {
-    from_json_into(json.at(z), ret[z]);
-  }
-}
-
-template <typename IntT>
-phosg::JSON to_json(const CommonItemSet::Table::Range<IntT>& v) {
-  return (v.min == v.max) ? phosg::JSON(v.min) : phosg::JSON::list({v.min, v.max});
-}
-
-template <typename IntT>
-void from_json_into(const phosg::JSON& json, CommonItemSet::Table::Range<IntT>& ret) {
-  if (json.is_int()) {
-    IntT v = json.as_int();
-    ret.min = v;
-    ret.max = v;
-  } else {
-    const auto& l = json.as_list();
-    if (l.size() != 2) {
-      throw std::runtime_error("incorrect range list length");
-    }
-    ret.min = l.at(0)->as_int();
-    ret.max = l.at(1)->as_int();
-  }
-}
-
-template <typename IntT, size_t Count1, size_t Count2>
-phosg::JSON to_json(const parray<parray<IntT, Count2>, Count1>& v) {
-  auto ret = phosg::JSON::list();
-  for (size_t z = 0; z < Count1; z++) {
-    ret.emplace_back(to_json(v[z]));
-  }
-  return ret;
-}
-
-template <typename IntT, size_t Count1, size_t Count2>
-void from_json_into(const phosg::JSON& json, parray<parray<IntT, Count2>, Count1>& ret) {
-  if (json.size() != Count1) {
-    throw std::runtime_error("incorrect array length");
-  }
-  for (size_t z = 0; z < Count1; z++) {
-    from_json_into(json.at(z), ret[z]);
-  }
-}
-
-template <typename IntT, size_t Count1, size_t Count2>
-void from_json_into(const phosg::JSON& json, parray<parray<CommonItemSet::Table::Range<IntT>, Count2>, Count1>& ret) {
-  if (json.size() != Count1) {
-    throw std::runtime_error("incorrect array length");
-  }
-  for (size_t z = 0; z < Count1; z++) {
-    from_json_into(json.at(z), ret[z]);
-  }
-}
-
 CommonItemSet::Table::Table(std::shared_ptr<const Table> prev_table, const phosg::JSON& json, Episode episode)
     : episode(episode) {
   auto parse_field = [&]<typename T>(const std::string& key, T& field, const T* prev_field) {
     if (json.count(key)) {
-      from_json_into(json.at(key), field);
+      field = json.at(key).as<T>();
     } else if (prev_field) {
       field = *prev_field;
     }
@@ -136,7 +48,7 @@ CommonItemSet::Table::Table(std::shared_ptr<const Table> prev_table, const phosg
     const auto& dict = json.at("EnemyMesetaRanges").as_dict();
     for (auto enemy_type : phosg::EnumRange<EnemyType>()) {
       try {
-        from_json_into(*dict.at(phosg::name_for_enum(enemy_type)), this->enemy_type_meseta_ranges[enemy_type]);
+        this->enemy_type_meseta_ranges[enemy_type] = dict.at(phosg::name_for_enum(enemy_type))->as<Range<uint16_t>>();
       } catch (const std::out_of_range&) {
       }
     }
@@ -338,7 +250,8 @@ void CommonItemSet::Table::print(FILE* stream) const {
 
 void CommonItemSet::Table::print_diff(FILE* stream, const Table& other) const {
   if (this->episode != other.episode) {
-    phosg::fwrite_fmt(stream, ">   Episode: {} -> {}\n", name_for_episode(this->episode), name_for_episode(other.episode));
+    phosg::fwrite_fmt(stream, ">   Episode: {} -> {}\n",
+        phosg::name_for_enum(this->episode), phosg::name_for_enum(other.episode));
   }
   if (this->base_weapon_type_prob_table != other.base_weapon_type_prob_table) {
     phosg::fwrite_fmt(stream, ">   base_weapon_type_prob_table: {} -> {}\n",
@@ -486,22 +399,22 @@ phosg::JSON CommonItemSet::Table::json(std::shared_ptr<const Table> prev_table) 
   auto ret = phosg::JSON::dict();
 
   if (!prev_table || (this->base_weapon_type_prob_table != prev_table->base_weapon_type_prob_table)) {
-    ret.emplace("BaseWeaponTypeProbTable", to_json(this->base_weapon_type_prob_table));
+    ret.emplace("BaseWeaponTypeProbTable", this->base_weapon_type_prob_table);
   }
   if (!prev_table || (this->subtype_base_table != prev_table->subtype_base_table)) {
-    ret.emplace("SubtypeBaseTable", to_json(this->subtype_base_table));
+    ret.emplace("SubtypeBaseTable", this->subtype_base_table);
   }
   if (!prev_table || (this->subtype_area_length_table != prev_table->subtype_area_length_table)) {
-    ret.emplace("SubtypeAreaLengthTable", to_json(this->subtype_area_length_table));
+    ret.emplace("SubtypeAreaLengthTable", this->subtype_area_length_table);
   }
   if (!prev_table || (this->grind_prob_table != prev_table->grind_prob_table)) {
-    ret.emplace("GrindProbTable", to_json(this->grind_prob_table));
+    ret.emplace("GrindProbTable", this->grind_prob_table);
   }
   if (!prev_table || (this->armor_shield_type_index_prob_table != prev_table->armor_shield_type_index_prob_table)) {
-    ret.emplace("ArmorShieldTypeIndexProbTable", to_json(this->armor_shield_type_index_prob_table));
+    ret.emplace("ArmorShieldTypeIndexProbTable", this->armor_shield_type_index_prob_table);
   }
   if (!prev_table || (this->armor_slot_count_prob_table != prev_table->armor_slot_count_prob_table)) {
-    ret.emplace("ArmorSlotCountProbTable", to_json(this->armor_slot_count_prob_table));
+    ret.emplace("ArmorSlotCountProbTable", this->armor_slot_count_prob_table);
   }
 
   bool needs_enemy_type_meseta_ranges = (!prev_table ||
@@ -518,7 +431,7 @@ phosg::JSON CommonItemSet::Table::json(std::shared_ptr<const Table> prev_table) 
       auto name = phosg::name_for_enum(enemy_type);
       if (needs_enemy_type_meseta_ranges) {
         try {
-          enemy_type_meseta_ranges_json.emplace(name, to_json(this->enemy_type_meseta_ranges.at(enemy_type)));
+          enemy_type_meseta_ranges_json.emplace(name, this->enemy_type_meseta_ranges.at(enemy_type));
         } catch (const std::out_of_range&) {
         }
       }
@@ -547,43 +460,43 @@ phosg::JSON CommonItemSet::Table::json(std::shared_ptr<const Table> prev_table) 
   }
 
   if (!prev_table || (this->box_meseta_ranges != prev_table->box_meseta_ranges)) {
-    ret.emplace("BoxMesetaRanges", to_json(this->box_meseta_ranges));
+    ret.emplace("BoxMesetaRanges", this->box_meseta_ranges);
   }
   if (!prev_table || (this->has_rare_bonus_value_prob_table != prev_table->has_rare_bonus_value_prob_table)) {
     ret.emplace("HasRareBonusValueProbTable", this->has_rare_bonus_value_prob_table);
   }
   if (!prev_table || (this->bonus_value_prob_table != prev_table->bonus_value_prob_table)) {
-    ret.emplace("BonusValueProbTable", to_json(this->bonus_value_prob_table));
+    ret.emplace("BonusValueProbTable", this->bonus_value_prob_table);
   }
   if (!prev_table || (this->nonrare_bonus_prob_spec != prev_table->nonrare_bonus_prob_spec)) {
-    ret.emplace("NonRareBonusProbSpec", to_json(this->nonrare_bonus_prob_spec));
+    ret.emplace("NonRareBonusProbSpec", this->nonrare_bonus_prob_spec);
   }
   if (!prev_table || (this->bonus_type_prob_table != prev_table->bonus_type_prob_table)) {
-    ret.emplace("BonusTypeProbTable", to_json(this->bonus_type_prob_table));
+    ret.emplace("BonusTypeProbTable", this->bonus_type_prob_table);
   }
   if (!prev_table || (this->special_mult != prev_table->special_mult)) {
-    ret.emplace("SpecialMult", to_json(this->special_mult));
+    ret.emplace("SpecialMult", this->special_mult);
   }
   if (!prev_table || (this->special_percent != prev_table->special_percent)) {
-    ret.emplace("SpecialPercent", to_json(this->special_percent));
+    ret.emplace("SpecialPercent", this->special_percent);
   }
   if (!prev_table || (this->tool_class_prob_table != prev_table->tool_class_prob_table)) {
-    ret.emplace("ToolClassProbTable", to_json(this->tool_class_prob_table));
+    ret.emplace("ToolClassProbTable", this->tool_class_prob_table);
   }
   if (!prev_table || (this->technique_index_prob_table != prev_table->technique_index_prob_table)) {
-    ret.emplace("TechniqueIndexProbTable", to_json(this->technique_index_prob_table));
+    ret.emplace("TechniqueIndexProbTable", this->technique_index_prob_table);
   }
   if (!prev_table || (this->technique_level_ranges != prev_table->technique_level_ranges)) {
-    ret.emplace("TechniqueLevelRanges", to_json(this->technique_level_ranges));
+    ret.emplace("TechniqueLevelRanges", this->technique_level_ranges);
   }
   if (!prev_table || (this->armor_or_shield_type_bias != prev_table->armor_or_shield_type_bias)) {
     ret.emplace("ArmorOrShieldTypeBias", this->armor_or_shield_type_bias);
   }
   if (!prev_table || (this->unit_max_stars_table != prev_table->unit_max_stars_table)) {
-    ret.emplace("UnitMaxStarsTable", to_json(this->unit_max_stars_table));
+    ret.emplace("UnitMaxStarsTable", this->unit_max_stars_table);
   }
   if (!prev_table || (this->box_item_class_prob_table != prev_table->box_item_class_prob_table)) {
-    ret.emplace("BoxItemClassProbTable", to_json(this->box_item_class_prob_table));
+    ret.emplace("BoxItemClassProbTable", this->box_item_class_prob_table);
   }
 
   return ret;
@@ -617,9 +530,9 @@ void CommonItemSet::print(FILE* stream) const {
           try {
             auto table = this->get_table(episode, mode, difficulty, section_id);
             phosg::fwrite_fmt(stream, "============ {} {} {} {}\n",
-                name_for_episode(episode),
-                name_for_mode(mode),
-                name_for_difficulty(difficulty),
+                phosg::name_for_enum(episode),
+                phosg::name_for_enum(mode),
+                phosg::name_for_enum(difficulty),
                 name_for_section_id(section_id));
             table->print(stream);
           } catch (const std::runtime_error&) {
@@ -650,21 +563,21 @@ void CommonItemSet::print_diff(FILE* stream, const CommonItemSet& other) const {
             continue;
           } else if (!this_table) {
             phosg::fwrite_fmt(stream, "> Table present in other but not this: {} {} {} {}\n",
-                name_for_episode(episode),
-                name_for_mode(mode),
-                name_for_difficulty(difficulty),
+                phosg::name_for_enum(episode),
+                phosg::name_for_enum(mode),
+                phosg::name_for_enum(difficulty),
                 name_for_section_id(section_id));
           } else if (!other_table) {
             phosg::fwrite_fmt(stream, "> Table present in this but not other: {} {} {} {}\n",
-                name_for_episode(episode),
-                name_for_mode(mode),
-                name_for_difficulty(difficulty),
+                phosg::name_for_enum(episode),
+                phosg::name_for_enum(mode),
+                phosg::name_for_enum(difficulty),
                 name_for_section_id(section_id));
           } else if (*this_table != *other_table) {
             phosg::fwrite_fmt(stream, "> Tables do not match: {} {} {} {}\n",
-                name_for_episode(episode),
-                name_for_mode(mode),
-                name_for_difficulty(difficulty),
+                phosg::name_for_enum(episode),
+                phosg::name_for_enum(mode),
+                phosg::name_for_enum(difficulty),
                 name_for_section_id(section_id));
             this_table->print_diff(stream, *other_table);
           }
@@ -765,7 +678,7 @@ uint16_t CommonItemSet::key_for_table(Episode episode, GameMode mode, Difficulty
 
 std::string CommonItemSet::json_key_for_table(
     Episode episode, GameMode mode, Difficulty difficulty, uint8_t section_id) {
-  return std::format("{}:{}:{}:{}", abbreviation_for_episode(episode), name_for_mode(mode),
+  return std::format("{}:{}:{}:{}", abbreviation_for_episode(episode), phosg::name_for_enum(mode),
       token_name_for_difficulty(difficulty), name_for_section_id(section_id));
 }
 
@@ -774,8 +687,9 @@ std::shared_ptr<const CommonItemSet::Table> CommonItemSet::get_table(
   try {
     return this->tables.at(this->key_for_table(episode, mode, difficulty, section_id));
   } catch (const std::out_of_range&) {
-    throw std::runtime_error(std::format("common item table not available for episode={}, mode={}, difficulty={}, secid={}",
-        name_for_episode(episode), name_for_mode(mode), name_for_difficulty(difficulty), section_id));
+    throw std::runtime_error(std::format(
+        "common item table not available for episode={}, mode={}, difficulty={}, secid={}",
+        phosg::name_for_enum(episode), phosg::name_for_enum(mode), phosg::name_for_enum(difficulty), section_id));
   }
 }
 

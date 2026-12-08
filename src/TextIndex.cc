@@ -474,10 +474,12 @@ TextIndex::TextIndex(
           std::string file_path = directory + "/" + subdirectory + "/" + base_filename;
           std::string json_path = file_path + ".json";
           if (std::filesystem::is_regular_file(json_path)) {
-            this->log.debug_f("Loading {} {} JSON text set from {}", phosg::name_for_enum(version), name_for_language(language), json_path);
+            this->log.debug_f("Loading {} {} JSON text set from {}",
+                phosg::name_for_enum(version), phosg::name_for_enum(language), json_path);
             this->add_set(version, language, std::make_shared<BinaryTextSet>(phosg::JSON::parse(phosg::load_file(json_path))));
           } else if (std::filesystem::is_regular_file(file_path)) {
-            this->log.debug_f("Loading {} {} binary text set from {}", phosg::name_for_enum(version), name_for_language(language), file_path);
+            this->log.debug_f("Loading {} {} binary text set from {}",
+                phosg::name_for_enum(version), phosg::name_for_enum(language), file_path);
             this->add_set(version, language, make_set(phosg::load_file(file_path), language == Language::JAPANESE));
           }
         }
@@ -486,16 +488,19 @@ TextIndex::TextIndex(
           std::string file_path = directory + "/" + subdirectory + "/" + base_filename;
           std::string json_path = file_path + ".json";
           if (std::filesystem::is_regular_file(json_path)) {
-            this->log.debug_f("Loading {} {} JSON text set from {}", phosg::name_for_enum(version), name_for_language(language), json_path);
+            this->log.debug_f("Loading {} {} JSON text set from {}",
+                phosg::name_for_enum(version), phosg::name_for_enum(language), json_path);
             this->add_set(version, language, std::make_shared<UnicodeTextSet>(phosg::JSON::parse(phosg::load_file(json_path))));
           } else {
             auto patch_file = get_patch_file ? get_patch_file(version, base_filename) : nullptr;
             if (patch_file) {
-              this->log.debug_f("Loading {} {} Unicode text set from {} in patch tree", phosg::name_for_enum(version), name_for_language(language), base_filename);
+              this->log.debug_f("Loading {} {} Unicode text set from {} in patch tree",
+                  phosg::name_for_enum(version), phosg::name_for_enum(language), base_filename);
               this->add_set(version, language, make_set(*patch_file, language == Language::JAPANESE));
             } else {
               if (std::filesystem::is_regular_file(file_path)) {
-                this->log.debug_f("Loading {} {} Unicode text set from {}", phosg::name_for_enum(version), name_for_language(language), file_path);
+                this->log.debug_f("Loading {} {} Unicode text set from {}",
+                    phosg::name_for_enum(version), phosg::name_for_enum(language), file_path);
                 this->add_set(version, language, make_set(phosg::load_file(file_path), language == Language::JAPANESE));
               }
             }

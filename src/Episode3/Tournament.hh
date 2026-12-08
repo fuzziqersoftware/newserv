@@ -223,7 +223,7 @@ public:
   std::shared_ptr<Tournament::Team> team_for_account_id(uint32_t account_id) const;
 
   void link_client(std::shared_ptr<Client> c);
-  void link_all_clients(std::shared_ptr<ServerState> s);
+  void link_all_clients(ServerState* s);
 
 private:
   std::shared_ptr<const MapIndex> map_index;

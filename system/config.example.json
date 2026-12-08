@@ -151,6 +151,16 @@
   // ClientPingInterval, since an alive client should have a chance to respond to the server's ping.
   "ClientIdleTimeout": 60000000, // 1 minute
 
+  // The server will write event logs to the system/event-logs directory if MaxEventLogFileSize is not 0. The event log
+  // files are JSON lines (.jsonl); the server will rotate to a new file when the current file's size exceeds the
+  // number of bytes specified here. As of now, the server does not automatically delete any of these files; if this
+  // is a nonzero value, it is the administrator's responsibility to set up a cron or other log rotation/cleanup job.
+  "MaxEventLogFileSize": 0,
+
+  // If PersistStats is true, the server will save game stats at system/stats.nss, so stats accessible via the HTTP
+  // server will persist across runs. If this is false, all stats reset to zero upon server restarts.
+  "PersistStats": false,
+
   // There is a proxy option that allows users to save copies of various game files on the server side. If you have
   // external clients connecting to your server, you can disable this option to prevent clients from generating files
   // on the server side which they will never be able to access.

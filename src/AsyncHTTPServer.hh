@@ -38,15 +38,17 @@ struct HTTPRequest {
   std::unordered_multimap<std::string, std::string> query_params;
   std::string data;
 
-  static Method http_method_for_name(const std::string& name);
-  static const char* name_for_http_method(Method method);
-
   // Header name should be entirely lowercase for this function. Returns nullptr if the header doesn't exist; throws
   // http_error(400) if multiple instances of it exist.
   const std::string* get_header(const std::string& name) const;
 
   const std::string* get_query_param(const std::string& name) const;
 };
+
+template <>
+HTTPRequest::Method phosg::enum_for_name<HTTPRequest::Method>(const std::string& name);
+template <>
+const char* phosg::name_for_enum<HTTPRequest::Method>(HTTPRequest::Method method);
 
 struct HTTPResponse {
   std::string http_version;
@@ -72,7 +74,7 @@ public:
 
 class HTTPClient : public std::enable_shared_from_this<HTTPClient> {
 public:
-  AsyncSocketReader r;
+  AsyncStreamReader<asio::ip::tcp::socket> r;
   uint64_t last_communication_time = 0;
   bool is_websocket = false;
 
@@ -327,10 +329,10 @@ protected:
 
   // handle_request must do exactly one of the following three things:
   // 1. Return an HTTP response.
-  // 2. Call enable_websockets, and if it returns true, return nullptr. After this point, handle_request will not be
+  // 2. Throw an exception. In this case, the client receives an HTTP 500 response.
+  // 3. Call enable_websockets, and if it returns true, return nullptr. After this point, handle_request will not be
   //    called again for this client; handle_websocket_message will be called instead when any WebSocket messages are
-  //    received. If enable_websockets returns false, handle_request must still return an HTTP response.
-  // 3. Throw an exception. In this case, the client receives an HTTP 500 response.
+  //    received. If enable_websockets returns false, handle_request must still do either of (1) or (2).
   virtual asio::awaitable<std::unique_ptr<HTTPResponse>> handle_request(std::shared_ptr<ClientT> c, HTTPRequest&& req) = 0;
   virtual asio::awaitable<void> handle_websocket_message(std::shared_ptr<ClientT>, WebSocketMessage&&) {
     co_return;
@@ -338,11 +340,11 @@ protected:
 
   virtual asio::awaitable<void> handle_client(std::shared_ptr<ClientT> c) {
     asio::steady_timer idle_timer(*this->io_context);
-    while (c->r.get_socket().is_open()) {
+    while (c->r.get_stream().is_open()) {
       size_t idle_usecs_limit = c->is_websocket
           ? this->limits.max_websocket_idle_usecs
           : this->limits.max_http_keepalive_idle_usecs;
-      if (idle_usecs_limit && c->r.get_socket().is_open()) {
+      if (idle_usecs_limit && c->r.get_stream().is_open()) {
         idle_timer.expires_after(std::chrono::microseconds(idle_usecs_limit));
         idle_timer.async_wait([c](std::error_code ec) {
           if (!ec) {

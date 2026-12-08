@@ -18,7 +18,7 @@
 #include "PSOProtocol.hh"
 #include "ReceiveCommands.hh"
 
-GameServer::GameServer(std::shared_ptr<ServerState> state) : Server(state->io_context, "[GameServer] "), state(state) {}
+GameServer::GameServer(ServerState* state) : Server(state->io_context, "[GameServer] "), state(state) {}
 
 void GameServer::listen(
     const std::string& name,
@@ -179,7 +179,7 @@ asio::awaitable<void> GameServer::destroy_client(std::shared_ptr<Client> c) {
   }
 
   try {
-    co_await on_disconnect(c);
+    on_disconnect(c);
   } catch (const std::exception& e) {
     this->log.warning_f("Error during client disconnect cleanup: {}", e.what());
   }
@@ -202,4 +202,5 @@ asio::awaitable<void> GameServer::destroy_client(std::shared_ptr<Client> c) {
       this->state->client_for_account.erase(it);
     }
   }
+  co_return;
 }

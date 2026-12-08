@@ -610,8 +610,8 @@ std::string RareItemSet::serialize_html(
     .item {{\n\
       font-weight: bold;\n\
     }}\n",
-      name_for_episode(episode),
-      name_for_difficulty(difficulty)));
+      phosg::name_for_enum(episode),
+      phosg::name_for_enum(difficulty)));
   for (size_t z = 0; z < 10; z++) {
     blocks.emplace_back(std::format("\
     .sec{}-enemy {{\n\
@@ -655,11 +655,8 @@ std::string RareItemSet::serialize_html(
       throw std::logic_error("invalid game mode");
   }
 
-  blocks.emplace_back(std::format(
-      "<div class=\"title\">{} {} drop chart{}</div>",
-      name_for_episode(episode),
-      name_for_difficulty(difficulty),
-      mode_token));
+  blocks.emplace_back(std::format("<div class=\"title\">{} {} drop chart{}</div>",
+      phosg::name_for_enum(episode), phosg::name_for_enum(difficulty), mode_token));
 
   blocks.emplace_back("<div class=\"table-container\"><table>");
   auto add_location_header = [&](const char* location_name) -> void {
@@ -837,7 +834,7 @@ phosg::JSON RareItemSet::json(std::shared_ptr<const ItemNameIndex> name_index) c
       }
       episodes_dict.emplace(token_name_for_episode(episode), std::move(difficulty_dict));
     }
-    modes_dict.emplace(name_for_mode(mode), std::move(episodes_dict));
+    modes_dict.emplace(phosg::name_for_enum(mode), std::move(episodes_dict));
   }
 
   return modes_dict;
@@ -873,9 +870,9 @@ void RareItemSet::print_collection(
   }
 
   phosg::fwrite_fmt(stream, "{} {} {} {}\n",
-      name_for_mode(mode),
-      name_for_episode(episode),
-      name_for_difficulty(difficulty),
+      phosg::name_for_enum(mode),
+      phosg::name_for_enum(episode),
+      phosg::name_for_enum(difficulty),
       name_for_section_id(section_id));
 
   phosg::fwrite_fmt(stream, "  Monster rares:\n");
@@ -974,23 +971,23 @@ void RareItemSet::print_diff(FILE* stream, const RareItemSet& other) const {
           } else if (!this_coll) {
             any_difference_found = true;
             phosg::fwrite_fmt(stream, "> Collection present in other but not this: {} {} {} {}\n",
-                name_for_episode(episode),
-                name_for_mode(mode),
-                name_for_difficulty(difficulty),
+                phosg::name_for_enum(episode),
+                phosg::name_for_enum(mode),
+                phosg::name_for_enum(difficulty),
                 name_for_section_id(section_id));
           } else if (!other_coll) {
             any_difference_found = true;
             phosg::fwrite_fmt(stream, "> Collection present in this but not other: {} {} {} {}\n",
-                name_for_episode(episode),
-                name_for_mode(mode),
-                name_for_difficulty(difficulty),
+                phosg::name_for_enum(episode),
+                phosg::name_for_enum(mode),
+                phosg::name_for_enum(difficulty),
                 name_for_section_id(section_id));
           } else if (*this_coll != *other_coll) {
             any_difference_found = true;
             phosg::fwrite_fmt(stream, "> Collections do not match: {} {} {} {}\n",
-                name_for_episode(episode),
-                name_for_mode(mode),
-                name_for_difficulty(difficulty),
+                phosg::name_for_enum(episode),
+                phosg::name_for_enum(mode),
+                phosg::name_for_enum(difficulty),
                 name_for_section_id(section_id));
             this_coll->print_diff(stream, *other_coll);
           }

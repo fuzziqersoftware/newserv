@@ -5,7 +5,7 @@
 std::pair<const void*, size_t> censor_data_for_client_command(Version version, uint16_t command) {
   switch (command) {
     case 0x03: {
-      static const C_LegacyLogin_PC_V3_03 ret{
+      static const C_LegacyLogin_PC_V3_03_04 ret{
           .hardware_id = 0,
           .sub_version = 0,
           .is_extended = 0,
@@ -21,18 +21,18 @@ std::pair<const void*, size_t> censor_data_for_client_command(Version version, u
         static const C_Login_Patch_04 ret{.unused{0}, .username{1}, .password{1}, .email_address{1}};
         return std::make_pair(&ret, sizeof(ret));
       } else if (!is_v4(version)) {
-        static const C_LegacyLogin_PC_V3_04 ret{
+        static const C_LegacyLogin_PC_V3_03_04 ret{
             .hardware_id = 0,
             .sub_version = 0,
             .is_extended = 0,
             .language = Language::JAPANESE,
             .unused = 0,
-            .serial_number = 1,
-            .access_key = 1,
+            .serial_number2 = 1,
+            .access_key2 = 1,
         };
         return std::make_pair(&ret, sizeof(ret));
       } else {
-        static const C_LegacyLogin_BB_04 ret{
+        static const C_LegacyLogin_BB_03_04 ret{
             .sub_version = 0,
             .is_extended = 0,
             .language = Language::JAPANESE,

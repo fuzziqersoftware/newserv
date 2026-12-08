@@ -145,7 +145,7 @@ struct WordSelectMessageT {
   U16T<BE> target_type = 0;
   parray<U16T<BE>, 8> tokens;
   U32T<BE> numeric_parameter = 0;
-  U32T<BE> unknown_a4 = 0;
+  U32T<BE> unused = 0;
 
   operator WordSelectMessageT<!BE>() const {
     WordSelectMessageT<!BE> ret;
@@ -155,7 +155,7 @@ struct WordSelectMessageT {
       ret.tokens[z] = this->tokens[z];
     }
     ret.numeric_parameter = this->numeric_parameter;
-    ret.unknown_a4 = this->unknown_a4;
+    ret.unused = this->unused;
     return ret;
   }
 } __packed_ws_be__(WordSelectMessageT, 0x1C);
@@ -656,7 +656,7 @@ struct PSOGCEp3NTECharacter {
   /* 2718:22FC */ pstring<TextEncoding::MARKED, 0xAC> info_board;
   /* 27C4:23A8 */ PlayerRecordsBattleBE battle_records;
   /* 27DC:23C0 */ parray<uint8_t, 4> unknown_a10;
-  /* 27E0:23C4 */ PlayerRecordsChallengeEp3 challenge_record_stats;
+  /* 27E0:23C4 */ PlayerRecordsChallengeEp3BE challenge_record_stats;
   /* 28B8:249C */ Episode3::PlayerConfigNTE ep3_config;
   /* 4610:41F4 */ be_uint32_t unknown_a11 = 0;
   /* 4614:41F8 */ be_uint32_t unknown_a12 = 0;
@@ -697,7 +697,7 @@ struct PSOGCEp3CharacterFile {
     // In this struct, place_counts[0] is win_count and [1] is loss_count
     /* 1564:1148 */ PlayerRecordsBattleBE battle_records;
     /* 157C:1160 */ parray<uint8_t, 4> unknown_a10;
-    /* 1580:1164 */ PlayerRecordsChallengeEp3 challenge_record_stats;
+    /* 1580:1164 */ PlayerRecordsChallengeEp3BE challenge_record_stats;
     /* 1658:123C */ Episode3::PlayerConfig ep3_config;
     /* 39A8:358C */ be_uint32_t unknown_a11 = 0;
     /* 39AC:3590 */ be_uint32_t unknown_a12 = 0;

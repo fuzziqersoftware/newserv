@@ -313,7 +313,7 @@ WordSelectMessage WordSelectTable::translate(
   ret.num_tokens = msg.num_tokens;
   ret.target_type = msg.target_type;
   ret.numeric_parameter = msg.numeric_parameter;
-  ret.unknown_a4 = msg.unknown_a4;
+  ret.unused = msg.unused;
   return ret;
 }
 

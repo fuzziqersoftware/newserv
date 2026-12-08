@@ -892,7 +892,7 @@ void TournamentIndex::link_client(std::shared_ptr<Client> c) {
   }
 }
 
-void TournamentIndex::link_all_clients(std::shared_ptr<ServerState> s) {
+void TournamentIndex::link_all_clients(ServerState* s) {
   // This can be called before the game server exists, so do nothing in that case
   if (s->game_server) {
     for (const auto& c : s->game_server->all_clients()) {

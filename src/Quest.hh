@@ -107,7 +107,7 @@ struct Quest {
 
   std::shared_ptr<const SuperMap> get_supermap(int64_t random_seed) const;
 
-  const std::string& name_for_language(Language language) const;
+  const std::string& name_in_language(Language language) const;
 
   void add_version(std::shared_ptr<const VersionedQuest> vq);
   bool has_version(Version v, Language language) const;

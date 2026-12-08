@@ -80,21 +80,17 @@ void send_command(std::shared_ptr<Client> c, uint16_t command, uint32_t flag, co
 
 void send_command_excluding_client(
     std::shared_ptr<Lobby> l, std::shared_ptr<Client> c, uint16_t command, uint32_t flag, const void* data, size_t size) {
-  for (auto& client : l->clients) {
-    if (!client || (client == c)) {
-      continue;
-    }
+  for (const auto& client : l->iter_clients_except(c)) {
     send_command(client, command, flag, data, size);
   }
 }
 
 void send_command_if_not_loading(
     std::shared_ptr<Lobby> l, uint16_t command, uint32_t flag, const void* data, size_t size) {
-  for (auto& client : l->clients) {
-    if (!client || client->check_flag(Client::Flag::LOADING)) {
-      continue;
+  for (const auto& client : l->iter_clients()) {
+    if (!client->check_flag(Client::Flag::LOADING)) {
+      send_command(client, command, flag, data, size);
     }
-    send_command(client, command, flag, data, size);
   }
 }
 
@@ -102,7 +98,7 @@ void send_command(std::shared_ptr<Lobby> l, uint16_t command, uint32_t flag, con
   send_command_excluding_client(l, nullptr, command, flag, data, size);
 }
 
-void send_command(std::shared_ptr<ServerState> s, uint16_t command, uint32_t flag, const void* data, size_t size) {
+void send_command(ServerState* s, uint16_t command, uint32_t flag, const void* data, size_t size) {
   for (auto& l : s->all_lobbies()) {
     send_command(l, command, flag, data, size);
   }
@@ -231,7 +227,7 @@ void send_server_init_bb(std::shared_ptr<Client> c, uint8_t flags) {
   send_command_t(c, use_secondary_message ? 0x9B : 0x03, 0x00, cmd);
 
   c->bb_detector_crypt = std::make_shared<PSOBBMultiKeyDetectorEncryption>(
-      c->require_server_state()->data->bb_private_keys,
+      c->s->data->bb_private_keys,
       bb_crypt_initial_client_commands,
       cmd.basic_cmd.client_key.data(),
       sizeof(cmd.basic_cmd.client_key));
@@ -332,10 +328,8 @@ void send_patch_change_to_directory(
 }
 
 asio::awaitable<void> prepare_client_for_patches(std::shared_ptr<Client> c) {
-  auto s = c->require_server_state();
-
   if (!c->check_flag(Client::Flag::SEND_FUNCTION_CALL_NO_CACHE_PATCH)) {
-    auto fn = s->data->client_functions->get("CacheClearFix-Phase1", ClientFunctionIndex::Function::Architecture::POWERPC);
+    auto fn = c->s->data->client_functions->get("CacheClearFix-Phase1", ClientFunctionIndex::Function::Architecture::POWERPC);
     std::unordered_map<std::string, uint32_t> label_writes;
     auto call1_res = co_await send_function_call(c, fn, label_writes, nullptr, 0, 0x80000000, 8, 0x7F2734EC);
     try {
@@ -344,7 +338,7 @@ asio::awaitable<void> prepare_client_for_patches(std::shared_ptr<Client> c) {
     } catch (const std::out_of_range&) {
       c->log.info_f("Could not detect specific version from header checksum {:08X}", call1_res.checksum);
     }
-    co_await send_function_call(c, s->data->client_functions->get("CacheClearFix-Phase2", ClientFunctionIndex::Function::Architecture::POWERPC));
+    co_await send_function_call(c, c->s->data->client_functions->get("CacheClearFix-Phase2", ClientFunctionIndex::Function::Architecture::POWERPC));
     c->log.info_f("Client cache behavior patched");
     c->set_flag(Client::Flag::SEND_FUNCTION_CALL_NO_CACHE_PATCH);
   }
@@ -359,7 +353,7 @@ asio::awaitable<void> prepare_client_for_patches(std::shared_ptr<Client> c) {
   }
   if ((arch != ClientFunctionIndex::Function::Architecture::UNKNOWN) &&
       specific_version_is_indeterminate(c->specific_version)) {
-    auto vers_detect_res = co_await send_function_call(c, s->data->client_functions->get("VersionDetect", arch));
+    auto vers_detect_res = co_await send_function_call(c, c->s->data->client_functions->get("VersionDetect", arch));
     c->set_specific_version(vers_detect_res.return_value);
     c->log.info_f("Version detected as {:08X}", c->specific_version);
   }
@@ -515,8 +509,7 @@ asio::awaitable<bool> send_protected_command(std::shared_ptr<Client> c, const vo
     case Version::GC_EP3_NTE:
     case Version::GC_EP3:
     case Version::BB_V4: {
-      auto s = c->require_server_state();
-      if (!s->data->enable_v3_v4_protected_subcommands ||
+      if (!c->s->data->enable_v3_v4_protected_subcommands ||
           !c->check_flag(Client::Flag::HAS_SEND_FUNCTION_CALL) ||
           !c->check_flag(Client::Flag::SEND_FUNCTION_CALL_ACTUALLY_RUNS_CODE)) {
         co_return false;
@@ -525,7 +518,7 @@ asio::awaitable<bool> send_protected_command(std::shared_ptr<Client> c, const vo
       co_await prepare_client_for_patches(c);
 
       try {
-        auto fn = s->data->client_functions->get("CallProtectedHandler", c->specific_version);
+        auto fn = c->s->data->client_functions->get("CallProtectedHandler", c->specific_version);
         std::unordered_map<std::string, uint32_t> label_writes{{"size", size}};
         co_await send_function_call(c, fn, label_writes, data, size);
         auto l = echo_to_lobby ? c->lobby.lock() : nullptr;
@@ -544,12 +537,10 @@ asio::awaitable<bool> send_protected_command(std::shared_ptr<Client> c, const vo
 }
 
 asio::awaitable<void> send_dol_file(std::shared_ptr<Client> c, std::shared_ptr<DOLFileIndex::File> dol) {
-  auto s = c->require_server_state();
-
   // Determine the necessary start address for the data
   std::unordered_map<std::string, uint32_t> label_writes{{"address", 0x80000034}}; // ArenaHigh from GC globals
   auto addr_ret = co_await send_function_call(
-      c, s->data->client_functions->get("ReadMemoryWord", c->specific_version), label_writes);
+      c, c->s->data->client_functions->get("ReadMemoryWord", c->specific_version), label_writes);
   uint32_t dol_base_addr = (addr_ret.return_value - dol->data.size()) & (~3);
 
   // Write the file in multiple chunks
@@ -560,8 +551,7 @@ asio::awaitable<void> send_dol_file(std::shared_ptr<Client> c, std::shared_ptr<D
     size_t bytes_to_send = std::min<size_t>(0x1000, dol->data.size() - offset);
     std::string data_to_send = dol->data.substr(offset, bytes_to_send);
 
-    auto s = c->require_server_state();
-    auto fn = s->data->client_functions->get("WriteMemory", c->specific_version);
+    auto fn = c->s->data->client_functions->get("WriteMemory", c->specific_version);
     label_writes = {{"dest_addr", (dol_base_addr + offset)}, {"size", bytes_to_send}};
     co_await send_function_call(c, fn, label_writes, data_to_send.data(), data_to_send.size());
 
@@ -572,7 +562,7 @@ asio::awaitable<void> send_dol_file(std::shared_ptr<Client> c, std::shared_ptr<D
   }
 
   // Send the final function, which moves the DOL's sections into place and calls the entrypoint
-  auto fn = s->data->client_functions->get("RunDOL", c->specific_version);
+  auto fn = c->s->data->client_functions->get("RunDOL", c->specific_version);
   label_writes = {{"dol_base_ptr", dol_base_addr}};
   co_await send_function_call(c, fn, label_writes);
   // The client will stop running PSO after this, so disconnect them
@@ -696,10 +686,8 @@ void send_guild_card_chunk_bb(std::shared_ptr<Client> c, size_t chunk_index) {
 }
 
 void send_stream_file_index_bb(std::shared_ptr<Client> c) {
-  auto s = c->require_server_state();
-
   std::vector<S_StreamFileIndexEntry_BB_01EB> entries;
-  for (const auto& sf_entry : s->data->bb_stream_file->entries) {
+  for (const auto& sf_entry : c->s->data->bb_stream_file->entries) {
     auto& e = entries.emplace_back();
     e.size = sf_entry.size;
     e.checksum = sf_entry.checksum;
@@ -710,16 +698,15 @@ void send_stream_file_index_bb(std::shared_ptr<Client> c) {
 }
 
 void send_stream_file_chunk_bb(std::shared_ptr<Client> c, uint32_t chunk_index) {
-  auto s = c->require_server_state();
-
   S_StreamFileChunk_BB_02EB chunk_cmd;
   chunk_cmd.chunk_index = chunk_index;
   size_t offset = sizeof(chunk_cmd.data) * chunk_index;
-  if (offset > s->data->bb_stream_file->data.size()) {
+  if (offset > c->s->data->bb_stream_file->data.size()) {
     throw std::runtime_error("client requested chunk beyond end of stream file");
   }
-  size_t bytes = std::min<size_t>(s->data->bb_stream_file->data.size() - offset, sizeof(chunk_cmd.data));
-  chunk_cmd.data.assign_range(reinterpret_cast<const uint8_t*>(s->data->bb_stream_file->data.data() + offset), bytes, 0);
+  size_t bytes = std::min<size_t>(c->s->data->bb_stream_file->data.size() - offset, sizeof(chunk_cmd.data));
+  chunk_cmd.data.assign_range(
+      reinterpret_cast<const uint8_t*>(c->s->data->bb_stream_file->data.data() + offset), bytes, 0);
 
   size_t cmd_size = offsetof(S_StreamFileChunk_BB_02EB, data) + bytes;
   cmd_size = (cmd_size + 3) & ~3;
@@ -921,7 +908,7 @@ void send_text_message(std::shared_ptr<Lobby> l, const std::string& text) {
   }
 }
 
-void send_text_message(std::shared_ptr<ServerState> s, const std::string& text) {
+void send_text_message(ServerState* s, const std::string& text) {
   for (auto& c : s->game_server->all_clients()) {
     if (c->login && !is_patch(c->version())) {
       send_text_message(c, text);
@@ -946,15 +933,12 @@ void send_text_or_scrolling_message(std::shared_ptr<Client> c, const std::string
 
 void send_text_or_scrolling_message(
     std::shared_ptr<Lobby> l, std::shared_ptr<Client> exclude_c, const std::string& text, const std::string& scrolling) {
-  for (const auto& lc : l->clients) {
-    if (!lc || (lc == exclude_c)) {
-      continue;
-    }
+  for (const auto& lc : l->iter_clients_except(exclude_c)) {
     send_text_or_scrolling_message(lc, text, scrolling);
   }
 }
 
-void send_text_or_scrolling_message(std::shared_ptr<ServerState> s, const std::string& text, const std::string& scrolling) {
+void send_text_or_scrolling_message(ServerState* s, const std::string& text, const std::string& scrolling) {
   for (const auto& c : s->game_server->all_clients()) {
     if (c->login && !is_patch(c->version())) {
       send_text_or_scrolling_message(c, text, scrolling);
@@ -1025,11 +1009,10 @@ void send_prepared_chat_message(std::shared_ptr<Client> c, uint32_t from_guild_c
   send_command(c, 0x06, 0x00, w.str());
 }
 
-void send_prepared_chat_message(std::shared_ptr<Lobby> l, uint32_t from_guild_card_number, const std::string& prepared_data) {
-  for (auto c : l->clients) {
-    if (c) {
-      send_prepared_chat_message(c, from_guild_card_number, prepared_data);
-    }
+void send_prepared_chat_message(
+    std::shared_ptr<Lobby> l, uint32_t from_guild_card_number, const std::string& prepared_data) {
+  for (const auto& c : l->iter_clients()) {
+    send_prepared_chat_message(c, from_guild_card_number, prepared_data);
   }
 }
 
@@ -1091,7 +1074,7 @@ void send_simple_mail(std::shared_ptr<Client> c, uint32_t from_guild_card_number
   }
 }
 
-void send_simple_mail(std::shared_ptr<ServerState> s, uint32_t from_guild_card_number, const std::string& from_name, const std::string& text) {
+void send_simple_mail(ServerState* s, uint32_t from_guild_card_number, const std::string& from_name, const std::string& text) {
   for (const auto& c : s->game_server->all_clients()) {
     if (c->login && !is_patch(c->version())) {
       send_simple_mail(c, from_guild_card_number, from_name, text);
@@ -1104,13 +1087,11 @@ void send_info_board_t(std::shared_ptr<Client> c) {
   std::vector<S_InfoBoardEntryT_D8<NameEncoding, MessageEncoding>> entries;
 
   auto add_clients_from_lobby = [&](std::shared_ptr<Lobby> l) -> void {
-    for (const auto& lc : l->clients) {
-      if (lc) {
-        auto lp = lc->character_file(true, false);
-        auto& e = entries.emplace_back();
-        e.name.encode(lp->disp.visual.name.decode(lp->inventory.language), c->language());
-        e.message.encode(add_color(lp->info_board.decode(lp->inventory.language)), c->language());
-      }
+    for (const auto& lc : l->iter_clients()) {
+      auto lp = lc->character_file(true, false);
+      auto& e = entries.emplace_back();
+      e.name.encode(lp->disp.visual.name.decode(lp->inventory.language), c->language());
+      e.message.encode(add_color(lp->info_board.decode(lp->inventory.language)), c->language());
     }
   };
 
@@ -1172,9 +1153,8 @@ void send_choice_search_choices(std::shared_ptr<Client> c) {
 }
 
 template <typename CommandHeaderT, TextEncoding Encoding>
-void send_card_search_result_t(std::shared_ptr<Client> c, std::shared_ptr<Client> result, std::shared_ptr<Lobby> result_lobby) {
-  auto s = c->require_server_state();
-
+void send_card_search_result_t(
+    std::shared_ptr<Client> c, std::shared_ptr<Client> result, std::shared_ptr<Lobby> result_lobby) {
   S_GuildCardSearchResultT<CommandHeaderT, Encoding> cmd;
   cmd.player_tag = 0x00010000;
   cmd.searcher_guild_card_number = c->login->account->account_id;
@@ -1182,23 +1162,23 @@ void send_card_search_result_t(std::shared_ptr<Client> c, std::shared_ptr<Client
   cmd.reconnect_command_header.size = sizeof(cmd.reconnect_command_header) + sizeof(cmd.reconnect_command);
   cmd.reconnect_command_header.command = 0x19;
   cmd.reconnect_command_header.flag = 0x00;
-  cmd.reconnect_command.address = s->data->connect_address_for_client(c);
-  cmd.reconnect_command.port = s->data->game_server_port_for_version(c->version());
+  cmd.reconnect_command.address = c->s->data->connect_address_for_client(c);
+  cmd.reconnect_command.port = c->s->data->game_server_port_for_version(c->version());
   cmd.reconnect_command.unused = 0;
 
   std::string location_string;
   if (result_lobby->is_game()) {
-    location_string = std::format("{},,BLOCK01,{}", result_lobby->name, s->data->name);
+    location_string = std::format("{},,BLOCK01,{}", result_lobby->name, c->s->data->name);
   } else if (result_lobby->is_ep3()) {
-    location_string = std::format("BLOCK01-C{:02},,BLOCK01,{}", result_lobby->lobby_id - 15, s->data->name);
+    location_string = std::format("BLOCK01-C{:02},,BLOCK01,{}", result_lobby->lobby_id - 15, c->s->data->name);
   } else {
-    location_string = std::format("BLOCK01-{:02},,BLOCK01,{}", result_lobby->lobby_id, s->data->name);
+    location_string = std::format("BLOCK01-{:02},,BLOCK01,{}", result_lobby->lobby_id, c->s->data->name);
   }
   cmd.location_string.encode(location_string, c->language());
   cmd.extension.lobby_refs[0].menu_id = MenuID::LOBBY;
   cmd.extension.lobby_refs[0].item_id = result_lobby->lobby_id;
   auto rp = result->character_file(true, false);
-  cmd.extension.player_name.encode(rp->disp.visual.name.decode(rp->inventory.language), c->language());
+  cmd.extension.player_name1.encode(rp->disp.visual.name.decode(rp->inventory.language), c->language());
 
   send_command_t(c, 0x41, 0x00, cmd);
 }
@@ -1457,8 +1437,6 @@ void send_menu(std::shared_ptr<Client> c, std::shared_ptr<const Menu> menu, bool
 
 template <TextEncoding Encoding>
 void send_game_menu_t(std::shared_ptr<Client> c, bool is_spectator_team_list, bool show_tournaments_only) {
-  auto s = c->require_server_state();
-
   std::vector<S_MenuItemT<Encoding>> entries;
   {
     auto& e = entries.emplace_back();
@@ -1466,14 +1444,14 @@ void send_game_menu_t(std::shared_ptr<Client> c, bool is_spectator_team_list, bo
     e.item_id = 0x00000000;
     e.difficulty_tag = 0x00;
     e.num_players = 0x00;
-    e.name.encode(s->data->name, c->language());
+    e.name.encode(c->s->data->name, c->language());
     e.episode = 0x00;
     e.flags = 0x04;
   }
 
   std::set<std::shared_ptr<const Lobby>, bool (*)(const std::shared_ptr<const Lobby>&, const std::shared_ptr<const Lobby>&)> games(Lobby::compare_shared);
   bool client_has_debug = c->check_flag(Client::Flag::DEBUG_ENABLED);
-  for (std::shared_ptr<Lobby> l : s->all_lobbies()) {
+  for (std::shared_ptr<Lobby> l : c->s->all_lobbies()) {
     if (l->is_game() &&
         (client_has_debug || l->version_is_allowed(c->version())) &&
         (client_has_debug || (l->check_flag(Lobby::Flag::IS_CLIENT_CUSTOMIZATION) == c->check_flag(Client::Flag::IS_CLIENT_CUSTOMIZATION))) &&
@@ -1621,8 +1599,7 @@ void send_quest_categories_menu_t(std::shared_ptr<Client> c, QuestMenuType menu_
   }
 
   std::vector<EntryT> entries;
-  auto s = c->require_server_state();
-  for (const auto& cat : s->data->quest_index->categories(menu_type, episode, version_flags, include_condition)) {
+  for (const auto& cat : c->s->data->quest_index->categories(menu_type, episode, version_flags, include_condition)) {
     auto& e = entries.emplace_back();
     e.menu_id = cat->use_ep2_icon() ? MenuID::QUEST_CATEGORIES_EP2 : MenuID::QUEST_CATEGORIES_EP1_EP3_EP4;
     e.item_id = cat->category_id;
@@ -1644,8 +1621,7 @@ void send_ep3_download_quest_categories_menu(std::shared_ptr<Client> c) {
       : Episode3::MapIndex::VisibilityFlag::DOWNLOAD_FINAL;
 
   std::vector<S_QuestMenuEntry_DC_GC_A2_A4> entries;
-  auto s = c->require_server_state();
-  for (const auto& [_, cat] : s->data->ep3_map_index->all_categories()) {
+  for (const auto& [_, cat] : c->s->data->ep3_map_index->all_categories()) {
     if (cat->check_visibility_flag(vis_flag)) {
       auto& e = entries.emplace_back();
       e.menu_id = MenuID::QUEST_CATEGORIES_EP1_EP3_EP4;
@@ -1667,8 +1643,7 @@ void send_ep3_download_quest_menu(std::shared_ptr<Client> c, uint32_t category_i
       ? Episode3::MapIndex::VisibilityFlag::ONLINE_TRIAL
       : Episode3::MapIndex::VisibilityFlag::ONLINE_FINAL;
 
-  auto s = c->require_server_state();
-  auto category = s->data->ep3_map_index->category_for_id(category_id);
+  auto category = c->s->data->ep3_map_index->category_for_id(category_id);
   if (!category->check_visibility_flag(vis_flag)) {
     throw std::runtime_error("category is not visible to this client");
   }
@@ -1755,9 +1730,8 @@ void send_lobby_list(std::shared_ptr<Client> c) {
   // writes aren't bounds-checked, so the 83 command could overwrite later parts of TProtocol if more than 16 entries
   // are sent. (On Episode 3, there are 21 entries instead.)
 
-  auto s = c->require_server_state();
   std::vector<S_LobbyListEntry_83> entries;
-  for (std::shared_ptr<Lobby> l : s->all_lobbies()) {
+  for (std::shared_ptr<Lobby> l : c->s->all_lobbies()) {
     if (!l->check_flag(Lobby::Flag::DEFAULT)) {
       continue;
     }
@@ -1788,10 +1762,8 @@ void send_player_records_t(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l, 
     add_client(joining_client);
   } else {
     entries.reserve(12);
-    for (auto lc : l->clients) {
-      if (lc) {
-        add_client(lc);
-      }
+    for (const auto& lc : l->iter_clients()) {
+      add_client(lc);
     }
   }
   send_command_vt(c->channel, 0xC5, entries.size(), entries);
@@ -1847,8 +1819,6 @@ static void send_join_spectator_team(std::shared_ptr<Client> c, std::shared_ptr<
     throw std::runtime_error("lobby is not a spectator team");
   }
 
-  auto s = c->require_server_state();
-
   S_JoinSpectatorTeam_Ep3_E8 cmd;
 
   cmd.variations = Variations();
@@ -1872,7 +1842,7 @@ static void send_join_spectator_team(std::shared_ptr<Client> c, std::shared_ptr<
       auto& p = cmd.players[z];
       populate_lobby_data_for_client(p.lobby_data, wc, c);
       p.inventory = wc_p->inventory;
-      p.inventory.encode_for_client(c->version(), s->data->item_parameter_table_for_encode(c->version()));
+      p.inventory.encode_for_client(c->version(), c->s->data->item_parameter_table_for_encode(c->version()));
       p.disp = wc_p->disp.to_v123<false>(c->language(), p.inventory.language);
       p.disp.enforce_lobby_join_limits_for_version(c->version());
 
@@ -1886,7 +1856,7 @@ static void send_join_spectator_team(std::shared_ptr<Client> c, std::shared_ptr<
           : wc_p->disp.stats.level.load();
       e.name_color = wc_p->disp.visual.sh.name_color;
 
-      uint32_t name_color = s->data->name_color_for_client(wc);
+      uint32_t name_color = c->s->data->name_color_for_client(wc);
       if (name_color) {
         p.disp.visual.sh.name_color = name_color;
         e.name_color = name_color;
@@ -1916,7 +1886,7 @@ static void send_join_spectator_team(std::shared_ptr<Client> c, std::shared_ptr<
       auto& p = cmd.players[client_id];
       p.lobby_data = entry.lobby_data;
       p.inventory = entry.inventory;
-      p.inventory.encode_for_client(c->version(), s->data->item_parameter_table_for_encode(c->version()));
+      p.inventory.encode_for_client(c->version(), c->s->data->item_parameter_table_for_encode(c->version()));
       p.disp = entry.disp;
       p.disp.enforce_lobby_join_limits_for_version(c->version());
 
@@ -1937,8 +1907,8 @@ static void send_join_spectator_team(std::shared_ptr<Client> c, std::shared_ptr<
 
   for (size_t z = 4; z < 12; z++) {
     if (l->clients[z]) {
-      auto other_c = l->clients[z];
-      auto other_p = other_c->character_file();
+      const auto& other_c = l->clients[z];
+      const auto other_p = other_c->character_file();
       auto& cmd_p = cmd.spectator_players[z - 4];
       auto& cmd_e = cmd.entries[z];
       populate_lobby_data_for_client(cmd_p.lobby_data, other_c, c);
@@ -1955,7 +1925,7 @@ static void send_join_spectator_team(std::shared_ptr<Client> c, std::shared_ptr<
           : other_p->disp.stats.level.load();
       cmd_e.name_color = other_p->disp.visual.sh.name_color;
 
-      uint32_t name_color = s->data->name_color_for_client(other_c);
+      uint32_t name_color = c->s->data->name_color_for_client(other_c);
       if (name_color) {
         cmd_p.disp.visual.sh.name_color = name_color;
         cmd_e.name_color = name_color;
@@ -1978,7 +1948,7 @@ void send_join_game(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l) {
   auto populate_lobby_data = [&](auto& cmd) -> size_t {
     size_t player_count = 0;
     for (size_t x = 0; x < 4; x++) {
-      auto lc = l->clients[x];
+      const auto& lc = l->clients[x];
       if (lc) {
         populate_lobby_data_for_client(cmd.lobby_data[x], lc, c);
         player_count++;
@@ -2058,18 +2028,17 @@ void send_join_game(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l) {
     case Version::GC_EP3: {
       S_JoinGame_Ep3_64 cmd;
       size_t player_count = populate_v3_cmd(cmd);
-      auto s = c->require_server_state();
       for (size_t x = 0; x < 4; x++) {
-        auto lc = l->clients[x];
+        const auto& lc = l->clients[x];
         if (lc) {
-          auto other_p = lc->character_file();
+          const auto other_p = lc->character_file();
           auto& cmd_p = cmd.players_ep3[x];
           cmd_p.inventory = other_p->inventory;
-          cmd_p.inventory.encode_for_client(c->version(), s->data->item_parameter_table_for_encode(c->version()));
+          cmd_p.inventory.encode_for_client(c->version(), c->s->data->item_parameter_table_for_encode(c->version()));
           cmd_p.disp = convert_player_disp_data<PlayerDispDataV123>(
               other_p->disp, c->language(), other_p->inventory.language);
           cmd_p.disp.enforce_lobby_join_limits_for_version(c->version());
-          uint32_t name_color = s->data->name_color_for_client(lc);
+          uint32_t name_color = c->s->data->name_color_for_client(lc);
           if (name_color) {
             cmd_p.disp.visual.sh.name_color = name_color;
           }
@@ -2102,9 +2071,8 @@ void send_join_game(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l) {
 }
 
 template <typename LobbyDataT, typename DispDataT, typename RecordsT>
-void send_join_lobby_t(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l, std::shared_ptr<Client> joining_client = nullptr) {
-  auto s = c->require_server_state();
-
+void send_join_lobby_t(
+    std::shared_ptr<Client> c, std::shared_ptr<Lobby> l, std::shared_ptr<Client> joining_client = nullptr) {
   uint8_t command;
   if (l->is_game()) {
     if (joining_client) {
@@ -2166,10 +2134,8 @@ void send_join_lobby_t(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l, std:
   if (joining_client) {
     lobby_clients.emplace_back(joining_client);
   } else {
-    for (auto lc : l->clients) {
-      if (lc) {
-        lobby_clients.emplace_back(lc);
-      }
+    for (const auto& lc : l->iter_clients()) {
+      lobby_clients.emplace_back(lc);
     }
   }
 
@@ -2179,13 +2145,13 @@ void send_join_lobby_t(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l, std:
     auto& e = cmd.entries[used_entries++];
     populate_lobby_data_for_client(e.lobby_data, lc, c);
     e.inventory = lp->inventory;
-    e.inventory.encode_for_client(c->version(), s->data->item_parameter_table_for_encode(c->version()));
+    e.inventory.encode_for_client(c->version(), c->s->data->item_parameter_table_for_encode(c->version()));
     if ((lc == c) && is_v1_or_v2(c->version()) && lc->v1_v2_last_reported_disp) {
       e.disp = convert_player_disp_data<DispDataT>(*lc->v1_v2_last_reported_disp, c->language(), lp->inventory.language);
     } else {
       e.disp = convert_player_disp_data<DispDataT>(lp->disp, c->language(), lp->inventory.language);
       e.disp.enforce_lobby_join_limits_for_version(c->version());
-      uint32_t name_color = s->data->name_color_for_client(lc);
+      uint32_t name_color = c->s->data->name_color_for_client(lc);
       if (name_color) {
         e.disp.visual.sh.name_color = name_color;
         if (is_v1_or_v2(c->version())) {
@@ -2198,9 +2164,8 @@ void send_join_lobby_t(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l, std:
   send_command(c, command, used_entries, &cmd, cmd.size(used_entries));
 }
 
-void send_join_lobby_xb(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l, std::shared_ptr<Client> joining_client = nullptr) {
-  auto s = c->require_server_state();
-
+void send_join_lobby_xb(
+    std::shared_ptr<Client> c, std::shared_ptr<Lobby> l, std::shared_ptr<Client> joining_client = nullptr) {
   uint8_t command;
   if (l->is_game()) {
     if (joining_client) {
@@ -2239,10 +2204,8 @@ void send_join_lobby_xb(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l, std
   if (joining_client) {
     lobby_clients.emplace_back(joining_client);
   } else {
-    for (auto lc : l->clients) {
-      if (lc) {
-        lobby_clients.emplace_back(lc);
-      }
+    for (const auto& lc : l->iter_clients()) {
+      lobby_clients.emplace_back(lc);
     }
   }
 
@@ -2252,10 +2215,10 @@ void send_join_lobby_xb(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l, std
     auto& e = cmd.entries[used_entries++];
     populate_lobby_data_for_client(e.lobby_data, lc, c);
     e.inventory = lp->inventory;
-    e.inventory.encode_for_client(c->version(), s->data->item_parameter_table_for_encode(c->version()));
+    e.inventory.encode_for_client(c->version(), c->s->data->item_parameter_table_for_encode(c->version()));
     e.disp = convert_player_disp_data<PlayerDispDataV123>(lp->disp, c->language(), lp->inventory.language);
     e.disp.enforce_lobby_join_limits_for_version(c->version());
-    uint32_t name_color = s->data->name_color_for_client(lc);
+    uint32_t name_color = c->s->data->name_color_for_client(lc);
     if (name_color) {
       e.disp.visual.sh.name_color = name_color;
     }
@@ -2285,14 +2248,10 @@ void send_join_lobby_dc_nte(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l,
   if (joining_client) {
     lobby_clients.emplace_back(joining_client);
   } else {
-    for (auto lc : l->clients) {
-      if (lc) {
-        lobby_clients.emplace_back(lc);
-      }
+    for (const auto& lc : l->iter_clients()) {
+      lobby_clients.emplace_back(lc);
     }
   }
-
-  auto s = c->require_server_state();
 
   size_t used_entries = 0;
   for (const auto& lc : lobby_clients) {
@@ -2300,13 +2259,13 @@ void send_join_lobby_dc_nte(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l,
     auto& e = cmd.entries[used_entries++];
     populate_lobby_data_for_client(e.lobby_data, lc, c);
     e.inventory = lp->inventory;
-    e.inventory.encode_for_client(c->version(), s->data->item_parameter_table_for_encode(c->version()));
+    e.inventory.encode_for_client(c->version(), c->s->data->item_parameter_table_for_encode(c->version()));
     if ((lc == c) && is_v1_or_v2(c->version()) && lc->v1_v2_last_reported_disp) {
       e.disp = convert_player_disp_data<PlayerDispDataV123>(*lc->v1_v2_last_reported_disp, c->language(), lp->inventory.language);
     } else {
       e.disp = convert_player_disp_data<PlayerDispDataV123>(lp->disp, c->language(), lp->inventory.language);
       e.disp.enforce_lobby_join_limits_for_version(c->version());
-      uint32_t name_color = s->data->name_color_for_client(lc);
+      uint32_t name_color = c->s->data->name_color_for_client(lc);
       if (name_color) {
         e.disp.visual.sh.name_color = name_color;
         e.disp.visual.sh.compute_name_color_checksum();
@@ -2392,8 +2351,8 @@ void send_player_join_notification(std::shared_ptr<Client> c,
 
 void send_update_lobby_data_bb(std::shared_ptr<Client> c) {
   auto l = c->require_lobby();
-  for (auto lc : l->clients) {
-    if (lc && lc->version() == Version::BB_V4) {
+  for (const auto& lc : l->iter_clients()) {
+    if (lc->version() == Version::BB_V4) {
       PlayerLobbyDataBB cmd;
       populate_lobby_data_for_client(cmd, c, lc);
       send_command_t(lc, 0x00F0, 0x00000000, cmd);
@@ -2452,8 +2411,7 @@ asio::awaitable<GetPlayerInfoResult> send_get_player_info(std::shared_ptr<Client
       throw std::runtime_error("Client disconnected during patch preparation");
     }
     try {
-      auto s = c->require_server_state();
-      auto fn = s->data->client_functions->get("GetExtendedPlayerInfo", c->specific_version);
+      auto fn = c->s->data->client_functions->get("GetExtendedPlayerInfo", c->specific_version);
       send_function_call(c->channel, c->enabled_flags, fn);
       c->function_call_response_queue.emplace_back(std::make_shared<AsyncPromise<C_ExecuteCodeResult_B3>>());
       full_req_sent = true;
@@ -2472,15 +2430,13 @@ asio::awaitable<GetPlayerInfoResult> send_get_player_info(std::shared_ptr<Client
 }
 
 void send_execute_item_trade(std::shared_ptr<Client> c, const std::vector<ItemData>& items) {
-  auto s = c->require_server_state();
-
   SC_TradeItems_D0_D3 cmd;
   if (items.size() > cmd.item_datas.size()) {
     throw std::logic_error("too many items in execute trade command");
   }
   cmd.target_client_id = c->lobby_client_id;
   cmd.item_count = items.size();
-  auto item_parameter_table = s->data->item_parameter_table_for_encode(c->version());
+  auto item_parameter_table = c->s->data->item_parameter_table_for_encode(c->version());
   for (size_t x = 0; x < items.size(); x++) {
     cmd.item_datas[x] = items[x];
     cmd.item_datas[x].encode_for_version(c->version(), item_parameter_table);
@@ -2518,22 +2474,20 @@ void send_arrow_update(std::shared_ptr<Lobby> l) {
   std::vector<S_ArrowUpdateEntry_88> entries;
 
   for (size_t x = 0; x < l->max_clients; x++) {
-    auto lc = l->clients[x];
-    if (!lc) {
-      continue;
+    const auto& lc = l->clients[x];
+    if (lc) {
+      auto& e = entries.emplace_back();
+      e.player_tag = 0x00010000;
+      e.guild_card_number = lc->login->account->account_id;
+      e.arrow_color = lc->lobby_arrow_color;
     }
-    auto& e = entries.emplace_back();
-    e.player_tag = 0x00010000;
-    e.guild_card_number = lc->login->account->account_id;
-    e.arrow_color = lc->lobby_arrow_color;
   }
 
   for (size_t x = 0; x < l->max_clients; x++) {
-    auto lc = l->clients[x];
-    if (!lc || is_v1(lc->version())) {
-      continue;
+    const auto& lc = l->clients[x];
+    if (lc && !is_v1(lc->version())) {
+      send_command_vt(lc, 0x88, entries.size(), entries);
     }
-    send_command_vt(lc, 0x88, entries.size(), entries);
   }
 }
 
@@ -2546,18 +2500,16 @@ void send_unblock_join(std::shared_ptr<Client> c) {
 }
 
 void send_resume_game(std::shared_ptr<Lobby> l, std::shared_ptr<Client> ready_client) {
-  for (auto lc : l->clients) {
-    if (lc && (lc != ready_client)) {
-      G_UnusedHeader cmd = {0x00, 0x01, 0x0000};
-      if (lc->version() == Version::DC_NTE) {
-        cmd.subcommand = 0x61;
-      } else if (lc->version() == Version::DC_11_2000) {
-        cmd.subcommand = 0x68;
-      } else {
-        cmd.subcommand = 0x72;
-      }
-      send_command_t(lc, 0x60, 0x00, cmd);
+  for (const auto& lc : l->iter_clients_except(ready_client)) {
+    G_UnusedHeader cmd = {0x00, 0x01, 0x0000};
+    if (lc->version() == Version::DC_NTE) {
+      cmd.subcommand = 0x61;
+    } else if (lc->version() == Version::DC_11_2000) {
+      cmd.subcommand = 0x68;
+    } else {
+      cmd.subcommand = 0x72;
     }
+    send_command_t(lc, 0x60, 0x00, cmd);
   }
 }
 
@@ -2619,10 +2571,8 @@ asio::awaitable<void> send_change_player_hp(
 
 asio::awaitable<void> send_change_player_hp(
     std::shared_ptr<Lobby> l, uint16_t client_id, PlayerHPChange what, int16_t amount) {
-  for (const auto& lc : l->clients) {
-    if (lc) {
-      co_await send_change_player_hp(lc, client_id, what, amount);
-    }
+  for (const auto& lc : l->iter_clients()) {
+    co_await send_change_player_hp(lc, client_id, what, amount);
   }
 }
 
@@ -2652,10 +2602,8 @@ void send_warp(std::shared_ptr<Client> c, uint32_t floor, bool is_private) {
 }
 
 void send_warp(std::shared_ptr<Lobby> l, uint32_t floor, bool is_private) {
-  for (const auto& c : l->clients) {
-    if (c) {
-      send_warp(c, floor, is_private);
-    }
+  for (const auto& lc : l->iter_clients()) {
+    send_warp(lc, floor, is_private);
   }
 }
 
@@ -2740,7 +2688,6 @@ void send_game_item_state(std::shared_ptr<Client> c) {
   if (!l->is_game()) {
     throw std::logic_error("cannot send item state in non-game lobby");
   }
-  auto s = c->require_server_state();
   phosg::StringWriter floor_items_w;
 
   G_SyncItemState_6x6D_Decompressed decompressed_header;
@@ -2773,7 +2720,7 @@ void send_game_item_state(std::shared_ptr<Client> c) {
       fi.room_id = 0;
       fi.drop_number = (floor == 0) ? 0xFFFF : (decompressed_header.next_drop_number_per_floor.at(floor - 1)++);
       fi.item = item->data;
-      fi.item.encode_for_version(c->version(), s->data->item_parameter_table_for_encode(c->version()));
+      fi.item.encode_for_version(c->version(), c->s->data->item_parameter_table_for_encode(c->version()));
       floor_items_w.put(fi);
 
       decompressed_header.floor_item_count_per_floor.at(floor)++;
@@ -2798,7 +2745,7 @@ void send_game_item_state(std::shared_ptr<Client> c) {
       }
       uint8_t subcommand = get_pre_v1_subcommand(c->version(), 0x4F, 0x56, 0x5D);
       G_DropStackedItem_PC_V3_BB_6x5D cmd = {{{subcommand, 0x0A, 0x0000}, floor, 0, item->pos, item->data}, 0};
-      cmd.item_data.encode_for_version(c->version(), s->data->item_parameter_table_for_encode(c->version()));
+      cmd.item_data.encode_for_version(c->version(), c->s->data->item_parameter_table_for_encode(c->version()));
       w.put(cmd);
     }
   }
@@ -2812,7 +2759,6 @@ void send_game_object_state(std::shared_ptr<Client> c) {
   if (!l->is_game()) {
     throw std::logic_error("cannot send object state in non-game lobby");
   }
-  auto s = c->require_server_state();
 
   std::vector<SyncObjectStateEntry> entries;
   for (auto obj_st : l->map_state->iter_object_states(c->version())) {
@@ -2831,7 +2777,6 @@ void send_game_enemy_state(std::shared_ptr<Client> c) {
   if (!l->is_game()) {
     throw std::logic_error("cannot send enemy state in non-game lobby");
   }
-  auto s = c->require_server_state();
 
   std::vector<SyncEnemyStateEntry> entries;
   for (auto ene_st : l->map_state->iter_enemy_states(c->version())) {
@@ -3009,7 +2954,6 @@ void send_game_player_state(std::shared_ptr<Client> to_c, std::shared_ptr<Client
     throw std::logic_error("source client is not logged in");
   }
 
-  auto s = to_c->require_server_state();
   Parsed6x70Data to_send = *from_c->last_reported_6x70;
 
   to_send.base.client_id = from_c->lobby_client_id;
@@ -3044,28 +2988,28 @@ void send_game_player_state(std::shared_ptr<Client> to_c, std::shared_ptr<Client
 
   switch (to_c->version()) {
     case Version::DC_NTE:
-      send_or_enqueue_command(to_c, 0x6D, to_c->lobby_client_id, to_send.as_dc_nte(s));
+      send_or_enqueue_command(to_c, 0x6D, to_c->lobby_client_id, to_send.as_dc_nte(to_c->s));
       break;
     case Version::DC_11_2000:
-      send_or_enqueue_command(to_c, 0x6D, to_c->lobby_client_id, to_send.as_dc_112000(s));
+      send_or_enqueue_command(to_c, 0x6D, to_c->lobby_client_id, to_send.as_dc_112000(to_c->s));
       break;
     case Version::DC_V1:
     case Version::DC_V2:
     case Version::PC_NTE:
     case Version::PC_V2:
-      send_or_enqueue_command(to_c, 0x6D, to_c->lobby_client_id, to_send.as_dc_pc(s, to_c->version()));
+      send_or_enqueue_command(to_c, 0x6D, to_c->lobby_client_id, to_send.as_dc_pc(to_c->s, to_c->version()));
       break;
     case Version::GC_NTE:
     case Version::GC_V3:
     case Version::GC_EP3_NTE:
     case Version::GC_EP3:
-      send_or_enqueue_command(to_c, 0x6D, to_c->lobby_client_id, to_send.as_gc_gcnte(s, to_c->version()));
+      send_or_enqueue_command(to_c, 0x6D, to_c->lobby_client_id, to_send.as_gc_gcnte(to_c->s, to_c->version()));
       break;
     case Version::XB_V3:
-      send_or_enqueue_command(to_c, 0x6D, to_c->lobby_client_id, to_send.as_xb(s));
+      send_or_enqueue_command(to_c, 0x6D, to_c->lobby_client_id, to_send.as_xb(to_c->s));
       break;
     case Version::BB_V4:
-      send_or_enqueue_command(to_c, 0x6D, to_c->lobby_client_id, to_send.as_bb(s, to_c->language()));
+      send_or_enqueue_command(to_c, 0x6D, to_c->lobby_client_id, to_send.as_bb(to_c->s, to_c->language()));
       break;
     default:
       throw std::logic_error("attempting to send 6x70 command to unknown game version");
@@ -3073,7 +3017,7 @@ void send_game_player_state(std::shared_ptr<Client> to_c, std::shared_ptr<Client
 }
 
 void send_drop_item_to_channel(
-    std::shared_ptr<ServerState> s,
+    ServerState* s,
     std::shared_ptr<Channel> ch,
     const ItemData& item,
     uint8_t source_type,
@@ -3092,7 +3036,7 @@ void send_drop_item_to_channel(
 }
 
 void send_drop_stacked_item_to_channel(
-    std::shared_ptr<ServerState> s,
+    ServerState* s,
     std::shared_ptr<Channel> ch,
     const ItemData& item,
     uint8_t floor,
@@ -3103,13 +3047,10 @@ void send_drop_stacked_item_to_channel(
   ch->send(0x60, 0x00, &cmd, sizeof(cmd));
 }
 
-void send_drop_stacked_item_to_lobby(std::shared_ptr<Lobby> l, const ItemData& item, uint8_t floor, const VectorXZF& pos) {
-  auto s = l->require_server_state();
-  for (auto& c : l->clients) {
-    if (!c) {
-      continue;
-    }
-    send_drop_stacked_item_to_channel(s, c->channel, item, floor, pos);
+void send_drop_stacked_item_to_lobby(
+    std::shared_ptr<Lobby> l, const ItemData& item, uint8_t floor, const VectorXZF& pos) {
+  for (const auto& lc : l->iter_clients()) {
+    send_drop_stacked_item_to_channel(lc->s, lc->channel, item, floor, pos);
   }
 }
 
@@ -3136,15 +3077,11 @@ void send_create_inventory_item_to_client(std::shared_ptr<Client> c, uint8_t cli
   }
 }
 
-void send_create_inventory_item_to_lobby(std::shared_ptr<Client> c, uint8_t client_id, const ItemData& item, bool exclude_c) {
+void send_create_inventory_item_to_lobby(
+    std::shared_ptr<Client> c, uint8_t client_id, const ItemData& item, bool exclude_c) {
   auto l = c->require_lobby();
-  for (const auto& lc : l->clients) {
-    if (!lc) {
-      continue;
-    }
-    if ((lc != c) || !exclude_c) {
-      send_create_inventory_item_to_client(lc, client_id, item);
-    }
+  for (const auto& lc : l->iter_clients_except(exclude_c ? c : nullptr)) {
+    send_create_inventory_item_to_client(lc, client_id, item);
   }
 }
 
@@ -3253,8 +3190,8 @@ void send_set_exp_multiplier(std::shared_ptr<Lobby> l) {
   if (l->mode != GameMode::CHALLENGE) {
     cmd.header.param = l->base_exp_multiplier;
   }
-  for (auto lc : l->clients) {
-    if (lc && (lc->version() == Version::BB_V4)) {
+  for (const auto& lc : l->iter_clients()) {
+    if (lc->version() == Version::BB_V4) {
       send_command_t(lc, 0x60, 0x00, cmd);
     }
   }
@@ -3300,10 +3237,9 @@ void send_gallon_plan_result(
 
 void send_ep3_card_list_update(std::shared_ptr<Client> c) {
   if (!c->check_flag(Client::Flag::HAS_EP3_CARD_DEFS)) {
-    auto s = c->require_server_state();
     const auto& data = (c->version() == Version::GC_EP3_NTE)
-        ? s->data->ep3_card_index_trial->get_compressed_definitions()
-        : s->data->ep3_card_index->get_compressed_definitions();
+        ? c->s->data->ep3_card_index_trial->get_compressed_definitions()
+        : c->s->data->ep3_card_index->get_compressed_definitions();
 
     phosg::StringWriter w;
     w.put_u32l(data.size());
@@ -3324,9 +3260,8 @@ void send_ep3_media_update(std::shared_ptr<Client> c, uint32_t type, uint32_t wh
 }
 
 void send_ep3_rank_update(std::shared_ptr<Client> c) {
-  auto s = c->require_server_state();
-  uint32_t current_meseta = s->data->ep3_infinite_meseta ? 1000000 : c->login->account->ep3_current_meseta;
-  uint32_t total_meseta_earned = s->data->ep3_infinite_meseta ? 1000000 : c->login->account->ep3_total_meseta_earned;
+  uint32_t current_meseta = c->s->data->ep3_infinite_meseta ? 1000000 : c->login->account->ep3_current_meseta;
+  uint32_t total_meseta_earned = c->s->data->ep3_infinite_meseta ? 1000000 : c->login->account->ep3_total_meseta_earned;
   S_RankUpdate_Ep3_B7 cmd = {0, {}, current_meseta, total_meseta_earned, 0xFFFFFFFF};
   send_command_t(c, 0xB7, 0x00, cmd);
 }
@@ -3337,10 +3272,7 @@ void send_ep3_card_battle_table_state(std::shared_ptr<Lobby> l, uint16_t table_n
 
   std::set<std::shared_ptr<Client>> clients_nte;
   std::set<std::shared_ptr<Client>> clients_final;
-  for (const auto& c : l->clients) {
-    if (!c) {
-      continue;
-    }
+  for (const auto& c : l->iter_clients()) {
     if (c->card_battle_table_number == table_number) {
       if (c->card_battle_table_seat_number > 3) {
         throw std::runtime_error("invalid battle table seat number");
@@ -3380,9 +3312,8 @@ void send_ep3_confirm_tournament_entry(
 
   S_ConfirmTournamentEntry_Ep3_CC cmd;
   if (tourn) {
-    auto s = c->require_server_state();
     cmd.tournament_name.encode(tourn->get_name(), c->language());
-    cmd.server_name.encode(s->data->name, c->language());
+    cmd.server_name.encode(c->s->data->name, c->language());
     // TODO: Fill this in appropriately when we support scheduled start times
     cmd.start_time.encode("Unknown", c->language());
     auto& teams = tourn->all_teams();
@@ -3401,11 +3332,9 @@ void send_ep3_confirm_tournament_entry(
 
 template <typename CmdT>
 void send_ep3_tournament_list_t(std::shared_ptr<Client> c, bool is_for_spectator_team_create) {
-  auto s = c->require_server_state();
-
   CmdT cmd;
   size_t z = 0;
-  for (const auto& it : s->ep3_tournament_index->all_tournaments()) {
+  for (const auto& it : c->s->ep3_tournament_index->all_tournaments()) {
     const auto& tourn = it.second;
     if (z >= 0x20) {
       throw std::logic_error("more than 32 tournaments exist");
@@ -3569,12 +3498,10 @@ void send_ep3_game_details_t(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l
 
     uint8_t flag;
     if (l != primary_lobby) {
-      for (auto spec_c : l->clients) {
-        if (spec_c) {
-          auto& entry = cmd.spectator_entries[cmd.num_spectators++];
-          entry.name.encode(spec_c->character_file()->disp.visual.name.decode(spec_c->language()), c->language());
-          entry.description.encode(ep3_description_for_client(spec_c), c->language());
-        }
+      for (const auto& spec_c : l->iter_clients()) {
+        auto& entry = cmd.spectator_entries[cmd.num_spectators++];
+        entry.name.encode(spec_c->character_file()->disp.visual.name.decode(spec_c->language()), c->language());
+        entry.description.encode(ep3_description_for_client(spec_c), c->language());
       }
       flag = 0x05;
     } else {
@@ -3587,25 +3514,21 @@ void send_ep3_game_details_t(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l
     cmd.game_name.encode(l->name, c->language());
     if (primary_lobby) {
       size_t num_players = 0;
-      for (const auto& opp_c : primary_lobby->clients) {
-        if (opp_c) {
-          cmd.player_entries[num_players].name.encode(
-              opp_c->character_file()->disp.visual.name.decode(opp_c->language()), c->language());
-          cmd.player_entries[num_players].description.encode(ep3_description_for_client(opp_c), c->language());
-          num_players++;
-        }
+      for (const auto& opp_c : primary_lobby->iter_clients()) {
+        cmd.player_entries[num_players].name.encode(
+            opp_c->character_file()->disp.visual.name.decode(opp_c->language()), c->language());
+        cmd.player_entries[num_players].description.encode(ep3_description_for_client(opp_c), c->language());
+        num_players++;
       }
     }
 
     uint8_t flag;
     if (l != primary_lobby) {
       size_t num_spectators = 0;
-      for (auto spec_c : l->clients) {
-        if (spec_c) {
-          auto& entry = cmd.spectator_entries[num_spectators++];
-          entry.name.encode(spec_c->character_file()->disp.visual.name.decode(spec_c->language()), c->language());
-          entry.description.encode(ep3_description_for_client(spec_c), c->language());
-        }
+      for (const auto& spec_c : l->iter_clients()) {
+        auto& entry = cmd.spectator_entries[num_spectators++];
+        entry.name.encode(spec_c->character_file()->disp.visual.name.decode(spec_c->language()), c->language());
+        entry.description.encode(ep3_description_for_client(spec_c), c->language());
       }
 
       // There is a client bug that causes the spectators list to always be empty when sent with E1, because there's no
@@ -3641,7 +3564,6 @@ void send_ep3_game_details(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l) 
 
 template <typename CmdT>
 void send_ep3_set_tournament_player_decks_t(std::shared_ptr<Client> c) {
-  auto s = c->require_server_state();
   auto l = c->require_lobby();
 
   auto& match = l->tournament_match;
@@ -3691,7 +3613,7 @@ void send_ep3_set_tournament_player_decks_t(std::shared_ptr<Client> c) {
   add_entries_for_team(match->preceding_b->winner_team, 2);
 
   if ((c->version() != Version::GC_EP3_NTE) &&
-      !(s->data->ep3_behavior_flags & Episode3::BehaviorFlag::DISABLE_MASKING)) {
+      !(c->s->data->ep3_behavior_flags & Episode3::BehaviorFlag::DISABLE_MASKING)) {
     uint8_t mask_key = (phosg::random_object<uint32_t>() % 0xFF) + 1;
     set_mask_for_ep3_game_command(&cmd, sizeof(cmd), mask_key);
   }
@@ -3702,7 +3624,6 @@ void send_ep3_set_tournament_player_decks_t(std::shared_ptr<Client> c) {
 }
 
 void send_ep3_tournament_match_result(std::shared_ptr<Lobby> l, uint32_t meseta_reward) {
-  auto s = l->require_server_state();
   auto& match = l->tournament_match;
   auto tourn = match->tournament.lock();
   if (!tourn) {
@@ -3716,10 +3637,7 @@ void send_ep3_tournament_match_result(std::shared_ptr<Lobby> l, uint32_t meseta_
 
   auto account_id_to_client = l->clients_by_account_id();
 
-  for (const auto& lc : l->clients) {
-    if (!lc) {
-      continue;
-    }
+  for (const auto& lc : l->iter_clients()) {
     auto write_player_names = [&](G_TournamentMatchResult_Ep3_6xB4x51::NamesEntry& entry, std::shared_ptr<const Episode3::Tournament::Team> team) -> void {
       for (size_t z = 0; z < team->players.size(); z++) {
         const auto& player = team->players[z];
@@ -3752,14 +3670,15 @@ void send_ep3_tournament_match_result(std::shared_ptr<Lobby> l, uint32_t meseta_
     cmd.winner_team_id = (match->preceding_b->winner_team == match->winner_team);
     cmd.meseta_amount = meseta_reward;
     cmd.meseta_reward_text.encode("You got %s meseta!", Language::ENGLISH);
-    if ((lc->version() != Version::GC_EP3_NTE) && !(s->data->ep3_behavior_flags & Episode3::BehaviorFlag::DISABLE_MASKING)) {
+    if ((lc->version() != Version::GC_EP3_NTE) &&
+        !(lc->s->data->ep3_behavior_flags & Episode3::BehaviorFlag::DISABLE_MASKING)) {
       uint8_t mask_key = (phosg::random_object<uint32_t>() % 0xFF) + 1;
       set_mask_for_ep3_game_command(&cmd, sizeof(cmd), mask_key);
     }
     send_command_t(lc, 0xC9, 0x00, cmd);
   }
 
-  if (s->data->ep3_behavior_flags & Episode3::BehaviorFlag::ENABLE_STATUS_MESSAGES) {
+  if (l->s->data->ep3_behavior_flags & Episode3::BehaviorFlag::ENABLE_STATUS_MESSAGES) {
     send_text_message_fmt(l, "$C5TOURN/{:X}/{} WIN {}",
         tourn->get_menu_item_id(), match->round_num,
         match->winner_team == match->preceding_a->winner_team ? 'A' : 'B');
@@ -3789,7 +3708,7 @@ struct Ep3GameMetadata {
       return ret;
     }
 
-    for (auto watcher_l : primary_l->watcher_lobbies) {
+    for (const auto& watcher_l : primary_l->watcher_lobbies) {
       ret.total_spectators += watcher_l->count_clients();
     }
 
@@ -3829,8 +3748,7 @@ struct Ep3GameMetadata {
       cmd.text_size = cmd.text.used_chars_8();
     }
 
-    auto s = c->require_server_state();
-    if (!(s->data->ep3_behavior_flags & Episode3::BehaviorFlag::DISABLE_MASKING)) {
+    if (!(c->s->data->ep3_behavior_flags & Episode3::BehaviorFlag::DISABLE_MASKING)) {
       set_mask_for_ep3_game_command(&cmd, sizeof(cmd), (phosg::random_object<uint32_t>() % 0xFF) + 1);
     }
     send_command_t(c, 0xC9, 0x00, cmd);
@@ -3840,16 +3758,12 @@ struct Ep3GameMetadata {
 
 void send_ep3_update_game_metadata(std::shared_ptr<Lobby> l) {
   auto meta = Ep3GameMetadata::from_lobby(l);
-  for (auto lc : l->clients) {
-    if (lc) {
-      meta.send_to_client(lc);
-    }
+  for (const auto& lc : l->iter_clients()) {
+    meta.send_to_client(lc);
   }
-  for (auto watcher_l : l->watcher_lobbies) {
-    for (auto lc : watcher_l->clients) {
-      if (lc) {
-        meta.send_to_client(lc);
-      }
+  for (const auto& watcher_l : l->watcher_lobbies) {
+    for (const auto& lc : watcher_l->iter_clients()) {
+      meta.send_to_client(lc);
     }
   }
 }
@@ -3916,8 +3830,7 @@ void send_quest_file_chunk(
   cmd.data_size = size;
 
   c->log.info_f("Sending quest file chunk {}:{}", filename, chunk_index);
-  const auto& s = c->require_server_state();
-  c->channel->send(is_download_quest ? 0xA7 : 0x13, chunk_index, &cmd, sizeof(cmd), s->data->hide_download_commands);
+  c->channel->send(is_download_quest ? 0xA7 : 0x13, chunk_index, &cmd, sizeof(cmd), c->s->data->hide_download_commands);
 }
 
 template <typename CommandT>
@@ -4057,13 +3970,11 @@ bool send_quest_barrier_if_all_clients_ready(std::shared_ptr<Lobby> l) {
     return false;
   }
 
-  for (auto& lc : l->clients) {
-    if (lc) {
-      if (!is_v1_or_v2(lc->version())) {
-        send_command(lc, 0xAC, 0x00);
-      }
-      lc->disconnect_hooks.erase(QUEST_BARRIER_DISCONNECT_HOOK_NAME);
+  for (const auto& lc : l->iter_clients()) {
+    if (!is_v1_or_v2(lc->version())) {
+      send_command(lc, 0xAC, 0x00);
     }
+    lc->disconnect_hooks.erase(QUEST_BARRIER_DISCONNECT_HOOK_NAME);
   }
   return true;
 }
@@ -4094,10 +4005,8 @@ bool send_ep3_start_tournament_deck_select_if_all_clients_ready(std::shared_ptr<
       l->create_ep3_server();
     }
     l->ep3_server->send_6xB6x41_to_all_clients();
-    for (auto c : l->clients) {
-      if (c) {
-        send_ep3_set_tournament_player_decks(c);
-      }
+    for (const auto& c : l->iter_clients()) {
+      send_ep3_set_tournament_player_decks(c);
     }
     return true;
   } else {
@@ -4106,34 +4015,33 @@ bool send_ep3_start_tournament_deck_select_if_all_clients_ready(std::shared_ptr<
 }
 
 void send_ep3_card_auction(std::shared_ptr<Lobby> l) {
-  auto s = l->require_server_state();
-  if ((s->data->ep3_card_auction_points == 0) ||
-      (s->data->ep3_card_auction_min_size == 0) ||
-      (s->data->ep3_card_auction_max_size == 0)) {
+  if ((l->s->data->ep3_card_auction_points == 0) ||
+      (l->s->data->ep3_card_auction_min_size == 0) ||
+      (l->s->data->ep3_card_auction_max_size == 0)) {
     throw std::runtime_error("card auctions are not configured on this server");
   }
 
   uint16_t num_cards;
-  if (s->data->ep3_card_auction_min_size == s->data->ep3_card_auction_max_size) {
-    num_cards = s->data->ep3_card_auction_min_size;
+  if (l->s->data->ep3_card_auction_min_size >= l->s->data->ep3_card_auction_max_size) {
+    num_cards = l->s->data->ep3_card_auction_max_size;
   } else {
-    num_cards = s->data->ep3_card_auction_min_size +
-        (phosg::random_object<uint16_t>() % (s->data->ep3_card_auction_max_size - s->data->ep3_card_auction_min_size + 1));
+    num_cards = l->s->data->ep3_card_auction_min_size +
+        (phosg::random_object<uint16_t>() % (l->s->data->ep3_card_auction_max_size - l->s->data->ep3_card_auction_min_size + 1));
   }
   num_cards = std::min<uint16_t>(num_cards, 0x14);
 
-  auto card_index = l->is_ep3_nte() ? s->data->ep3_card_index_trial : s->data->ep3_card_index;
+  auto card_index = l->is_ep3_nte() ? l->s->data->ep3_card_index_trial : l->s->data->ep3_card_index;
 
   uint64_t distribution_size = 0;
-  for (const auto& e : s->data->ep3_card_auction_pool) {
+  for (const auto& e : l->s->data->ep3_card_auction_pool) {
     distribution_size += e.probability;
   }
 
   S_StartCardAuction_Ep3_EF cmd;
-  cmd.points_available = s->data->ep3_card_auction_points;
+  cmd.points_available = l->s->data->ep3_card_auction_points;
   for (size_t z = 0; z < num_cards; z++) {
     uint64_t v = phosg::random_object<uint64_t>() % distribution_size;
-    for (const auto& e : s->data->ep3_card_auction_pool) {
+    for (const auto& e : l->s->data->ep3_card_auction_pool) {
       if (v >= e.probability) {
         v -= e.probability;
       } else {
@@ -4147,7 +4055,7 @@ void send_ep3_card_auction(std::shared_ptr<Lobby> l) {
 }
 
 void send_ep3_disband_watcher_lobbies(std::shared_ptr<Lobby> primary_l) {
-  for (auto watcher_l : primary_l->watcher_lobbies) {
+  for (const auto& watcher_l : primary_l->watcher_lobbies) {
     if (!watcher_l->is_ep3()) {
       throw std::logic_error("spectator team is not an Episode 3 lobby");
     }
@@ -4197,15 +4105,12 @@ void send_change_event(std::shared_ptr<Client> c, uint8_t new_event) {
 }
 
 void send_change_event(std::shared_ptr<Lobby> l, uint8_t new_event) {
-  for (auto& c : l->clients) {
-    if (!c) {
-      continue;
-    }
+  for (const auto& c : l->iter_clients()) {
     send_change_event(c, new_event);
   }
 }
 
-void send_change_event(std::shared_ptr<ServerState> s, uint8_t new_event) {
+void send_change_event(ServerState* s, uint8_t new_event) {
   // TODO: Create a collection of all clients on the server (including those not in lobbies) and use that here instead
   for (auto& l : s->all_lobbies()) {
     send_change_event(l, new_event);
@@ -4239,8 +4144,8 @@ static S_TeamInfoForPlayer_BB_13EA_15EA_Entry team_metadata_for_client(std::shar
 void send_update_team_metadata_for_client(std::shared_ptr<Client> c) {
   auto l = c->require_lobby();
   auto metadata = team_metadata_for_client(c);
-  for (auto lc : l->clients) {
-    if (lc && lc->version() == Version::BB_V4) {
+  for (const auto& lc : l->iter_clients()) {
+    if (lc->version() == Version::BB_V4) {
       send_command_t(lc, 0x15EA, 0x00000001, metadata);
     }
   }
@@ -4251,10 +4156,8 @@ void send_all_nearby_team_metadatas_to_client(std::shared_ptr<Client> c, bool is
 
   std::vector<S_TeamInfoForPlayer_BB_13EA_15EA_Entry> entries;
   entries.reserve(l->count_clients());
-  for (auto lc : l->clients) {
-    if (lc) {
-      entries.emplace_back(team_metadata_for_client(lc));
-    }
+  for (const auto& lc : l->iter_clients()) {
+    entries.emplace_back(team_metadata_for_client(lc));
   }
   send_command_vt(c, is_13EA ? 0x13EA : 0x15EA, entries.size(), entries);
 }
@@ -4332,10 +4235,8 @@ void send_intra_team_ranking(std::shared_ptr<Client> c) {
 }
 
 void send_cross_team_ranking(std::shared_ptr<Client> c) {
-  auto s = c->require_server_state();
-
   // TODO: At some point we should maintain a sorted index instead of sorting these on-demand.
-  auto teams = s->team_index->all();
+  auto teams = c->s->team_index->all();
   auto rank_fn = +[](const std::shared_ptr<const TeamIndex::Team>& a, const std::shared_ptr<const TeamIndex::Team>& b) {
     return a->points > b->points;
   };
@@ -4363,14 +4264,13 @@ void send_team_reward_list(std::shared_ptr<Client> c, bool show_purchased) {
   if (!team) {
     throw std::runtime_error("user is not in a team");
   }
-  auto s = c->require_server_state();
 
   // Hide item rewards if the player's bank is full
   auto bank = c->bank_file();
   bool show_item_rewards = show_purchased || (bank->items.size() < bank->max_items);
 
   std::vector<S_TeamRewardList_BB_19EA_1AEA::Entry> entries;
-  for (const auto& reward : s->team_index->reward_definitions()) {
+  for (const auto& reward : c->s->team_index->reward_definitions()) {
     // In the buy menu, hide rewards that can't be bought again (that is, unique rewards that the team already has). In
     // the bought menu, hide rewards that the team does not have or that can be bought again.
     if (show_purchased != (team->has_reward(reward.key) && reward.is_unique)) {
@@ -4403,7 +4303,7 @@ void send_team_reward_list(std::shared_ptr<Client> c, bool show_purchased) {
 }
 
 void send_team_metadata_change_notifications(
-    std::shared_ptr<ServerState> s,
+    ServerState* s,
     std::shared_ptr<const TeamIndex::Team> team,
     uint32_t changed_member_account_id,
     uint8_t what) {

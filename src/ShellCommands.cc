@@ -54,14 +54,10 @@ ShellCommand::ShellCommand(
   ShellCommand::commands_by_name.emplace(this->name, this);
 }
 
-asio::awaitable<std::deque<std::string>> ShellCommand::dispatch_str(
-    std::shared_ptr<ServerState> s, const std::string& command) {
+asio::awaitable<std::deque<std::string>> ShellCommand::dispatch_str(ServerState* s, const std::string& command) {
   size_t command_end = phosg::skip_non_whitespace(command, 0);
   size_t args_begin = phosg::skip_whitespace(command, command_end);
-  Args args;
-  args.s = s;
-  args.command = command.substr(0, command_end);
-  args.args = command.substr(args_begin);
+  Args args{.s = s, .command = command.substr(0, command_end), .args = command.substr(args_begin), .session_name = {}};
   co_return co_await ShellCommand::dispatch(args);
 }
 
@@ -495,6 +491,7 @@ ShellCommand c_delete_account(
     +[](ShellCommand::Args& args) -> asio::awaitable<std::deque<std::string>> {
       auto account = args.s->account_index->from_account_id(stoul(args.args, nullptr, 16));
       args.s->account_index->remove(account->account_id);
+      args.s->events.on_delete_account(account->account_id);
       account->is_temporary = true;
       account->delete_file();
       co_return std::deque<std::string>{"Account deleted"};
@@ -977,11 +974,9 @@ asio::awaitable<std::deque<std::string>> fn_chat(ShellCommand::Args& args) {
         ? phosg::parse_data_string(args.args, nullptr, phosg::ParseDataFlags::ALLOW_FILES)
         : args.args;
     auto l = c->require_lobby();
-    for (auto& lc : l->clients) {
-      if (lc) {
-        send_chat_message(
-            lc, c->login->account->account_id, c->character_file()->disp.visual.name.decode(c->language()), text, 0);
-      }
+    for (const auto& lc : l->iter_clients()) {
+      send_chat_message(
+          lc, c->login->account->account_id, c->character_file()->disp.visual.name.decode(c->language()), text, 0);
     }
   }
 
@@ -1011,15 +1006,13 @@ asio::awaitable<std::deque<std::string>> fn_wchat(ShellCommand::Args& args) {
     c->proxy_session->server_channel->send(0x06, 0x00, data);
   } else if (c->login) {
     auto l = c->require_lobby();
-    for (auto& lc : l->clients) {
-      if (lc) {
-        send_chat_message(
-            lc,
-            c->login->account->account_id,
-            c->character_file()->disp.visual.name.decode(c->language()),
-            args.args,
-            0x40);
-      }
+    for (const auto& lc : l->iter_clients()) {
+      send_chat_message(
+          lc,
+          c->login->account->account_id,
+          c->character_file()->disp.visual.name.decode(c->language()),
+          args.args,
+          0x40);
     }
   }
   co_return std::deque<std::string>{};

@@ -15,57 +15,58 @@
 #include "Text.hh"
 #include "Types.hh"
 
+enum class ExpandMethod {
+  PPC_TEXT_FORWARD = 0,
+  PPC_TEXT_FORWARD_WITH_BARRIER,
+  PPC_TEXT_BACKWARD,
+  PPC_TEXT_BACKWARD_WITH_BARRIER,
+  PPC_TEXT_BOTH,
+  PPC_TEXT_BOTH_WITH_BARRIER,
+  PPC_TEXT_BOTH_IGNORE_ORIGIN,
+  PPC_DATA_FORWARD,
+  PPC_DATA_BACKWARD,
+  PPC_DATA_BOTH,
+  RAW_FORWARD,
+  RAW_BACKWARD,
+  RAW_BOTH,
+};
+
+template <>
+const char* phosg::name_for_enum<ExpandMethod>(ExpandMethod method) {
+  switch (method) {
+    case ExpandMethod::PPC_TEXT_FORWARD:
+      return "PPC_TEXT_FORWARD";
+    case ExpandMethod::PPC_TEXT_FORWARD_WITH_BARRIER:
+      return "PPC_TEXT_FORWARD_WITH_BARRIER";
+    case ExpandMethod::PPC_TEXT_BACKWARD:
+      return "PPC_TEXT_BACKWARD";
+    case ExpandMethod::PPC_TEXT_BACKWARD_WITH_BARRIER:
+      return "PPC_TEXT_BACKWARD_WITH_BARRIER";
+    case ExpandMethod::PPC_TEXT_BOTH:
+      return "PPC_TEXT_BOTH";
+    case ExpandMethod::PPC_TEXT_BOTH_WITH_BARRIER:
+      return "PPC_TEXT_BOTH_WITH_BARRIER";
+    case ExpandMethod::PPC_TEXT_BOTH_IGNORE_ORIGIN:
+      return "PPC_TEXT_BOTH_IGNORE_ORIGIN";
+    case ExpandMethod::PPC_DATA_FORWARD:
+      return "PPC_DATA_FORWARD";
+    case ExpandMethod::PPC_DATA_BACKWARD:
+      return "PPC_DATA_BACKWARD";
+    case ExpandMethod::PPC_DATA_BOTH:
+      return "PPC_DATA_BOTH";
+    case ExpandMethod::RAW_FORWARD:
+      return "RAW_FORWARD";
+    case ExpandMethod::RAW_BACKWARD:
+      return "RAW_BACKWARD";
+    case ExpandMethod::RAW_BOTH:
+      return "RAW_BOTH";
+    default:
+      throw std::logic_error("invalid expand method");
+  }
+}
+
 class AddressTranslator {
 public:
-  enum class ExpandMethod {
-    PPC_TEXT_FORWARD = 0,
-    PPC_TEXT_FORWARD_WITH_BARRIER,
-    PPC_TEXT_BACKWARD,
-    PPC_TEXT_BACKWARD_WITH_BARRIER,
-    PPC_TEXT_BOTH,
-    PPC_TEXT_BOTH_WITH_BARRIER,
-    PPC_TEXT_BOTH_IGNORE_ORIGIN,
-    PPC_DATA_FORWARD,
-    PPC_DATA_BACKWARD,
-    PPC_DATA_BOTH,
-    RAW_FORWARD,
-    RAW_BACKWARD,
-    RAW_BOTH,
-  };
-
-  static const char* name_for_expand_method(ExpandMethod method) {
-    switch (method) {
-      case ExpandMethod::PPC_TEXT_FORWARD:
-        return "PPC_TEXT_FORWARD";
-      case ExpandMethod::PPC_TEXT_FORWARD_WITH_BARRIER:
-        return "PPC_TEXT_FORWARD_WITH_BARRIER";
-      case ExpandMethod::PPC_TEXT_BACKWARD:
-        return "PPC_TEXT_BACKWARD";
-      case ExpandMethod::PPC_TEXT_BACKWARD_WITH_BARRIER:
-        return "PPC_TEXT_BACKWARD_WITH_BARRIER";
-      case ExpandMethod::PPC_TEXT_BOTH:
-        return "PPC_TEXT_BOTH";
-      case ExpandMethod::PPC_TEXT_BOTH_WITH_BARRIER:
-        return "PPC_TEXT_BOTH_WITH_BARRIER";
-      case ExpandMethod::PPC_TEXT_BOTH_IGNORE_ORIGIN:
-        return "PPC_TEXT_BOTH_IGNORE_ORIGIN";
-      case ExpandMethod::PPC_DATA_FORWARD:
-        return "PPC_DATA_FORWARD";
-      case ExpandMethod::PPC_DATA_BACKWARD:
-        return "PPC_DATA_BACKWARD";
-      case ExpandMethod::PPC_DATA_BOTH:
-        return "PPC_DATA_BOTH";
-      case ExpandMethod::RAW_FORWARD:
-        return "RAW_FORWARD";
-      case ExpandMethod::RAW_BACKWARD:
-        return "RAW_BACKWARD";
-      case ExpandMethod::RAW_BOTH:
-        return "RAW_BOTH";
-      default:
-        throw std::logic_error("invalid expand method");
-    }
-  }
-
   static bool is_ppc_expand_method(ExpandMethod method) {
     switch (method) {
       case ExpandMethod::PPC_TEXT_FORWARD:
@@ -227,17 +228,7 @@ public:
       this->index_addr = json.at("IndexAddress").as_int();
       this->num_areas = json.at("AreaCount").as_int();
       this->has_names = json.at("HasNames").as_bool();
-      for (const auto& z : json.at("X86ConstructorCalls").as_list()) {
-        this->x86_constructor_calls.emplace_back(z->as_int());
-      }
-    }
-
-    static std::vector<ParseDATConstructorTableSpec> from_json_list(const phosg::JSON& json) {
-      std::vector<ParseDATConstructorTableSpec> ret;
-      for (const auto& z : json.as_list()) {
-        ret.emplace_back(*z);
-      }
-      return ret;
+      this->x86_constructor_calls = json.at("X86ConstructorCalls").as<std::vector<uint32_t>>();
     }
   };
 
@@ -490,7 +481,7 @@ public:
       throw std::runtime_error("source address not within any section");
     }
 
-    const char* method_token = this->name_for_expand_method(expand_method);
+    const char* method_token = phosg::name_for_enum(expand_method);
 
     size_t src_offset = src_addr - src_section.first;
     size_t src_bytes_available_before = src_offset;
@@ -700,7 +691,7 @@ public:
 
         std::unordered_set<uint32_t> match_addrs;
         for (size_t z = 0; z < futures.size(); z++) {
-          const char* method_name = this->name_for_expand_method(methods->at(z));
+          const char* method_name = phosg::name_for_enum(methods->at(z));
           try {
             uint32_t ret = futures[z].get();
             log.info_f("({}) ({}) {:08X}", it.first, method_name, ret);
@@ -887,7 +878,7 @@ public:
     } else if ((tokens[0] == "parse-dat-object-constructor-tables") ||
         (tokens[0] == "parse-dat-enemy-constructor-tables")) {
       bool is_enemies = (tokens[0] == "parse-dat-enemy-constructor-tables");
-      auto specs = ParseDATConstructorTableSpec::from_json_list(phosg::JSON::parse(phosg::load_file(tokens.at(1))));
+      auto specs = phosg::JSON::parse(phosg::load_file(tokens.at(1))).as<std::vector<ParseDATConstructorTableSpec>>();
       this->parse_dat_constructor_table_multi(specs, is_enemies, true);
     } else if (!tokens[0].empty()) {
       throw std::runtime_error("unknown command");

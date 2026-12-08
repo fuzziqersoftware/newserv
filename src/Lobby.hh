@@ -6,6 +6,7 @@
 #include <memory>
 #include <phosg/Encoding.hh>
 #include <random>
+#include <ranges>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -88,7 +89,7 @@ struct Lobby : public std::enable_shared_from_this<Lobby> {
     // clang-format on
   };
 
-  std::weak_ptr<ServerState> server_state;
+  ServerState* s;
   phosg::PrefixedLogger log;
 
   uint64_t creation_time;
@@ -100,6 +101,7 @@ struct Lobby : public std::enable_shared_from_this<Lobby> {
 
   // Game state
   std::array<uint32_t, 12> next_item_id_for_client;
+  std::array<uint32_t, 12> next_bank_item_id_for_client;
   uint32_t next_game_item_id = 0xCC000000;
   std::vector<FloorItemManager> floor_item_managers;
   std::shared_ptr<const MapState::RareEnemyRates> rare_enemy_rates;
@@ -108,6 +110,13 @@ struct Lobby : public std::enable_shared_from_this<Lobby> {
   std::unique_ptr<QuestFlags> quest_flags_known; // If null, ALL quest flags are known
   std::unique_ptr<QuestFlags> quest_flag_values;
   std::unique_ptr<SwitchFlags> switch_flags;
+  enum class BattlePhase {
+    NOT_STARTED = 0,
+    IN_PROGRESS,
+    COLLECTING_RESULTS,
+  };
+  BattlePhase battle_phase = BattlePhase::NOT_STARTED;
+  bool battle_teams_enabled = false;
 
   // Game config
   // Bits in allowed_versions specify who is allowed to join this game. The bits are indexed as (1 << version), where
@@ -174,7 +183,7 @@ struct Lobby : public std::enable_shared_from_this<Lobby> {
   uint64_t idle_timeout_usecs = 0;
   asio::steady_timer idle_timeout_timer;
 
-  Lobby(std::shared_ptr<ServerState> s, uint32_t id, bool is_game);
+  Lobby(ServerState* s, uint32_t id, bool is_game);
   Lobby(const Lobby&) = delete;
   Lobby(Lobby&&) = delete;
   ~Lobby();
@@ -198,7 +207,6 @@ struct Lobby : public std::enable_shared_from_this<Lobby> {
 
   uint8_t area_for_floor(Version version, uint8_t floor) const;
 
-  std::shared_ptr<ServerState> require_server_state() const;
   std::shared_ptr<ChallengeParameters> require_challenge_params() const;
   void create_item_creator(Version logic_version = Version::UNKNOWN);
   uint8_t effective_section_id() const; // Returns 0xFF if not assigned (e.g. empty persistent game)
@@ -229,6 +237,21 @@ struct Lobby : public std::enable_shared_from_this<Lobby> {
   size_t count_clients() const;
   bool any_v1_clients_present() const;
   bool any_client_loading() const;
+
+  inline auto iter_clients() const {
+    return std::views::filter(this->clients, [](const std::shared_ptr<Client>& c) -> bool { return !!c; });
+  }
+  inline auto iter_clients_except(const std::shared_ptr<Client>& exclude_c) const {
+    return std::views::filter(this->clients,
+        [exclude_c = exclude_c.get()](const std::shared_ptr<Client>& c) -> bool {
+          return (c && (c.get() != exclude_c));
+        });
+  }
+  template <Version V>
+  auto iter_clients_with_version() const {
+    return std::views::filter(this->clients,
+        [](const std::shared_ptr<Client>& c) -> bool { return (c && (c->version() == V)); });
+  }
 
   void add_client(std::shared_ptr<Client> c, ssize_t required_client_id = -1);
   void remove_client(std::shared_ptr<Client> c);
@@ -268,6 +291,7 @@ struct Lobby : public std::enable_shared_from_this<Lobby> {
   std::shared_ptr<FloorItem> remove_item(uint8_t floor, uint32_t item_id, uint8_t requesting_client_id);
 
   uint32_t generate_item_id(uint8_t client_id);
+  uint32_t generate_bank_item_id(uint8_t client_id);
   void on_item_id_generated_externally(uint32_t item_id);
   void assign_inventory_and_bank_item_ids(std::shared_ptr<Client> c, bool consume_ids);
 

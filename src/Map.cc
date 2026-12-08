@@ -7305,7 +7305,7 @@ void MapState::verify() const {
 
 void MapState::print(FILE* stream) const {
   phosg::fwrite_fmt(stream, "Difficulty {}, event {:02X}, state random seed {:08X}\n",
-      name_for_difficulty(this->difficulty), this->event, this->random_seed);
+      phosg::name_for_enum(this->difficulty), this->event, this->random_seed);
   auto rare_rates_str = this->bb_rare_rates->str();
   phosg::fwrite_fmt(stream, "BB rare rates: {}\n", rare_rates_str);
 

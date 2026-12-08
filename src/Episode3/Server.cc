@@ -250,7 +250,7 @@ void Server::send(const void* data, size_t size, uint8_t command, bool enable_ma
     }
 
     send_command(l, command, 0x00, data, size);
-    for (auto watcher_l : l->watcher_lobbies) {
+    for (const auto& watcher_l : l->watcher_lobbies) {
       send_command_if_not_loading(watcher_l, command, 0x00, data, size);
     }
     if (this->battle_record && this->battle_record->writable()) {
@@ -297,7 +297,7 @@ void Server::send_commands_for_joining_spectator(std::shared_ptr<Channel> ch) co
     std::string data = this->prepare_6xB6x41_map_definition(
         this->last_chosen_map, ch->language, this->options.is_nte());
     this->log().info_f(
-        "Sending {} version of map {:08X}", name_for_language(ch->language), this->last_chosen_map->map_number);
+        "Sending {} version of map {:08X}", phosg::name_for_enum(ch->language), this->last_chosen_map->map_number);
     ch->send(0x6C, 0x00, data);
   }
 
@@ -1665,16 +1665,12 @@ void Server::setup_and_start_battle() {
   // after the necessary HUD objects are constructed.
   auto l = this->lobby.lock();
   if (l) {
-    for (auto c : l->clients) {
-      if (c) {
-        send_server_time(c);
-      }
+    for (const auto& c : l->iter_clients()) {
+      send_server_time(c);
     }
-    for (auto watcher_l : l->watcher_lobbies) {
-      for (auto c : watcher_l->clients) {
-        if (c) {
-          send_server_time(c);
-        }
+    for (const auto& watcher_l : l->watcher_lobbies) {
+      for (const auto& c : watcher_l->iter_clients()) {
+        send_server_time(c);
       }
     }
   }
@@ -2554,9 +2550,6 @@ void Server::send_6xB6x41_to_all_clients() const {
   if (l) {
     std::vector<std::string> map_commands_by_language;
     auto send_to_client = [&](std::shared_ptr<Client> c) -> void {
-      if (!c) {
-        return;
-      }
       size_t lang_index = static_cast<size_t>(c->language());
       if (map_commands_by_language.size() <= lang_index) {
         map_commands_by_language.resize(lang_index + 1);
@@ -2565,14 +2558,14 @@ void Server::send_6xB6x41_to_all_clients() const {
         map_commands_by_language[lang_index] = this->prepare_6xB6x41_map_definition(
             this->last_chosen_map, c->language(), this->options.is_nte());
       }
-      this->log().info_f("Sending {} version of map {:08X}", name_for_language(c->language()), this->last_chosen_map->map_number);
+      this->log().info_f("Sending {} version of map {:08X}", phosg::name_for_enum(c->language()), this->last_chosen_map->map_number);
       send_command(c, 0x6C, 0x00, map_commands_by_language[lang_index]);
     };
-    for (const auto& c : l->clients) {
+    for (const auto& c : l->iter_clients()) {
       send_to_client(c);
     }
-    for (auto watcher_l : l->watcher_lobbies) {
-      for (const auto& c : watcher_l->clients) {
+    for (const auto& watcher_l : l->watcher_lobbies) {
+      for (const auto& c : watcher_l->iter_clients()) {
         send_to_client(c);
       }
     }

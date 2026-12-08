@@ -7,6 +7,7 @@
 #include <phosg/Hash.hh>
 #include <phosg/Random.hh>
 #include <phosg/Time.hh>
+#include <ranges>
 
 #include "Account.hh"
 
@@ -226,45 +227,15 @@ Account::Account(const phosg::JSON& json)
 }
 
 phosg::JSON Account::json() const {
-  phosg::JSON dc_nte_json = phosg::JSON::list();
-  for (const auto& it : this->dc_nte_licenses) {
-    dc_nte_json.emplace_back(it.second->json());
-  }
-  phosg::JSON dc_json = phosg::JSON::list();
-  for (const auto& it : this->dc_licenses) {
-    dc_json.emplace_back(it.second->json());
-  }
-  phosg::JSON pc_json = phosg::JSON::list();
-  for (const auto& it : this->pc_licenses) {
-    pc_json.emplace_back(it.second->json());
-  }
-  phosg::JSON gc_json = phosg::JSON::list();
-  for (const auto& it : this->gc_licenses) {
-    gc_json.emplace_back(it.second->json());
-  }
-  phosg::JSON xb_json = phosg::JSON::list();
-  for (const auto& it : this->xb_licenses) {
-    xb_json.emplace_back(it.second->json());
-  }
-  phosg::JSON bb_json = phosg::JSON::list();
-  for (const auto& it : this->bb_licenses) {
-    bb_json.emplace_back(it.second->json());
-  }
-
-  phosg::JSON auto_patches_json = phosg::JSON::list();
-  for (const auto& it : this->auto_patches_enabled) {
-    auto_patches_json.emplace_back(it);
-  }
-
   return phosg::JSON::dict({
       {"FormatVersion", 1},
       {"AccountID", this->account_id},
-      {"DCNTELicenses", std::move(dc_nte_json)},
-      {"DCLicenses", std::move(dc_json)},
-      {"PCLicenses", std::move(pc_json)},
-      {"GCLicenses", std::move(gc_json)},
-      {"XBLicenses", std::move(xb_json)},
-      {"BBLicenses", std::move(bb_json)},
+      {"DCNTELicenses", this->dc_nte_licenses | std::views::values},
+      {"DCLicenses", this->dc_licenses | std::views::values},
+      {"PCLicenses", this->pc_licenses | std::views::values},
+      {"GCLicenses", this->gc_licenses | std::views::values},
+      {"XBLicenses", this->xb_licenses | std::views::values},
+      {"BBLicenses", this->bb_licenses | std::views::values},
       {"Flags", this->flags},
       {"UserFlags", this->user_flags},
       {"BanEndTime", this->ban_end_time},
@@ -273,7 +244,7 @@ phosg::JSON Account::json() const {
       {"Ep3CurrentMeseta", this->ep3_current_meseta},
       {"Ep3TotalMesetaEarned", this->ep3_total_meseta_earned},
       {"BBTeamID", this->bb_team_id},
-      {"AutoPatchesEnabled", std::move(auto_patches_json)},
+      {"AutoPatchesEnabled", this->auto_patches_enabled},
   });
 }
 

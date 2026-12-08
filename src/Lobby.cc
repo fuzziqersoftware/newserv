@@ -141,15 +141,15 @@ uint32_t Lobby::FloorItemManager::reassign_all_item_ids(uint32_t next_item_id) {
   return next_item_id;
 }
 
-Lobby::Lobby(std::shared_ptr<ServerState> s, uint32_t id, bool is_game)
-    : server_state(s),
+Lobby::Lobby(ServerState* s, uint32_t id, bool is_game)
+    : s(s),
       log(std::format("[{}:{:X}] ", is_game ? "Game" : "Lobby", id), lobby_log.min_level),
       creation_time(phosg::now()),
       lobby_id(id),
       random_seed(phosg::random_object<uint32_t>()),
       rand_crypt(std::make_shared<DisabledRandomGenerator>()),
       drop_mode(ServerDropMode::CLIENT),
-      idle_timeout_timer(*s->io_context) {
+      idle_timeout_timer(*this->s->io_context) {
   this->log.info_f("Created");
   if (is_game) {
     this->set_flag(Flag::GAME);
@@ -158,13 +158,20 @@ Lobby::Lobby(std::shared_ptr<ServerState> s, uint32_t id, bool is_game)
 }
 
 Lobby::~Lobby() {
-  this->log.info_f("Deleted");
+  if (this->check_flag(Lobby::Flag::DEFAULT)) {
+    this->log.debug_f("Deleted");
+  } else {
+    this->log.info_f("Deleted");
+  }
 }
 
 void Lobby::reset_next_item_ids() {
   uint32_t base_item_id = this->is_game() ? 0x00010000 : 0x10010000;
-  for (size_t x = 0; x < 12; x++) {
-    this->next_item_id_for_client[x] = base_item_id + 0x00200000 * x;
+  for (size_t x = 0; x < this->next_item_id_for_client.size(); x++) {
+    this->next_item_id_for_client[x] = base_item_id + (x << 21); // This matches what the game does
+  }
+  for (size_t x = 0; x < this->next_bank_item_id_for_client.size(); x++) {
+    this->next_bank_item_id_for_client[x] = 0x90000000 + (x << 24);
   }
   this->next_game_item_id = 0xCC000000;
 }
@@ -173,16 +180,8 @@ uint8_t Lobby::area_for_floor(Version version, uint8_t floor) const {
   if (this->quest) {
     return this->quest->meta.floor_assignments.at(floor).area;
   }
-  auto sdt = this->require_server_state()->data->set_data_table(version, this->episode, this->mode, this->difficulty);
+  auto sdt = this->s->data->set_data_table(version, this->episode, this->mode, this->difficulty);
   return sdt->default_floor_to_area(this->episode).at(floor);
-}
-
-std::shared_ptr<ServerState> Lobby::require_server_state() const {
-  auto s = this->server_state.lock();
-  if (!s) {
-    throw std::logic_error("server is deleted");
-  }
-  return s;
 }
 
 std::shared_ptr<Lobby::ChallengeParameters> Lobby::require_challenge_params() const {
@@ -198,15 +197,13 @@ void Lobby::create_item_creator(Version logic_version) {
     return;
   }
 
-  auto s = this->require_server_state();
-
   if (logic_version == Version::UNKNOWN) {
     auto leader_c = this->clients[this->leader_id];
     logic_version = leader_c ? leader_c->version() : Version::BB_V4;
   }
 
   std::shared_ptr<RandomGenerator> rand_crypt;
-  if (s->use_psov2_rand_crypt) {
+  if (this->s->use_psov2_rand_crypt) {
     rand_crypt = std::make_shared<PSOV2Encryption>(this->rand_crypt->seed());
   } else {
     rand_crypt = std::make_shared<MT19937Generator>(this->rand_crypt->seed());
@@ -216,20 +213,20 @@ void Lobby::create_item_creator(Version logic_version) {
     effective_section_id = 0x00;
   }
   this->item_creator = std::make_shared<ItemCreator>(
-      s->data->common_item_set(logic_version, this->quest),
-      s->data->rare_item_set(logic_version, this->quest),
-      s->data->armor_random_set,
-      s->data->tool_random_set,
-      s->data->weapon_random_set(this->difficulty),
-      s->data->tekker_adjustment_set,
-      s->data->item_parameter_table(logic_version),
-      s->data->item_stack_limits(logic_version),
+      this->s->data->common_item_set(logic_version, this->quest),
+      this->s->data->rare_item_set(logic_version, this->quest),
+      this->s->data->armor_random_set,
+      this->s->data->tool_random_set,
+      this->s->data->weapon_random_set(this->difficulty),
+      this->s->data->tekker_adjustment_set,
+      this->s->data->item_parameter_table(logic_version),
+      this->s->data->item_stack_limits(logic_version),
       (this->mode == GameMode::SOLO) ? GameMode::NORMAL : this->mode,
       this->difficulty,
       effective_section_id,
       rand_crypt,
       this->quest ? this->quest->meta.battle_rules : nullptr);
-  if (s->use_legacy_item_random_behavior) {
+  if (this->s->use_legacy_item_random_behavior) {
     this->item_creator->set_legacy_replay();
   }
 }
@@ -250,17 +247,15 @@ uint8_t Lobby::effective_section_id() const {
 
 uint16_t Lobby::quest_version_flags() const {
   uint16_t ret = 0;
-  for (auto lc : this->clients) {
-    if (lc) {
-      ret |= (1 << static_cast<size_t>(lc->version()));
-    }
+  for (const auto& lc : this->iter_clients()) {
+    ret |= (1 << static_cast<size_t>(lc->version()));
   }
   return ret;
 }
 
 uint8_t Lobby::client_extension_flags() const {
-  for (auto lc : this->clients) {
-    if (lc && !lc->check_flag(Client::Flag::HAS_ENEMY_DAMAGE_SYNC_PATCH)) {
+  for (const auto& lc : this->iter_clients()) {
+    if (!lc->check_flag(Client::Flag::HAS_ENEMY_DAMAGE_SYNC_PATCH)) {
       return 0x01;
     }
   }
@@ -277,10 +272,16 @@ void Lobby::load_maps() {
         this->lobby_id, this->difficulty, this->event, this->random_seed, this->rare_enemy_rates, this->rand_crypt, supermap);
   } else {
     this->log.info_f("Loading free play supermaps");
-    auto s = this->require_server_state();
-    auto supermaps = s->data->supermaps_for_variations(this->episode, this->mode, this->difficulty, this->variations);
+    auto supermaps = this->s->data->supermaps_for_variations(
+        this->episode, this->mode, this->difficulty, this->variations);
     this->map_state = std::make_shared<MapState>(
-        this->lobby_id, this->difficulty, this->event, this->random_seed, this->rare_enemy_rates, this->rand_crypt, supermaps);
+        this->lobby_id,
+        this->difficulty,
+        this->event,
+        this->random_seed,
+        this->rare_enemy_rates,
+        this->rand_crypt,
+        supermaps);
   }
 
   if (this->check_flag(Lobby::Flag::DEBUG)) {
@@ -289,8 +290,8 @@ void Lobby::load_maps() {
 }
 
 [[nodiscard]] bool Lobby::is_ep3_nte() const {
-  for (const auto& lc : this->clients) {
-    if (lc && (lc->version() != Version::GC_EP3_NTE)) {
+  for (const auto& lc : this->iter_clients()) {
+    if (lc->version() != Version::GC_EP3_NTE) {
       return false;
     }
   }
@@ -298,7 +299,6 @@ void Lobby::load_maps() {
 }
 
 void Lobby::create_ep3_server() {
-  auto s = this->require_server_state();
   if (!this->ep3_server) {
     this->log.info_f("Creating Episode 3 server state");
   } else {
@@ -308,13 +308,13 @@ void Lobby::create_ep3_server() {
 
   bool is_nte = this->is_ep3_nte();
   Episode3::Server::Options options = {
-      .card_index = is_nte ? s->data->ep3_card_index_trial : s->data->ep3_card_index,
-      .map_index = s->data->ep3_map_index,
-      .behavior_flags = s->data->ep3_behavior_flags,
+      .card_index = is_nte ? this->s->data->ep3_card_index_trial : this->s->data->ep3_card_index,
+      .map_index = this->s->data->ep3_map_index,
+      .behavior_flags = this->s->data->ep3_behavior_flags,
       .opt_rand_stream = nullptr,
       .rand_crypt = this->rand_crypt,
       .tournament = tourn,
-      .trap_card_ids = s->data->ep3_trap_card_ids,
+      .trap_card_ids = this->s->data->ep3_trap_card_ids,
       .output_queue = nullptr,
   };
   if (is_nte) {
@@ -327,12 +327,12 @@ void Lobby::create_ep3_server() {
 }
 
 void Lobby::reassign_leader_on_client_departure(size_t leaving_client_index) {
-  for (size_t x = 0; x < this->max_clients; x++) {
-    if (x == leaving_client_index) {
+  for (size_t z = 0; z < this->max_clients; z++) {
+    if (z == leaving_client_index) {
       continue;
     }
-    if (this->clients[x]) {
-      this->leader_id = x;
+    if (this->clients[z]) {
+      this->leader_id = z;
       // PSO GC's behavior is to reload the ItemPT and ItemRT tables only when the player returns to the city (Pioneer
       // 2 or Lab). This means the game's effective section ID should only change after the new leader is assigned, and
       // that new leader returns to the city. On BB, however, there is no evidence that this behavior was preserved;
@@ -347,11 +347,7 @@ void Lobby::reassign_leader_on_client_departure(size_t leaving_client_index) {
 }
 
 bool Lobby::any_client_loading() const {
-  for (size_t x = 0; x < this->max_clients; x++) {
-    auto lc = this->clients[x];
-    if (!lc.get()) {
-      continue;
-    }
+  for (const auto& lc : this->iter_clients()) {
     if (lc->check_flag(Client::Flag::LOADING) ||
         lc->check_flag(Client::Flag::LOADING_QUEST) ||
         lc->check_flag(Client::Flag::LOADING_RUNNING_JOINABLE_QUEST)) {
@@ -363,17 +359,16 @@ bool Lobby::any_client_loading() const {
 
 size_t Lobby::count_clients() const {
   size_t ret = 0;
-  for (size_t x = 0; x < this->max_clients; x++) {
-    if (this->clients[x]) {
-      ret++;
-    }
+  for (const auto& lc : this->iter_clients()) {
+    (void)lc;
+    ret++;
   }
   return ret;
 }
 
 bool Lobby::any_v1_clients_present() const {
-  for (size_t x = 0; x < this->max_clients; x++) {
-    if (this->clients[x] && is_v1(this->clients[x]->version())) {
+  for (const auto& lc : this->iter_clients()) {
+    if (is_v1(lc->version())) {
       return true;
     }
   }
@@ -482,10 +477,7 @@ void Lobby::add_client(std::shared_ptr<Client> c, ssize_t required_client_id) {
     this->log.info_f("Idle timeout cancelled");
   }
 
-  send_http_event_notif(this->require_server_state(), HTTPEventType::PLAYER_JOIN_LOBBY, [&]() {
-    return std::make_shared<phosg::JSON>(phosg::JSON::dict(
-        {{"LobbyID", this->lobby_id}, {"ClientID", c->id}, {"LobbyClientID", c->lobby_client_id}}));
-  });
+  this->s->events.on_player_join_lobby(c->ev_source(), c->lobby_client_id);
 }
 
 void Lobby::remove_client(std::shared_ptr<Client> c) {
@@ -509,6 +501,27 @@ void Lobby::remove_client(std::shared_ptr<Client> c) {
   }
 
   this->reassign_leader_on_client_departure(c->lobby_client_id);
+
+  // If there is a non-Ep3 battle in progress, record a battle-mode disconnect for this player. If there's only one
+  // player left in the battle, or all remaining players are on the same team, remove their disconnect penalty and set
+  // the battle state back to NOT_STARTED
+  if (this->quest && (this->battle_phase == BattlePhase::IN_PROGRESS)) {
+    auto ev_source = c->ev_source();
+    ev_source.lobby_id = this->lobby_id;
+    this->s->events.on_battle_result(ev_source, this->quest->meta.quest_number, 0);
+
+    uint8_t battle_teams_present = 0;
+    for (const auto& lc : this->iter_clients()) {
+      battle_teams_present |= (1 << lc->battle_team_id);
+    }
+    if (std::popcount(battle_teams_present) < 2) {
+      this->battle_phase = BattlePhase::NOT_STARTED;
+      for (const auto& lc : this->iter_clients()) {
+        auto& records = lc->character_file(true, false)->battle_records;
+        records.disconnect_count = std::max<ssize_t>(records.disconnect_count - 1, 0);
+      }
+    }
+  }
 
   // If the lobby is recording a battle record, add the player leave event
   if (this->battle_record) {
@@ -551,7 +564,8 @@ void Lobby::remove_client(std::shared_ptr<Client> c) {
       if (!ec) {
         if (this->count_clients() == 0) {
           this->log.info_f("Idle timeout expired");
-          this->require_server_state()->remove_lobby(this->shared_from_this());
+          this->s->delete_lobby(this->lobby_id);
+          // `this` is no longer valid here; don't use it!
         } else {
           this->log.error_f("Idle timeout occurred, but clients are present in lobby");
         }
@@ -560,10 +574,9 @@ void Lobby::remove_client(std::shared_ptr<Client> c) {
     this->log.info_f("Idle timeout scheduled");
   }
 
-  send_http_event_notif(this->require_server_state(), HTTPEventType::PLAYER_LEAVE_LOBBY, [&]() {
-    return std::make_shared<phosg::JSON>(phosg::JSON::dict(
-        {{"LobbyID", this->lobby_id}, {"ClientID", c->id}}));
-  });
+  auto ev_source = c->ev_source();
+  ev_source.lobby_id = this->lobby_id;
+  this->s->events.on_player_leave_lobby(ev_source);
 }
 
 void Lobby::move_client_to_lobby(std::shared_ptr<Lobby> dest_lobby, std::shared_ptr<Client> c, ssize_t required_client_id) {
@@ -588,19 +601,13 @@ void Lobby::move_client_to_lobby(std::shared_ptr<Lobby> dest_lobby, std::shared_
 }
 
 std::shared_ptr<Client> Lobby::find_client(const std::string* identifier, uint64_t account_id) {
-  for (size_t x = 0; x < this->max_clients; x++) {
-    auto lc = this->clients[x];
-    if (!lc) {
-      continue;
-    }
+  for (const auto& lc : this->iter_clients()) {
     if (account_id && lc->login && (lc->login->account->account_id == account_id)) {
       return lc;
-    }
-    if (identifier && (lc->character_file()->disp.visual.name.eq(*identifier, lc->language()))) {
+    } else if (identifier && (lc->character_file()->disp.visual.name.eq(*identifier, lc->language()))) {
       return lc;
     }
   }
-
   throw std::out_of_range("client not found");
 }
 
@@ -694,7 +701,7 @@ void Lobby::evict_items_from_floor(uint8_t floor) {
     auto l = this->shared_from_this();
     for (const auto& fi : evicted) {
       for (size_t z = 0; z < 12; z++) {
-        auto lc = this->clients[z];
+        auto& lc = this->clients[z];
         if (lc && fi->visible_to_client(z)) {
           send_destroy_floor_item_to_client(lc, fi->data.id, floor);
         }
@@ -708,10 +715,11 @@ std::shared_ptr<Lobby::FloorItem> Lobby::remove_item(uint8_t floor, uint32_t ite
 }
 
 uint32_t Lobby::generate_item_id(uint8_t client_id) {
-  if (client_id < this->max_clients) {
-    return this->next_item_id_for_client[client_id]++;
-  }
-  return this->next_game_item_id++;
+  return (client_id < this->max_clients) ? (this->next_item_id_for_client[client_id]++) : (this->next_game_item_id++);
+}
+
+uint32_t Lobby::generate_bank_item_id(uint8_t client_id) {
+  return this->next_bank_item_id_for_client.at(client_id)++;
 }
 
 void Lobby::on_item_id_generated_externally(uint32_t item_id) {
@@ -736,23 +744,22 @@ void Lobby::assign_inventory_and_bank_item_ids(std::shared_ptr<Client> c, bool c
 
   if (c->log.info_f("Assigned inventory item IDs{}", consume_ids ? "" : " but did not mark IDs as used")) {
     c->print_inventory();
-    if ((c->version() == Version::BB_V4) && !c->has_overlay()) {
-      auto bank = c->bank_file();
-      if (!bank->items.empty()) {
-        bank->assign_ids(0x99000000 + (c->lobby_client_id << 20));
-        c->log.info_f("Assigned bank item IDs");
-        c->print_bank();
-      } else {
-        c->log.info_f("Bank is empty");
-      }
-    }
+  }
+  if ((c->version() == Version::BB_V4) && !c->has_overlay()) {
+    auto bank = c->bank_file();
+    // This function is called when the player's item IDs are all invalidated (when joining a game or creating an
+    // overlay), so we reset the bank item ID counter since there can't be any conflicts
+    auto& next_bank_item_id = this->next_bank_item_id_for_client.at(c->lobby_client_id);
+    next_bank_item_id = bank->assign_ids(next_bank_item_id);
+    c->log.info_f("Assigned bank item IDs");
+    c->print_bank();
   }
 }
 
 std::unordered_map<uint32_t, std::shared_ptr<Client>> Lobby::clients_by_account_id() const {
   std::unordered_map<uint32_t, std::shared_ptr<Client>> ret;
-  for (auto c : this->clients) {
-    if (c && c->login) {
+  for (const auto& c : this->iter_clients()) {
+    if (c->login) {
       ret.emplace(c->login->account->account_id, c);
     }
   }
@@ -764,12 +771,12 @@ QuestIndex::IncludeCondition Lobby::quest_include_condition() const {
   bool v1_present = this->any_v1_clients_present();
   return [this, num_players, v1_present](std::shared_ptr<const Quest> q) -> QuestIndex::IncludeState {
     bool is_enabled = true;
-    for (const auto& lc : this->clients) {
-      auto this_sh = this->shared_from_this();
-      if (lc && !lc->can_see_quest(q, this_sh, this->event, this->difficulty, num_players, v1_present)) {
+    auto this_sh = this->shared_from_this();
+    for (const auto& lc : this->iter_clients()) {
+      if (!lc->can_see_quest(q, this_sh, this->event, this->difficulty, num_players, v1_present)) {
         return QuestIndex::IncludeState::HIDDEN;
       }
-      if (lc && !lc->can_play_quest(q, this_sh, this->event, this->difficulty, num_players, v1_present)) {
+      if (!lc->can_play_quest(q, this_sh, this->event, this->difficulty, num_players, v1_present)) {
         is_enabled = false;
       }
     }

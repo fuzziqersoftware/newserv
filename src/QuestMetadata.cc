@@ -95,7 +95,7 @@ void QuestMetadata::assert_compatible(const QuestMetadata& other) const {
   if (this->episode != other.episode) {
     throw std::runtime_error(std::format(
         "quest version is in a different episode (existing: {}, new: {})",
-        name_for_episode(this->episode), name_for_episode(other.episode)));
+        phosg::name_for_enum(this->episode), phosg::name_for_enum(other.episode)));
   }
   if (this->allow_start_from_chat_command != other.allow_start_from_chat_command) {
     throw std::runtime_error(std::format(
@@ -168,7 +168,7 @@ void QuestMetadata::assert_compatible(const QuestMetadata& other) const {
   if (this->challenge_difficulty != other.challenge_difficulty) {
     throw std::runtime_error(std::format(
         "quest version has different challenge difficulty (existing: {}, new: {})",
-        name_for_difficulty(this->challenge_difficulty), name_for_difficulty(other.challenge_difficulty)));
+        phosg::name_for_enum(this->challenge_difficulty), phosg::name_for_enum(other.challenge_difficulty)));
   }
   for (size_t z = 0; z < this->floor_assignments.size(); z++) {
     const auto& this_fa = this->floor_assignments[z];
@@ -248,7 +248,7 @@ phosg::JSON QuestMetadata::json() const {
     auto floor = static_cast<uint8_t>((key >> 16) & 0xFF);
     auto enemy_type = static_cast<EnemyType>(key & 0xFFFF);
     auto key_str = std::format(
-        "{}:0x{:02X}:{}", name_for_difficulty(difficulty), floor, phosg::name_for_enum(enemy_type));
+        "{}:0x{:02X}:{}", phosg::name_for_enum(difficulty), floor, phosg::name_for_enum(enemy_type));
     enemy_exp_overrides_json.emplace(key_str, exp_override);
   }
 
@@ -265,14 +265,14 @@ phosg::JSON QuestMetadata::json() const {
   return phosg::JSON::dict({
       {"CategoryID", this->category_id},
       {"QuestNumber", this->quest_number},
-      {"Episode", name_for_episode(this->episode)},
+      {"Episode", phosg::name_for_enum(this->episode)},
       {"FloorAssignments", std::move(floors_json)},
       {"Joinable", this->joinable},
       {"MaxPlayers", this->max_players ? 4 : this->max_players},
       {"BattleRules", this->battle_rules ? this->battle_rules->json() : phosg::JSON(nullptr)},
       {"ChallengeTemplateIndex", (this->challenge_template_index >= 0) ? this->challenge_template_index : phosg::JSON(nullptr)},
       {"ChallengeEXPMultiplier", (this->challenge_exp_multiplier >= 0) ? this->challenge_exp_multiplier : phosg::JSON(nullptr)},
-      {"ChallengeDifficulty", (this->challenge_difficulty != Difficulty::UNKNOWN) ? name_for_difficulty(this->challenge_difficulty) : phosg::JSON(nullptr)},
+      {"ChallengeDifficulty", (this->challenge_difficulty != Difficulty::UNKNOWN) ? phosg::name_for_enum(this->challenge_difficulty) : phosg::JSON(nullptr)},
       {"DescriptionFlag", this->description_flag},
       {"AvailableExpression", this->available_expression ? this->available_expression->str() : phosg::JSON(nullptr)},
       {"EnabledExpression", this->available_expression ? this->available_expression->str() : phosg::JSON(nullptr)},

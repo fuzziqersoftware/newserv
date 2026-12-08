@@ -176,11 +176,9 @@ void Client::set_drop_notification_mode(ItemDropNotificationMode new_mode) {
   }
 }
 
-Client::Client(
-    std::shared_ptr<GameServer> server,
-    std::shared_ptr<Channel> channel,
-    ServerBehavior server_behavior)
+Client::Client(std::shared_ptr<GameServer> server, std::shared_ptr<Channel> channel, ServerBehavior server_behavior)
     : server(server),
+      s(server->get_state()),
       id(next_client_id++),
       log(std::format("[C-{:X}] ", this->id), client_log.min_level),
       channel(channel),
@@ -239,6 +237,20 @@ Client::~Client() {
   this->log.info_f("Deleted");
 }
 
+EventSource Client::ev_source() const {
+  // TODO: It'd be nice to not have to do atomic shared_ptr operations here :|
+  bool has_permanent_account = (this->login && !this->login->account->is_temporary);
+  auto t = has_permanent_account ? this->team() : nullptr;
+  auto l = this->login ? this->lobby.lock() : nullptr;
+  return EventSource{
+      .client_id = this->id,
+      .bb_char_index = this->bb_character_index,
+      .account_id = has_permanent_account ? this->login->account->account_id : 0,
+      .team_id = t ? t->team_id : 0,
+      .lobby_id = l ? l->lobby_id : 0,
+  };
+}
+
 void Client::update_channel_name() {
   std::string default_name = this->channel->default_name();
 
@@ -268,9 +280,8 @@ void Client::reschedule_save_game_data_timer() {
 }
 
 void Client::reschedule_ping_and_timeout_timers() {
-  auto s = this->require_server_state();
   if (!is_patch(this->version())) {
-    this->send_ping_timer.expires_after(std::chrono::microseconds(s->data->client_ping_interval_usecs));
+    this->send_ping_timer.expires_after(std::chrono::microseconds(this->s->data->client_ping_interval_usecs));
     this->send_ping_timer.async_wait([this](std::error_code ec) {
       if (!ec) {
         this->log.info_f("Sending ping command");
@@ -285,7 +296,7 @@ void Client::reschedule_ping_and_timeout_timers() {
     });
   }
 
-  this->idle_timeout_timer.expires_after(std::chrono::microseconds(s->data->client_idle_timeout_usecs));
+  this->idle_timeout_timer.expires_after(std::chrono::microseconds(this->s->data->client_idle_timeout_usecs));
   this->idle_timeout_timer.async_wait([this](std::error_code ec) {
     if (!ec) {
       this->log.info_f("Idle timeout expired");
@@ -297,21 +308,14 @@ void Client::reschedule_ping_and_timeout_timers() {
 void Client::convert_account_to_temporary_if_nte() {
   // If the session is a prototype version and the account was created and we should use a temporary account instead,
   // delete the permanent account and replace it with a temporary account.
-  auto s = this->require_server_state();
-  if (s->data->use_temp_accounts_for_prototypes && this->login->account_was_created && is_any_nte(this->version())) {
+  if (this->s->data->use_temp_accounts_for_prototypes &&
+      this->login->account_was_created &&
+      is_any_nte(this->version())) {
     this->log.info_f("Client is a prototype version and the account was created during this session; converting permanent account to temporary account");
     this->login->account->is_temporary = true;
     this->login->account->delete_file();
     this->login->account_was_created = false;
   }
-}
-
-std::shared_ptr<ServerState> Client::require_server_state() const {
-  auto server = this->server.lock();
-  if (!server) {
-    throw std::logic_error("server is deleted");
-  }
-  return server->get_state();
 }
 
 std::shared_ptr<Lobby> Client::require_lobby() const {
@@ -324,7 +328,7 @@ std::shared_ptr<Lobby> Client::require_lobby() const {
 
 std::shared_ptr<const TeamIndex::Team> Client::team() const {
   if (!this->login) {
-    throw std::logic_error("Client::team called on client with no account");
+    throw std::logic_error("Client::team called on logged-out client");
   }
 
   if (this->login->account->bb_team_id == 0) {
@@ -332,8 +336,7 @@ std::shared_ptr<const TeamIndex::Team> Client::team() const {
   }
 
   auto p = this->character_file(false);
-  auto s = this->require_server_state();
-  auto team = s->team_index->get_by_id(this->login->account->bb_team_id);
+  auto team = this->s->team_index->get_by_id(this->login->account->bb_team_id);
   if (!team) {
     this->log.info_f("Account contains a team ID, but the team does not exist; clearing team ID from account");
     this->login->account->bb_team_id = 0;
@@ -355,7 +358,7 @@ std::shared_ptr<const TeamIndex::Team> Client::team() const {
     std::string name = p->disp.visual.name.decode(this->language());
     if (m.name != name) {
       this->log.info_f("Updating player name in team config");
-      s->team_index->update_member_name(this->login->account->account_id, name);
+      this->s->team_index->update_member_name(this->login->account->account_id, name);
     }
   }
 
@@ -434,32 +437,28 @@ bool Client::can_use_chat_commands() const {
   if (this->login->account->check_flag(Account::Flag::ALWAYS_ENABLE_CHAT_COMMANDS)) {
     return true;
   }
-  return this->require_server_state()->data->enable_chat_commands;
+  return this->s->data->enable_chat_commands;
 }
 
 void Client::set_login(std::shared_ptr<Login> login) {
   this->login = login;
 
-  auto s = this->require_server_state();
-  if (!s->data->allow_same_account_concurrent_logins) {
-    auto it = s->client_for_account.find(login->account->account_id);
-    if ((it != s->client_for_account.end()) && (it->second.get() != this)) {
+  if (!this->s->data->allow_same_account_concurrent_logins) {
+    auto it = this->s->client_for_account.find(login->account->account_id);
+    if ((it != this->s->client_for_account.end()) && (it->second.get() != this)) {
       if (it->second->channel) {
         it->second->channel->disconnect();
       }
-      s->client_for_account.erase(it);
+      this->s->client_for_account.erase(it);
     }
-    s->client_for_account.emplace(this->login->account->account_id, this->shared_from_this());
+    this->s->client_for_account.emplace(this->login->account->account_id, this->shared_from_this());
   }
 
   if (this->log.should_log(phosg::LogLevel::L_INFO)) {
     this->log.info_f("Login: {}", this->login->str());
   }
 
-  send_http_event_notif(s, HTTPEventType::PLAYER_LOGIN, [&]() {
-    return std::make_shared<phosg::JSON>(phosg::JSON::dict(
-        {{"AccountID", this->login->account->account_id}, {"ClientID", this->id}}));
-  });
+  this->s->events.on_player_login(this->ev_source());
 }
 
 // System file
@@ -803,9 +802,8 @@ std::shared_ptr<PlayerBank> Client::bank_file(bool allow_load) {
       }
     }
 
-    auto s = this->require_server_state();
-    this->bank_data->max_items = s->data->bb_max_bank_items;
-    this->bank_data->max_meseta = s->data->bb_max_bank_meseta;
+    this->bank_data->max_items = this->s->data->bb_max_bank_items;
+    this->bank_data->max_meseta = this->s->data->bb_max_bank_meseta;
     this->update_bank_data_after_load(this->bank_data);
   }
   return this->bank_data;
@@ -1007,12 +1005,11 @@ void Client::load_all_files() {
   // guild_card_data are always non-null, but character_data may still be null
   if (!this->system_data) {
     this->system_data = std::make_shared<PSOBBBaseSystemFile>();
-    auto s = this->require_server_state();
-    if (s->data->bb_default_keyboard_config) {
-      this->system_data->key_config = *s->data->bb_default_keyboard_config;
+    if (this->s->data->bb_default_keyboard_config) {
+      this->system_data->key_config = *this->s->data->bb_default_keyboard_config;
     }
-    if (s->data->bb_default_joystick_config) {
-      this->system_data->joystick_config = *s->data->bb_default_joystick_config;
+    if (this->s->data->bb_default_joystick_config) {
+      this->system_data->joystick_config = *this->s->data->bb_default_joystick_config;
     }
     this->log.info_f("Created new system data");
   }
@@ -1021,8 +1018,7 @@ void Client::load_all_files() {
     this->log.info_f("Created new Guild Card data");
   }
 
-  auto s = this->require_server_state();
-  auto stack_limits = s->data->item_stack_limits(this->version());
+  auto stack_limits = this->s->data->item_stack_limits(this->version());
 
   this->blocked_senders.clear();
   for (size_t z = 0; z < this->guild_card_data->blocked_senders.size(); z++) {
@@ -1047,17 +1043,16 @@ void Client::load_all_files() {
 }
 
 void Client::update_character_data_after_load(std::shared_ptr<PSOBBCharacterFile> charfile) {
-  charfile->import_tethealla_material_usage(this->require_server_state()->data->level_table(this->version()));
+  charfile->import_tethealla_material_usage(this->s->data->level_table(this->version()));
 
   Language lang = this->language();
-  this->log.info_f("Overriding language fields in save files with {}", name_for_language(lang));
+  this->log.info_f("Overriding language fields in save files with {}", phosg::name_for_enum(lang));
   charfile->inventory.language = lang;
   charfile->guild_card.language = lang;
 }
 
 void Client::update_bank_data_after_load(std::shared_ptr<PlayerBank> bank) {
-  auto s = this->require_server_state();
-  auto limits = s->data->item_stack_limits(this->version());
+  auto limits = this->s->data->item_stack_limits(this->version());
   for (auto& item : bank->items) {
     if (item.data.is_stackable(*limits)) {
       if (item.data.data1[5] != item.amount) {
@@ -1121,29 +1116,68 @@ void Client::unload_character(bool save) {
   }
 }
 
+void Client::import_challenge_records(const PlayerRecordsChallengeBB& new_records) {
+  auto player = this->character_file(true, false);
+
+  if (this->check_flag(Client::Flag::CHALLENGE_RECORDS_VALID)) {
+    uint16_t old_rank, new_rank;
+
+    old_rank = player->challenge_records.ep1_offline_award_state.maximum_rank.decode();
+    new_rank = new_records.ep1_offline_award_state.maximum_rank.decode();
+    if (old_rank != new_rank) {
+      throw std::runtime_error(std::format(
+          "Episode 1 offline Challenge rank changed during online play (from {} to {})", old_rank, new_rank));
+    }
+
+    old_rank = player->challenge_records.ep2_offline_award_state.maximum_rank.decode();
+    new_rank = new_records.ep2_offline_award_state.maximum_rank.decode();
+    if (old_rank != new_rank) {
+      throw std::runtime_error(std::format(
+          "Episode 2 offline Challenge rank changed during online play (from {} to {})", old_rank, new_rank));
+    }
+
+    old_rank = player->challenge_records.ep1_online_award_state.maximum_rank.decode(0);
+    new_rank = new_records.ep1_online_award_state.maximum_rank.decode();
+    if ((old_rank <= 3) && (new_rank <= 3) && (new_rank > old_rank)) {
+      // new_rank is in [1, 3] since 0 means no rank
+      this->s->events.on_challenge_rank(this->ev_source(), Episode::EP1, new_rank - 1);
+    }
+
+    old_rank = player->challenge_records.ep2_online_award_state.maximum_rank.decode(0);
+    new_rank = new_records.ep2_online_award_state.maximum_rank.decode();
+    if ((old_rank <= 3) && (new_rank <= 3) && (new_rank > old_rank)) {
+      // new_rank is in [1, 3] since 0 means no rank
+      this->s->events.on_challenge_rank(this->ev_source(), Episode::EP2, new_rank - 1);
+    }
+
+  } else {
+    this->set_flag(Client::Flag::CHALLENGE_RECORDS_VALID);
+  }
+
+  player->challenge_records = new_records;
+}
+
 void Client::print_inventory() const {
-  auto s = this->require_server_state();
   auto p = this->character_file();
   this->log.info_f("[PlayerInventory] Meseta: {}", p->disp.stats.meseta);
   this->log.info_f("[PlayerInventory] {} items", p->inventory.num_items);
   for (size_t x = 0; x < p->inventory.num_items; x++) {
     const auto& item = p->inventory.items[x];
     auto hex = item.data.hex();
-    auto name = s->data->describe_item(this->version(), item.data);
+    auto name = this->s->data->describe_item(this->version(), item.data);
     this->log.info_f("[PlayerInventory]   {:2}: [+{:08X}] {} ({})", x, item.flags, hex, name);
   }
 }
 
 void Client::print_bank() const {
   if (this->bank_data) {
-    auto s = this->require_server_state();
     this->log.info_f("[PlayerBank] Meseta: {}", this->bank_data->meseta);
     this->log.info_f("[PlayerBank] {} items", this->bank_data->items.size());
     for (size_t x = 0; x < this->bank_data->items.size(); x++) {
       const auto& item = this->bank_data->items[x];
       const char* present_token = item.present ? "" : " (missing present flag)";
       auto hex = item.data.hex();
-      auto name = s->data->describe_item(this->version(), item.data);
+      auto name = this->s->data->describe_item(this->version(), item.data);
       this->log.info_f("[PlayerBank]   {:3}: {} ({}) (x{}){}", x, hex, name, item.amount, present_token);
     }
   } else {

@@ -30,6 +30,19 @@ public:
       bool operator==(const Range& other) const = default;
       bool operator!=(const Range& other) const = default;
 
+      phosg::JSON json() const {
+        return (this->min == this->max) ? phosg::JSON{this->min} : phosg::JSON::list({this->min, this->max});
+      }
+      static inline Range<IntT> from_json(const phosg::JSON& json) {
+        if (json.is_int()) {
+          IntT v = json.as_int();
+          return Range<IntT>{v, v};
+        } else {
+          auto [min, max] = json.as<std::pair<IntT, IntT>>();
+          return Range<IntT>(min, max);
+        }
+      }
+
       inline bool empty() const {
         return ((this->min | this->max) == 0);
       }

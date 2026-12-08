@@ -364,7 +364,7 @@ void TeamIndex::add_member(uint32_t team_id, uint32_t account_id, const std::str
   team->save_config();
 }
 
-void TeamIndex::remove_member(uint32_t team_id, uint32_t account_id) {
+bool TeamIndex::remove_member(uint32_t team_id, uint32_t account_id) {
   auto team_it = this->account_id_to_team.find(account_id);
   if (team_it == this->account_id_to_team.end()) {
     throw std::runtime_error("client is not in any team");
@@ -377,8 +377,10 @@ void TeamIndex::remove_member(uint32_t team_id, uint32_t account_id) {
   team->members.erase(account_id);
   if (team->members.empty()) {
     this->disband(team->team_id);
+    return true;
   } else {
     team->save_config();
+    return false;
   }
 }
 

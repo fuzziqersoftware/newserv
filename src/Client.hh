@@ -11,6 +11,7 @@
 #include "CommandFormats.hh"
 #include "Episode3/BattleRecord.hh"
 #include "Episode3/Tournament.hh"
+#include "GameEventReporter.hh"
 #include "PSOEncryption.hh"
 #include "PSOProtocol.hh"
 #include "PatchFileIndex.hh"
@@ -74,6 +75,7 @@ public:
     SWITCH_ASSIST_ENABLED                      = 0x0000000008000000,
     IS_CLIENT_CUSTOMIZATION                    = 0x0000000010000000,
     EP3_ALLOW_6xBC                             = 0x0000000020000000,
+    CHALLENGE_RECORDS_VALID                    = 0x0000400000000000,
 
     // Cheat mode and option flags
     INFINITE_HP_ENABLED                        = 0x0000000040000000,
@@ -105,6 +107,7 @@ public:
   static constexpr uint64_t DEFAULT_FLAGS = static_cast<uint64_t>(Flag::PROXY_CHAT_COMMANDS_ENABLED);
 
   std::weak_ptr<GameServer> server;
+  ServerState* s;
   uint64_t id;
   phosg::PrefixedLogger log;
 
@@ -160,6 +163,8 @@ public:
   uint8_t lobby_client_id = 0;
   uint8_t lobby_arrow_color = 0;
   int64_t preferred_lobby_id = -1; // <0 = none chosen
+  int64_t battle_score = -0x8000000000000000LL; // Unly valid during COLLECTING_RESULTS; < -0x80000000 = not yet known
+  uint8_t battle_team_id = 0;
 
   asio::steady_timer save_game_data_timer;
   asio::steady_timer send_ping_timer;
@@ -222,6 +227,8 @@ public:
   Client(std::shared_ptr<GameServer> server, std::shared_ptr<Channel> channel, ServerBehavior server_behavior);
   ~Client();
 
+  EventSource ev_source() const;
+
   void update_channel_name();
 
   void reschedule_save_game_data_timer();
@@ -263,7 +270,6 @@ public:
 
   void convert_account_to_temporary_if_nte();
 
-  std::shared_ptr<ServerState> require_server_state() const;
   std::shared_ptr<Lobby> require_lobby() const;
 
   std::shared_ptr<const TeamIndex::Team> team() const;
@@ -349,6 +355,8 @@ public:
   void load_backup_character(uint32_t account_id, size_t index);
   std::shared_ptr<PSOGCEp3CharacterFile::Character> load_ep3_backup_character(uint32_t account_id, size_t index);
   void unload_character(bool save);
+
+  void import_challenge_records(const PlayerRecordsChallengeBB& new_records);
 
   void print_inventory() const;
   void print_bank() const;

@@ -35,7 +35,10 @@ void BMLArchive::load_t() {
 
   const auto& header = r.get<BMLHeaderT<BE>>();
 
-  size_t offset = 0x800;
+  size_t offset = (sizeof(header) + (header.num_entries * sizeof(header)) + 0x7FF) & (~0x7FF);
+  if (offset > this->data->size()) {
+    throw std::runtime_error("BML header extends beyond end of data");
+  }
   while (this->entries.size() < header.num_entries) {
     const auto& entry = r.get<BMLHeaderEntryT<BE>>();
 

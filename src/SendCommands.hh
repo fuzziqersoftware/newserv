@@ -88,9 +88,9 @@ inline void send_command(std::shared_ptr<Lobby> l, uint16_t command, uint32_t fl
   send_command(l, command, flag, nullptr, 0);
 }
 
-void send_command(std::shared_ptr<ServerState> s, uint16_t command, uint32_t flag, const void* data, size_t size);
+void send_command(ServerState* s, uint16_t command, uint32_t flag, const void* data, size_t size);
 
-inline void send_command(std::shared_ptr<ServerState> s, uint16_t command, uint32_t flag) {
+inline void send_command(ServerState* s, uint16_t command, uint32_t flag) {
   send_command(s, command, flag, nullptr, 0);
 }
 
@@ -210,13 +210,13 @@ void send_ship_info(std::shared_ptr<Channel> ch, const std::string& text);
 void send_text_message(std::shared_ptr<Channel> ch, const std::string& text);
 void send_text_message(std::shared_ptr<Client> c, const std::string& text);
 void send_text_message(std::shared_ptr<Lobby> l, const std::string& text);
-void send_text_message(std::shared_ptr<ServerState> s, const std::string& text);
+void send_text_message(ServerState* s, const std::string& text);
 void send_scrolling_message_bb(std::shared_ptr<Client> c, const std::string& text);
 void send_text_or_scrolling_message(std::shared_ptr<Client> c, const std::string& text, const std::string& scrolling);
 void send_text_or_scrolling_message(
     std::shared_ptr<Lobby> l, std::shared_ptr<Client> exclude_c, const std::string& text, const std::string& scrolling);
 void send_text_or_scrolling_message(
-    std::shared_ptr<ServerState> s, const std::string& text, const std::string& scrolling);
+    ServerState* s, const std::string& text, const std::string& scrolling);
 
 std::string prepare_chat_data(
     Version version,
@@ -239,7 +239,7 @@ void send_chat_message(
 void send_simple_mail(
     std::shared_ptr<Client> c, uint32_t from_guild_card_number, const std::string& from_name, const std::string& text);
 void send_simple_mail(
-    std::shared_ptr<ServerState> s,
+    ServerState* s,
     uint32_t from_guild_card_number,
     const std::string& from_name,
     const std::string& text);
@@ -250,11 +250,11 @@ void send_text_message_fmt(TargetT& t, std::format_string<ArgTs...> fmt, ArgTs&&
 }
 
 template <typename... ArgTs>
-void send_ep3_text_message_fmt(std::shared_ptr<ServerState> s, std::format_string<ArgTs...> fmt, ArgTs&&... args) {
+void send_ep3_text_message_fmt(ServerState* s, std::format_string<ArgTs...> fmt, ArgTs&&... args) {
   std::string msg = std::format(std::forward<std::format_string<ArgTs...>>(fmt), std::forward<ArgTs>(args)...);
   for (auto& it : s->id_to_lobby) {
-    for (auto& c : it.second->clients) {
-      if (c && is_ep3(c->version())) {
+    for (auto& c : it.second->iter_clients()) {
+      if (is_ep3(c->version())) {
         send_text_message(c, msg);
       }
     }
@@ -369,10 +369,10 @@ void send_game_object_state(std::shared_ptr<Client> c);
 void send_game_set_state(std::shared_ptr<Client> c);
 void send_game_flag_state(std::shared_ptr<Client> c);
 void send_game_player_state(std::shared_ptr<Client> to_c, std::shared_ptr<Client> from_c, bool apply_overrides);
-void send_drop_item_to_channel(std::shared_ptr<ServerState> s, std::shared_ptr<Channel> ch, const ItemData& item,
+void send_drop_item_to_channel(ServerState* s, std::shared_ptr<Channel> ch, const ItemData& item,
     uint8_t source_type, uint8_t floor, const VectorXZF& pos, uint16_t entity_index);
 void send_drop_stacked_item_to_channel(
-    std::shared_ptr<ServerState> s, std::shared_ptr<Channel> ch, const ItemData& item, uint8_t floor, const VectorXZF& pos);
+    ServerState* s, std::shared_ptr<Channel> ch, const ItemData& item, uint8_t floor, const VectorXZF& pos);
 void send_drop_stacked_item_to_lobby(
     std::shared_ptr<Lobby> l, const ItemData& item, uint8_t floor, const VectorXZF& pos);
 void send_pick_up_item_to_client(std::shared_ptr<Client> c, uint8_t client_id, uint32_t id, uint8_t floor);
@@ -454,7 +454,7 @@ void send_server_time(std::shared_ptr<Client> c);
 
 void send_change_event(std::shared_ptr<Client> c, uint8_t new_event);
 void send_change_event(std::shared_ptr<Lobby> l, uint8_t new_event);
-void send_change_event(std::shared_ptr<ServerState> s, uint8_t new_event);
+void send_change_event(ServerState* s, uint8_t new_event);
 
 void send_update_team_membership(std::shared_ptr<Client> c); // 12EA
 void send_update_team_metadata_for_client(std::shared_ptr<Client> c); // 15EA (to all clients in lobby, with only c's data)
@@ -475,7 +475,7 @@ enum TeamMetadataChange : uint8_t {
   TEAM_DISBANDED = 0xFF,
 };
 void send_team_metadata_change_notifications(
-    std::shared_ptr<ServerState> s,
+    ServerState* s,
     std::shared_ptr<const TeamIndex::Team> team,
     uint32_t changed_member_account_id,
     uint8_t what);

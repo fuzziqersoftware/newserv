@@ -2441,7 +2441,8 @@ std::vector<QuestOpcodeIndex::OpcodeDefinition> QuestOpcodeIndex::create_default
   add_opcode(0xF93C, {"wrap_item_with_color", "item_packing2"},
       {i32_item_id, Arg(T::I32, "present_color")}, F_V3_V4 | F_ARGS);
 
-  // Returns the local player's language setting. For values, see name_for_language in StaticGameData.cc.
+  // Returns the local player's language setting. For values, see the Language specialization of phosg::name_for_enum
+  // in StaticGameData.cc.
   add_opcode(0xF93D, {"get_lang_setting", "get_lang_setting?"}, {w_dest_reg}, F_V3_V4 | F_ARGS);
 
   // Sets some values to be sent to the server with send_statistic. If prepare_statistic is not used, stat_id defaults
@@ -4087,7 +4088,7 @@ AssembledQuestScript assemble_quest_script(
           }
           ret.meta.language = language_for_char(code[0]);
         } else if (line.text.starts_with(".episode ")) {
-          ret.meta.episode = episode_for_name(line.text.substr(9));
+          ret.meta.episode = phosg::enum_for_name<Episode>(line.text.substr(9));
         } else if (line.text.starts_with(".max_players ")) {
           ret.meta.max_players = stoul(line.text.substr(12), nullptr, 0);
         } else if (line.text.starts_with(".joinable")) {

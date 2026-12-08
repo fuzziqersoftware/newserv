@@ -1646,7 +1646,7 @@ Action a_disassemble_quest_script(
         map_file = std::make_shared<MapFile>(map_data);
       }
       const auto& language_str = args.get<std::string>("language");
-      Language language = language_str.empty() ? Language::ENGLISH : language_for_name(language_str);
+      Language language = language_str.empty() ? Language::ENGLISH : phosg::enum_for_name<Language>(language_str);
       bool reassembly_mode = args.get<bool>("reassembly");
       bool use_qedit_names = args.get<bool>("qedit");
       std::string result = disassemble_quest_script(
@@ -2279,7 +2279,7 @@ Action a_convert_rare_item_set(
               }
               auto item_name_index = di->item_name_index(cli_version);
               std::string data = rs->serialize_html(mode, episode, difficulty, item_name_index, di->common_item_set(cli_version, nullptr));
-              std::string out_filename = output_filename.substr(0, output_filename.size() - 5) + "." + name_for_mode(mode) + "." + abbreviation_for_episode(episode) + "." + abbreviation_for_difficulty(difficulty) + output_filename.substr(output_filename.size() - 5);
+              std::string out_filename = output_filename.substr(0, output_filename.size() - 5) + "." + phosg::name_for_enum(mode) + "." + abbreviation_for_episode(episode) + "." + abbreviation_for_difficulty(difficulty) + output_filename.substr(output_filename.size() - 5);
               phosg::save_file(out_filename, data);
               phosg::log_info_f("... {}", out_filename);
             }
@@ -3995,7 +3995,7 @@ Action a_check_quests(
                   stdout, dat.data(), dat.size(), serialized.data(), serialized.size(), isatty(fileno(stdout)));
               phosg::log_info_f("... {} {} {} ({}) MAP FAILED",
                   phosg::name_for_enum(vq->meta.version),
-                  name_for_language(vq->meta.language),
+                  phosg::name_for_enum(vq->meta.language),
                   vq->dat_filename(),
                   vq->meta.name);
               throw std::runtime_error("re-serialized map file differs from original");
@@ -4005,7 +4005,7 @@ Action a_check_quests(
             std::lock_guard g(output_lock);
             phosg::log_info_f("... {} {} {} ({}) MAP OK ({})",
                 phosg::name_for_enum(vq->meta.version),
-                name_for_language(vq->meta.language),
+                phosg::name_for_enum(vq->meta.language),
                 vq->dat_filename(),
                 vq->meta.name,
                 phosg::format_duration(end_time - start_time));
@@ -4039,11 +4039,11 @@ Action a_check_quests(
               }
               if (assembled.meta.language != vq->meta.language) {
                 throw std::runtime_error(std::format("Reassembled quest language ({}) does not match original ({})",
-                    name_for_language(assembled.meta.language), name_for_language(vq->meta.language)));
+                    phosg::name_for_enum(assembled.meta.language), phosg::name_for_enum(vq->meta.language)));
               }
               if (assembled.meta.episode != vq->meta.episode) {
                 throw std::runtime_error(std::format("Reassembled quest episode ({}) does not match original ({})",
-                    name_for_episode(assembled.meta.episode), name_for_episode(vq->meta.episode)));
+                    phosg::name_for_enum(assembled.meta.episode), phosg::name_for_enum(vq->meta.episode)));
               }
               if (assembled.meta.joinable != vq->meta.joinable) {
                 throw std::runtime_error(std::format("Reassembled quest joinable ({}) does not match original ({})",
@@ -4075,7 +4075,10 @@ Action a_check_quests(
                 phosg::log_error_f("================ BINDIFF:");
                 phosg::print_binary_diff(stderr, bin.data(), bin.size(), assembled.data.data(), assembled.data.size(), isatty(fileno(stderr)), 3, 0);
               }
-              phosg::log_info_f("... {} {} {} ({}) SCRIPT FAILED", phosg::name_for_enum(vq->meta.version), name_for_language(vq->meta.language), vq->bin_filename(), vq->meta.name);
+              phosg::log_info_f("... {} {} {} ({}) SCRIPT FAILED",
+                  phosg::name_for_enum(vq->meta.version),
+                  phosg::name_for_enum(vq->meta.language),
+                  vq->bin_filename(), vq->meta.name);
               throw;
             }
             uint64_t end_time = phosg::now();
@@ -4083,7 +4086,7 @@ Action a_check_quests(
             std::lock_guard g(output_lock);
             phosg::log_info_f("... {} {} {} ({}) SCRIPT OK ({})",
                 phosg::name_for_enum(vq->meta.version),
-                name_for_language(vq->meta.language),
+                phosg::name_for_enum(vq->meta.language),
                 vq->bin_filename(),
                 vq->meta.name,
                 phosg::format_duration(end_time - start_time));
@@ -4546,11 +4549,12 @@ Action a_run_server_replay_log(
       std::shared_ptr<ServerShell> shell;
       std::shared_ptr<SignalWatcher> signal_watcher;
       std::map<std::string, std::shared_ptr<ReplaySession>> replay_sessions;
-      size_t completed_replay_count = 0;
+      size_t succeeded_replay_count = 0;
+      size_t failed_replay_count = 0;
 
       auto run_replay = [&](const std::string& log_filename) -> asio::awaitable<void> {
         auto replay_state = state->clone_shared();
-        replay_state->game_server = std::make_shared<GameServer>(replay_state);
+        replay_state->game_server = std::make_shared<GameServer>(replay_state.get());
 
         phosg::log_info_f("[Replay] Loading {}", log_filename);
         auto log_f = phosg::fopen_unique(log_filename, "rt");
@@ -4560,13 +4564,16 @@ Action a_run_server_replay_log(
         phosg::log_info_f("[Replay] {} ...", log_filename);
         co_await replay_session->run();
         if (!replay_session->failure_str().empty()) {
+          failed_replay_count++;
           phosg::log_error_f("[Replay] {} failed:\n{}", log_filename, replay_session->failure_str());
         } else {
+          succeeded_replay_count++;
           phosg::log_info_f("[Replay] {} OK", log_filename);
         }
+        phosg::log_info_f("[Replay] {} succeeded / {} failed / {} total",
+            succeeded_replay_count, failed_replay_count, replay_sessions.size());
 
-        completed_replay_count++;
-        if (completed_replay_count == replay_log_filenames.size()) {
+        if ((succeeded_replay_count + failed_replay_count) == replay_log_filenames.size()) {
           phosg::log_info_f("[Replay] All replays complete; exiting");
           state->io_context->stop();
         }
@@ -4593,7 +4600,7 @@ Action a_run_server_replay_log(
       if (!replay_log_filenames.empty()) {
         // TODO: Do this properly via a config option, you lazy bum
         state->data->dol_file_index = std::make_shared<DOLFileIndex>();
-        state->game_server = std::make_shared<GameServer>(state);
+        state->game_server = std::make_shared<GameServer>(state.get());
 
         if (args.get<bool>("parallel")) {
           for (const auto& log_filename : replay_log_filenames) {
@@ -4615,7 +4622,7 @@ Action a_run_server_replay_log(
           } else {
             config_log.info_f("Starting DNS server on port {}", state->data->dns_server_port);
           }
-          state->dns_server = std::make_shared<DNSServer>(state);
+          state->dns_server = std::make_shared<DNSServer>(state.get());
           state->dns_server->listen(state->data->dns_server_addr, state->data->dns_server_port);
         } else {
           config_log.info_f("DNS server is disabled");
@@ -4625,7 +4632,7 @@ Action a_run_server_replay_log(
         for (const auto& [_, pc] : state->data->name_to_port_config) {
           if (!state->game_server.get()) {
             config_log.info_f("Starting game server");
-            state->game_server = std::make_shared<GameServer>(state);
+            state->game_server = std::make_shared<GameServer>(state.get());
           }
           std::string spec = std::format("TG-{}-{}-{}-{}",
               pc.port, phosg::name_for_enum(pc.version), pc.name, phosg::name_for_enum(pc.behavior));
@@ -4636,7 +4643,7 @@ Action a_run_server_replay_log(
             !state->data->ppp_stack_addresses.empty() ||
             !state->data->ppp_raw_addresses.empty()) {
           config_log.info_f("Starting IP/PPP stack simulator");
-          state->ip_stack_simulator = std::make_shared<IPStackSimulator>(state);
+          state->ip_stack_simulator = std::make_shared<IPStackSimulator>(state.get());
           for (const auto& it : state->data->ip_stack_addresses) {
             auto netloc = phosg::parse_netloc(it);
             std::string spec = (netloc.second == 0) ? ("T-IPS-" + netloc.first) : std::format("T-IPS-{}", netloc.second);
@@ -4684,16 +4691,21 @@ Action a_run_server_replay_log(
 
         if (!state->data->http_addresses.empty()) {
           config_log.info_f("Starting API HTTP server");
-          state->http_server = std::make_shared<HTTPServer>(state);
+          state->http_server = std::make_shared<HTTPServer>(state.get());
           for (const auto& it : state->data->http_addresses) {
             auto netloc = phosg::parse_netloc(it);
             state->http_server->listen(netloc.first, netloc.second);
           }
         }
 
+        if (replay_sessions.empty()) {
+          state->events.start(
+              state->io_context, state->http_server, state->data->max_event_log_file_size, state->data->persist_stats);
+        }
+
 #ifndef PHOSG_WINDOWS
         config_log.info_f("Enabling signal watcher");
-        signal_watcher = std::make_shared<SignalWatcher>(state);
+        signal_watcher = std::make_shared<SignalWatcher>(state.get());
 #endif
       }
 
@@ -4718,7 +4730,7 @@ Action a_run_server_replay_log(
 
       config_log.info_f("Ready");
       if (should_run_shell) {
-        shell = std::make_shared<ServerShell>(state);
+        shell = std::make_shared<ServerShell>(state.get());
       }
 
       state->io_context->run();

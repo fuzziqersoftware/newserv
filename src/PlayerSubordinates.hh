@@ -627,7 +627,7 @@ struct PlayerLobbyDataBB {
 template <bool BE>
 struct ChallengeAwardStateT {
   U32T<BE> rank_award_flags = 0;
-  ChallengeTimeT<BE> maximum_rank;
+  ChallengeTimeT<BE> maximum_rank; // 0 = none, 1 = B, 2 = A, 3 = S
 
   operator ChallengeAwardStateT<!BE>() const {
     ChallengeAwardStateT<!BE> ret;
@@ -642,11 +642,16 @@ using ChallengeAwardStateBE = ChallengeAwardStateT<true>;
 template <TextEncoding UnencryptedEncoding, TextEncoding EncryptedEncoding>
 struct PlayerRecordsChallengeDCPCT {
   /* DC:PC */
-  /* 00:00 */ le_uint16_t title_color = 0x7FFF;
-  /* 02:02 */ parray<uint8_t, 2> unknown_u0;
+  /* 00:00 */ parray<uint8_t, 2> unknown_u0;
+  /* 02:02 */ le_uint16_t title_color = 0x7FFF;
   /* 04:04 */ pstring<EncryptedEncoding, 0x0C> rank_title;
-  /* 10:1C */ parray<ChallengeTimeT<false>, 9> times_ep1_online; // TODO: This might be offline times
-  /* 34:40 */ uint8_t grave_stage_num = 0;
+  /* 10:1C */ le_uint32_t rank_award_flags = 0;
+  /* 14:20 */ ChallengeTimeT<false> extra_stage_index;
+  /* 18:24 */ ChallengeTimeT<false> maximum_rank; // 0 = none, 1 = B, 2 = A, 3 = S
+  /* 1C:28 */ parray<uint8_t, 0x14> unknown_a1; // Possibly actually unused?
+  /* 30:3C */ uint8_t grave_stage_num = 0; // 0-8 = C1-C9, 9 = extra stage
+  /* 31:3D */ uint8_t grave_extra_stage_index = 0; // Used when grave_stage_num is 9
+  /* 32:3E */ parray<uint8_t, 3> unknown_g0; // Possibly actually unused
   /* 35:41 */ uint8_t grave_floor = 0;
   /* 36:42 */ le_uint16_t grave_deaths = 0;
   // grave_time is encoded with the following bit fields:
@@ -663,8 +668,8 @@ struct PlayerRecordsChallengeDCPCT {
   /* 48:54 */ le_float grave_z = 0.0f;
   /* 4C:58 */ pstring<UnencryptedEncoding, 0x14> grave_team;
   /* 60:80 */ pstring<UnencryptedEncoding, 0x18> grave_message;
-  /* 78:B0 */ parray<ChallengeTimeT<false>, 9> times_ep1_offline; // TODO: This might be online times
-  /* 9C:D4 */ parray<uint8_t, 4> unknown_l4;
+  /* 78:B0 */ parray<ChallengeTimeT<false>, 9> times_ep1_online;
+  /* 9C:D4 */ ChallengeTimeT<false> extra_stage_time;
   /* A0:D8 */
 } __attribute__((packed));
 using PlayerRecordsChallengeDC = PlayerRecordsChallengeDCPCT<TextEncoding::ASCII, TextEncoding::CHALLENGE8>;
@@ -676,16 +681,16 @@ template <bool BE>
 struct PlayerRecordsChallengeV3T {
   // Offsets are (1) relative to start of C5 entry, and (2) relative to start of save file structure
   /* 0000:001C */ U16T<BE> title_color = 0x7FFF; // XRGB1555
-  /* 0002:001E */ parray<uint8_t, 2> unknown_u0;
+  /* 0002:001E */ parray<uint8_t, 2> unknown_u0; // Probably actually unused
   /* 0004:0020 */ parray<ChallengeTimeT<BE>, 9> times_ep1_online;
   /* 0028:0044 */ parray<ChallengeTimeT<BE>, 5> times_ep2_online;
   /* 003C:0058 */ parray<ChallengeTimeT<BE>, 9> times_ep1_offline;
   /* 0060:007C */ uint8_t online_grave_challenge_type = 0; // 0 = Ep1, 1 = Ep2, 2 = offline Ep1 (used below, not here)
   /* 0061:007D */ uint8_t online_grave_stage_num = 0;
   /* 0062:007E */ uint8_t online_grave_floor = 0;
-  /* 0063:007F */ uint8_t unknown_g0 = 0;
+  /* 0063:007F */ uint8_t unknown_g0 = 0; // Probably actually unused
   /* 0064:0080 */ U16T<BE> online_grave_deaths = 0;
-  /* 0066:0082 */ parray<uint8_t, 2> unknown_u4;
+  /* 0066:0082 */ parray<uint8_t, 2> unknown_u4; // Probably actually unused
   /* 0068:0084 */ U32T<BE> online_grave_time = 0; // Encoded as in PlayerRecordsChallengeDCPC
   /* 006C:0088 */ U32T<BE> online_grave_defeated_by_enemy_rt_index = 0;
   /* 0070:008C */ F32T<BE> online_grave_x = 0.0f;
@@ -711,13 +716,14 @@ struct PlayerRecordsChallengeV3T {
   //   Ends with ":LORD" => rising yellow sparkles
   //   Ends with ":CHAMP" => green circle
   /* 00D8:00F4 */ pstring<TextEncoding::CHALLENGE8, 0x0C> rank_title;
-  /* 00E4:0100 */ parray<uint8_t, 0x1C> unknown_l7;
+  /* 00E4:0100 */ ChallengeAwardStateT<BE> ep2_offline_award_state; // Plus only
+  /* 00EC:0108 */ parray<ChallengeTimeT<BE>, 5> times_ep2_offline; // Plus only
   /* 0100:011C */
 } __packed_ws_be__(PlayerRecordsChallengeV3T, 0x100);
 using PlayerRecordsChallengeV3 = PlayerRecordsChallengeV3T<false>;
 using PlayerRecordsChallengeV3BE = PlayerRecordsChallengeV3T<true>;
 
-struct PlayerRecordsChallengeEp3 {
+struct PlayerRecordsChallengeEp3BE {
   /* 00:1C */ be_uint16_t title_color = 0x7FFF; // XRGB1555
   /* 02:1E */ parray<uint8_t, 2> unknown_u0;
   /* 04:20 */ parray<ChallengeTimeT<true>, 9> times_ep1_online;
@@ -747,7 +753,7 @@ struct PlayerRecordsChallengeEp3 {
   /* C8:E4 */ ChallengeAwardStateT<true> ep2_online_award_state;
   /* D0:EC */ ChallengeAwardStateT<true> ep1_offline_award_state;
   /* D8:F4 */
-} __packed_ws__(PlayerRecordsChallengeEp3, 0xD8);
+} __packed_ws__(PlayerRecordsChallengeEp3BE, 0xD8);
 
 struct PlayerRecordsChallengeBB {
   /* 0000 */ le_uint16_t title_color = 0x7FFF; // XRGB1555
@@ -779,7 +785,9 @@ struct PlayerRecordsChallengeBB {
   /* 00FC */ ChallengeAwardStateT<false> ep2_online_award_state;
   /* 0104 */ ChallengeAwardStateT<false> ep1_offline_award_state;
   /* 010C */ pstring<TextEncoding::CHALLENGE16, 0x0C> rank_title;
-  /* 0124 */ parray<uint8_t, 0x1C> unknown_l7;
+  /* 0124 */ ChallengeAwardStateT<false> ep2_offline_award_state;
+  /* 012C */ parray<ChallengeTimeT<false>, 5> times_ep2_offline;
+
   /* 0140 */
 
   PlayerRecordsChallengeBB() = default;
@@ -813,8 +821,8 @@ struct PlayerRecordsChallengeBB {
         offline_grave_x(0),
         offline_grave_y(0),
         offline_grave_z(0),
-        rank_title(rec.rank_title.decode(), Language::ENGLISH),
-        unknown_l7(0) {}
+        ep1_online_award_state{rec.rank_award_flags, rec.maximum_rank},
+        rank_title(rec.rank_title.decode(), Language::ENGLISH) {}
 
   template <bool BE>
   PlayerRecordsChallengeBB(const PlayerRecordsChallengeV3T<BE>& rec)
@@ -847,7 +855,8 @@ struct PlayerRecordsChallengeBB {
         ep2_online_award_state(rec.ep2_online_award_state),
         ep1_offline_award_state(rec.ep1_offline_award_state),
         rank_title(rec.rank_title.decode(), Language::ENGLISH),
-        unknown_l7(rec.unknown_l7) {}
+        ep2_offline_award_state(rec.ep2_offline_award_state),
+        times_ep2_offline(rec.times_ep2_offline) {}
 
   template <TextEncoding UnencryptedEncoding, TextEncoding EncryptedEncoding>
   operator PlayerRecordsChallengeDCPCT<UnencryptedEncoding, EncryptedEncoding>() const {
@@ -855,6 +864,8 @@ struct PlayerRecordsChallengeBB {
     ret.title_color = this->title_color;
     ret.unknown_u0 = this->unknown_u0;
     ret.rank_title.encode(this->rank_title.decode());
+    ret.rank_award_flags = this->ep1_online_award_state.rank_award_flags;
+    ret.maximum_rank = this->ep1_online_award_state.maximum_rank;
     ret.times_ep1_online = this->times_ep1_online;
     if (this->online_grave_challenge_type == 0) {
       ret.grave_stage_num = this->online_grave_stage_num;
@@ -879,8 +890,6 @@ struct PlayerRecordsChallengeBB {
       ret.grave_team.clear();
       ret.grave_message.clear();
     }
-    ret.times_ep1_offline = this->times_ep1_offline;
-    ret.unknown_l4.clear(0);
     return ret;
   }
   template <bool BE>
@@ -915,7 +924,8 @@ struct PlayerRecordsChallengeBB {
     ret.ep2_online_award_state = this->ep2_online_award_state;
     ret.ep1_offline_award_state = this->ep1_offline_award_state;
     ret.rank_title.encode(this->rank_title.decode(), Language::ENGLISH);
-    ret.unknown_l7 = this->unknown_l7;
+    ret.ep2_offline_award_state = this->ep2_offline_award_state;
+    ret.times_ep2_offline = this->times_ep2_offline;
     return ret;
   }
 } __packed_ws__(PlayerRecordsChallengeBB, 0x140);
