@@ -233,8 +233,8 @@ bulclaw_hp_patch_end:
 bulclaw_hp_patch_start:
   mov       esi, [eax + 0x28]
   mov       [ecx + 0x28], esi
-  mov       eax, dword [ebp + 0x20]
-  mov       word [ecx + 0x334], ax
+  mov       esi, [ebp + 0x20]
+  mov       [ecx + 0x334], si
 bulclaw_hp_patch_end:
 
 
