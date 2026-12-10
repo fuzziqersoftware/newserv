@@ -1182,10 +1182,16 @@ void prs_disassemble(FILE* stream, std::string_view data) {
   return prs_disassemble(stream, data.data(), data.size());
 }
 
-// BC0 is a compression algorithm fairly similar to PRS, but with a simpler set of commands. Like PRS, there is a
-// control stream, indicating when to copy a literal byte from the input and when to copy from a backreference; unlike
-// PRS, there is only one type of backreference. Also, there is no stop opcode; the decompressor simply stops when
-// there are no more input bytes to read.
+// The algorithm we call BC0 in newserv turns out to be identical to Haruhiko Okumura's implementation of LZSS in 1989,
+// though I didn't know this at the time I reverse-engineered it from the PSO client. The original implementation can
+// be seen at https://github.com/luikore/lzss/blob/master/src/lzss.c, which closely matches Sega's compressor and
+// decompressor implementations. newserv's decompressor is based on Sega's (and hence on Okumura's), but the
+// compressors implemented here are original.
+
+// Like PRS, BC0 has a control stream, indicating when to copy a literal byte from the input and when to copy from a
+// backreference; unlike PRS, there is only one type of backreference, and the backreference offset is relative to the
+// memo window instead of directly relative to the write offset. Also, there is no stop opcode; the decompressor simply
+// stops when there are no more input bytes to read.
 
 struct BC0PathNode {
   uint16_t memo_offset = 0;
