@@ -2022,7 +2022,7 @@ static void on_create_inventory_item_t(std::shared_ptr<Client> c, SubcommandMess
           c->lobby_client_id, item.id, name, cmd.header.client_id);
     }
 
-  } else {
+  } else if (c->version() != Version::BB_V4) {
     c->character_file()->add_item(item, *c->s->data->item_stack_limits(c->version()));
 
     if (l->log.should_log(phosg::LogLevel::L_INFO)) {
@@ -2030,6 +2030,9 @@ static void on_create_inventory_item_t(std::shared_ptr<Client> c, SubcommandMess
       l->log.info_f("Player {} created inventory item {:08X} ({})", c->lobby_client_id, item.id, name);
       c->print_inventory();
     }
+
+  } else {
+    throw std::runtime_error("BB player sent 6x2B for their own inventory");
   }
 
   forward_subcommand_with_item_transcode_t(c, msg.command, msg.flag, cmd);

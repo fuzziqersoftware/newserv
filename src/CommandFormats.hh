@@ -4066,7 +4066,10 @@ struct G_DropItem_6x2A {
 } __packed_ws__(G_DropItem_6x2A, 0x18);
 
 // 6x2B: Create item in inventory (tekker/bank) (protected on GC NTE/V3/V4)
-// On BB, the 6xBE command is used instead of 6x2B to create inventory items.
+// On BB, the 6xBE command is used instead of 6x2B to create inventory items; however, the quest opcodes F85A
+// (equip_item), F862 (give_s_rank_weapon), and F93B (wrap_item) still send 6x2B, even on BB. We only allow 6x2B on BB
+// if it refers to an NPC player, so these quest opcodes cannot be used on actual players on BB. For the latter of
+// these opcodes, BB quests should use F93C (wrap_item_with_color) instead.
 // If equip_item is nonzero, the item is equipped immediately.
 
 struct G_CreateInventoryItem_DC_6x2B {
