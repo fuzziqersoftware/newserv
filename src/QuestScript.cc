@@ -4999,9 +4999,9 @@ void populate_quest_metadata_from_script(
 
   struct RegisterFile {
     // All registers are initially zero
-    size_t current_checkpoint = 0;
+    size_t current_checkpoint = 1;
     struct Register {
-      size_t checkpoint = 0;
+      size_t checkpoint = 1;
       uint32_t known_value = 0;
       bool written = false;
     };
@@ -5042,7 +5042,7 @@ void populate_quest_metadata_from_script(
         throw std::runtime_error("invalid count in invalidate_sequence");
       }
       for (size_t z = 0; z < count; z++) {
-        this->invalidate(first);
+        this->invalidate(first + z);
       }
     }
     inline void invalidate_all() {
