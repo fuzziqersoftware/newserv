@@ -415,8 +415,8 @@ std::shared_ptr<Account> AccountIndex::from_account_id(uint32_t account_id) cons
   }
 }
 
-std::shared_ptr<Login> AccountIndex::from_dc_nte_credentials_locked(const std::string& serial_number, const std::string& access_key) {
-  auto login = std::make_shared<Login>();
+std::unique_ptr<Login> AccountIndex::from_dc_nte_credentials_locked(const std::string& serial_number, const std::string& access_key) {
+  auto login = std::make_unique<Login>();
   login->account = this->by_dc_nte_serial_number.at(serial_number);
   login->dc_nte_license = login->account->dc_nte_licenses.at(serial_number);
   if (login->dc_nte_license->access_key != access_key) {
@@ -428,7 +428,7 @@ std::shared_ptr<Login> AccountIndex::from_dc_nte_credentials_locked(const std::s
   return login;
 }
 
-std::shared_ptr<Login> AccountIndex::from_dc_nte_credentials(
+std::unique_ptr<Login> AccountIndex::from_dc_nte_credentials(
     const std::string& serial_number, const std::string& access_key, bool allow_create) {
   if (serial_number.empty()) {
     throw no_username();
@@ -447,7 +447,7 @@ std::shared_ptr<Login> AccountIndex::from_dc_nte_credentials(
   }
 
   if (allow_create) {
-    auto login = std::make_shared<Login>();
+    auto login = std::make_unique<Login>();
     login->account_was_created = true;
     login->account = std::make_shared<Account>();
     login->account->account_id = phosg::fnv1a32(serial_number) & 0x7FFFFFFF;
@@ -463,9 +463,9 @@ std::shared_ptr<Login> AccountIndex::from_dc_nte_credentials(
   }
 }
 
-std::shared_ptr<Login> AccountIndex::from_dc_credentials_locked(
+std::unique_ptr<Login> AccountIndex::from_dc_credentials_locked(
     uint32_t serial_number, const std::string& access_key, const std::string& character_name) {
-  auto login = std::make_shared<Login>();
+  auto login = std::make_unique<Login>();
   login->account = this->by_dc_serial_number.at(serial_number);
   login->dc_license = login->account->dc_licenses.at(serial_number);
   bool is_shared = login->account->check_flag(Account::Flag::IS_SHARED_ACCOUNT);
@@ -481,7 +481,7 @@ std::shared_ptr<Login> AccountIndex::from_dc_credentials_locked(
   return login;
 }
 
-std::shared_ptr<Login> AccountIndex::from_dc_credentials(
+std::unique_ptr<Login> AccountIndex::from_dc_credentials(
     uint32_t serial_number, const std::string& access_key, const std::string& character_name, bool allow_create) {
   if (serial_number == 0) {
     throw no_username();
@@ -500,7 +500,7 @@ std::shared_ptr<Login> AccountIndex::from_dc_credentials(
   }
 
   if (allow_create) {
-    auto login = std::make_shared<Login>();
+    auto login = std::make_unique<Login>();
     login->account_was_created = true;
     login->account = std::make_shared<Account>();
     login->account->account_id = serial_number;
@@ -516,14 +516,14 @@ std::shared_ptr<Login> AccountIndex::from_dc_credentials(
   }
 }
 
-std::shared_ptr<Login> AccountIndex::from_pc_nte_credentials(uint32_t guild_card_number, bool allow_create) {
+std::unique_ptr<Login> AccountIndex::from_pc_nte_credentials(uint32_t guild_card_number, bool allow_create) {
   if (!allow_create) {
     throw missing_account();
   }
   if (guild_card_number == 0xFFFFFFFF) {
     guild_card_number = phosg::random_object<uint32_t>() & 0x7FFFFFFF;
   }
-  auto login = std::make_shared<Login>();
+  auto login = std::make_unique<Login>();
   login->account_was_created = true;
   login->account = std::make_shared<Account>();
   login->account->account_id = guild_card_number;
@@ -536,9 +536,9 @@ std::shared_ptr<Login> AccountIndex::from_pc_nte_credentials(uint32_t guild_card
   return login;
 }
 
-std::shared_ptr<Login> AccountIndex::from_pc_credentials_locked(
+std::unique_ptr<Login> AccountIndex::from_pc_credentials_locked(
     uint32_t serial_number, const std::string& access_key, const std::string& character_name) {
-  auto login = std::make_shared<Login>();
+  auto login = std::make_unique<Login>();
   login->account = this->by_pc_serial_number.at(serial_number);
   login->pc_license = login->account->pc_licenses.at(serial_number);
   bool is_shared = login->account->check_flag(Account::Flag::IS_SHARED_ACCOUNT);
@@ -554,7 +554,7 @@ std::shared_ptr<Login> AccountIndex::from_pc_credentials_locked(
   return login;
 }
 
-std::shared_ptr<Login> AccountIndex::from_pc_credentials(
+std::unique_ptr<Login> AccountIndex::from_pc_credentials(
     uint32_t serial_number, const std::string& access_key, const std::string& character_name, bool allow_create) {
   if (serial_number == 0) {
     throw no_username();
@@ -573,7 +573,7 @@ std::shared_ptr<Login> AccountIndex::from_pc_credentials(
   }
 
   if (allow_create) {
-    auto login = std::make_shared<Login>();
+    auto login = std::make_unique<Login>();
     login->account_was_created = true;
     login->account = std::make_shared<Account>();
     login->account->account_id = serial_number;
@@ -589,12 +589,12 @@ std::shared_ptr<Login> AccountIndex::from_pc_credentials(
   }
 }
 
-std::shared_ptr<Login> AccountIndex::from_gc_credentials_locked(
+std::unique_ptr<Login> AccountIndex::from_gc_credentials_locked(
     uint32_t serial_number,
     const std::string& access_key,
     const std::string* password,
     const std::string& character_name) {
-  auto login = std::make_shared<Login>();
+  auto login = std::make_unique<Login>();
   login->account = this->by_gc_serial_number.at(serial_number);
   login->gc_license = login->account->gc_licenses.at(serial_number);
   bool is_shared = login->account->check_flag(Account::Flag::IS_SHARED_ACCOUNT);
@@ -613,7 +613,7 @@ std::shared_ptr<Login> AccountIndex::from_gc_credentials_locked(
   return login;
 }
 
-std::shared_ptr<Login> AccountIndex::from_gc_credentials(
+std::unique_ptr<Login> AccountIndex::from_gc_credentials(
     uint32_t serial_number,
     const std::string& access_key,
     const std::string* password,
@@ -636,7 +636,7 @@ std::shared_ptr<Login> AccountIndex::from_gc_credentials(
   }
 
   if (allow_create && password) {
-    auto login = std::make_shared<Login>();
+    auto login = std::make_unique<Login>();
     login->account_was_created = true;
     login->account = std::make_shared<Account>();
     login->account->account_id = serial_number;
@@ -653,8 +653,8 @@ std::shared_ptr<Login> AccountIndex::from_gc_credentials(
   }
 }
 
-std::shared_ptr<Login> AccountIndex::from_xb_credentials_locked(uint64_t user_id) {
-  auto login = std::make_shared<Login>();
+std::unique_ptr<Login> AccountIndex::from_xb_credentials_locked(uint64_t user_id) {
+  auto login = std::make_unique<Login>();
   login->account = this->by_xb_user_id.at(user_id);
   login->xb_license = login->account->xb_licenses.at(user_id);
   if (login->account->ban_end_time && (login->account->ban_end_time >= phosg::now())) {
@@ -663,7 +663,7 @@ std::shared_ptr<Login> AccountIndex::from_xb_credentials_locked(uint64_t user_id
   return login;
 }
 
-std::shared_ptr<Login> AccountIndex::from_xb_credentials(
+std::unique_ptr<Login> AccountIndex::from_xb_credentials(
     const std::string& gamertag, uint64_t user_id, uint64_t account_id, bool allow_create) {
   if (user_id == 0 || account_id == 0) {
     throw incorrect_access_key();
@@ -682,7 +682,7 @@ std::shared_ptr<Login> AccountIndex::from_xb_credentials(
   }
 
   if (allow_create) {
-    auto login = std::make_shared<Login>();
+    auto login = std::make_unique<Login>();
     login->account_was_created = true;
     login->account = std::make_shared<Account>();
     login->account->account_id = phosg::fnv1a32(gamertag) & 0x7FFFFFFF;
@@ -699,9 +699,9 @@ std::shared_ptr<Login> AccountIndex::from_xb_credentials(
   }
 }
 
-std::shared_ptr<Login> AccountIndex::from_bb_credentials_locked(
+std::unique_ptr<Login> AccountIndex::from_bb_credentials_locked(
     const std::string& username, const std::string* password) {
-  auto login = std::make_shared<Login>();
+  auto login = std::make_unique<Login>();
   login->account = this->by_bb_username.at(username);
   login->bb_license = login->account->bb_licenses.at(username);
   if (password && (login->bb_license->password != *password)) {
@@ -713,7 +713,7 @@ std::shared_ptr<Login> AccountIndex::from_bb_credentials_locked(
   return login;
 }
 
-std::shared_ptr<Login> AccountIndex::from_bb_credentials(
+std::unique_ptr<Login> AccountIndex::from_bb_credentials(
     const std::string& username, const std::string* password, bool allow_create) {
   if (username.empty() || (password && password->empty())) {
     throw no_username();
@@ -732,7 +732,7 @@ std::shared_ptr<Login> AccountIndex::from_bb_credentials(
   }
 
   if (allow_create && password) {
-    auto login = std::make_shared<Login>();
+    auto login = std::make_unique<Login>();
     login->account_was_created = true;
     login->account = std::make_shared<Account>();
     login->account->account_id = phosg::fnv1a32(username) & 0x7FFFFFFF;

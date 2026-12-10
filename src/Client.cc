@@ -440,11 +440,11 @@ bool Client::can_use_chat_commands() const {
   return this->s->data->enable_chat_commands;
 }
 
-void Client::set_login(std::shared_ptr<Login> login) {
-  this->login = login;
+void Client::set_login(std::unique_ptr<Login>&& new_login) {
+  this->login = std::move(new_login);
 
   if (!this->s->data->allow_same_account_concurrent_logins) {
-    auto it = this->s->client_for_account.find(login->account->account_id);
+    auto it = this->s->client_for_account.find(this->login->account->account_id);
     if ((it != this->s->client_for_account.end()) && (it->second.get() != this)) {
       if (it->second->channel) {
         it->second->channel->disconnect();

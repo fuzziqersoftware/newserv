@@ -134,7 +134,7 @@ public:
   parray<le_uint32_t, 3> xb_unknown_a1a;
   uint64_t xb_user_id = 0;
   uint32_t xb_unknown_a1b = 0;
-  std::shared_ptr<Login> login;
+  std::unique_ptr<Login> login;
   std::shared_ptr<ProxySession> proxy_session;
 
   // Patch server state (only used for PC_PATCH and BB_PATCH versions)
@@ -298,7 +298,7 @@ public:
 
   bool can_use_chat_commands() const;
 
-  void set_login(std::shared_ptr<Login> login);
+  void set_login(std::unique_ptr<Login>&& login);
 
   void import_blocked_senders(const parray<le_uint32_t, 30>& blocked_senders);
 
