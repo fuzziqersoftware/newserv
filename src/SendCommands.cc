@@ -2438,8 +2438,12 @@ void send_execute_item_trade(std::shared_ptr<Client> c, const std::vector<ItemDa
   cmd.item_count = items.size();
   auto item_parameter_table = c->s->data->item_parameter_table_for_encode(c->version());
   for (size_t x = 0; x < items.size(); x++) {
-    cmd.item_datas[x] = items[x];
-    cmd.item_datas[x].encode_for_version(c->version(), item_parameter_table);
+    auto& cmd_item = cmd.item_datas[x];
+    cmd_item = items[x];
+    cmd_item.encode_for_version(c->version(), item_parameter_table);
+    if (c->version() != Version::BB_V4) {
+      cmd_item.id = 0xFFFFFFFF;
+    }
   }
   send_command_t(c, 0xD3, 0x00, cmd);
 }

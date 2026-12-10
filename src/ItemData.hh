@@ -131,6 +131,8 @@ struct ItemData {
     parray<be_uint16_t, 6> data1wb;
     parray<le_uint32_t, 3> data1d;
     parray<be_uint32_t, 3> data1db;
+    le_uint64_t data1q;
+    be_uint64_t data1qb;
   } __attribute__((packed));
   le_uint32_t id;
   union {
@@ -160,6 +162,8 @@ struct ItemData {
   std::string short_hex() const;
   uint32_t primary_identifier() const;
   void change_primary_identifier(uint32_t primary_identifier);
+
+  bool matches_stack(const ItemData& data, const StackLimits& limits) const;
 
   bool is_wrapped(const StackLimits& limits) const;
   void wrap(const StackLimits& limits, uint8_t present_color);

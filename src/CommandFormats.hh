@@ -2498,6 +2498,9 @@ struct S_ConfirmTournamentEntry_Ep3_CC {
 struct SC_TradeItems_D0_D3 { // D0 when sent by client, D3 when sent by server
   le_uint16_t target_client_id = 0;
   le_uint16_t item_count = 0;
+  // Note: On BB, the items all have valid IDs and refer to inventory items. On other versions, the item IDs are not
+  // valid; if the server wants to parse these, it has to manually match the items to the player's inventory by
+  // comparing their data fields.
   // Note: PSO GC sends uninitialized data in the unused entries of this command. newserv parses and regenerates the
   // item data when sending D3, which effectively erases the uninitialized data.
   parray<ItemData, 0x20> item_datas;
@@ -4048,7 +4051,7 @@ struct G_FeedMag_6x28 {
 
 struct G_DeleteInventoryItem_6x29 {
   G_ClientIDHeader header;
-  le_uint32_t item_id = 0;
+  le_uint32_t item_id = 0; // If this is 0xFFFFFFFF, Meseta is subtracted instead
   le_uint32_t amount = 0;
 } __packed_ws__(G_DeleteInventoryItem_6x29, 0x0C);
 

@@ -1971,6 +1971,11 @@ static void on_player_drop_item(std::shared_ptr<Client> c, SubcommandMessage& ms
 
   auto l = c->require_lobby();
   auto p = c->character_file();
+
+  // If the player is dropping the item they're also tekking, invalidate the tekker result so they can't duplicate it
+  if (cmd.item_id == c->bb_identify_result.id) {
+    c->bb_identify_result.id = 0xFFFFFFFF;
+  }
   auto [item, stack_was_split] = p->remove_item(cmd.item_id, 0, *c->s->data->item_stack_limits(c->version()));
   if (stack_was_split) {
     throw std::logic_error("Stack should not be split when entire stack was dropped");
@@ -2095,7 +2100,17 @@ static void on_drop_partial_stack_bb(std::shared_ptr<Client> c, SubcommandMessag
 
   auto p = c->character_file();
   const auto& limits = *c->s->data->item_stack_limits(c->version());
+
+  if (cmd.item_id == c->bb_identify_result.id) {
+    c->bb_identify_result.id = 0xFFFFFFFF;
+  }
   auto [item, stack_was_split] = p->remove_item(cmd.item_id, cmd.amount, limits);
+
+  // If this command is used to drop a non-stackable item, fail and destroy the stack (this, and the ensuing
+  // disconnection, is their punishment)
+  if (!item.is_stackable(limits)) {
+    throw std::runtime_error("6xC3 used for non-stackable item");
+  }
 
   // If a stack was split, the original item still exists (or it was Meseta), so the dropped item needs a new ID
   if (stack_was_split) {
@@ -2452,6 +2467,9 @@ static void on_feed_mag(std::shared_ptr<Client> c, SubcommandMessage& msg) {
   // fed item. So on BB, we should remove the fed item here, but on other versions, we allow the following 6x29 command
   // to do that.
   if (c->version() == Version::BB_V4) {
+    if (cmd.fed_item_id == c->bb_identify_result.id) {
+      c->bb_identify_result.id = 0xFFFFFFFF;
+    }
     p->remove_item(cmd.fed_item_id, 1, *c->s->data->item_stack_limits(c->version()));
   }
 
@@ -2667,6 +2685,9 @@ static void on_ep3_private_word_select_bb_bank_action(std::shared_ptr<Client> c,
 
       } else { // Deposit item
         const auto& limits = *c->s->data->item_stack_limits(c->version());
+        if (cmd.item_id == c->bb_identify_result.id) {
+          c->bb_identify_result.id = 0xFFFFFFFF;
+        }
         auto [item, stack_was_split] = p->remove_item(cmd.item_id, cmd.item_amount, limits);
         // If a stack was split, the bank item retains the same item ID as the inventory item. This is annoying but
         // doesn't cause any problems because we always generate a new item ID when withdrawing from the bank, so
@@ -4367,6 +4388,9 @@ static void on_transfer_item_via_mail_message_bb(std::shared_ptr<Client> c, Subc
 
   auto p = c->character_file();
   const auto& limits = *c->s->data->item_stack_limits(c->version());
+  if (cmd.item_id == c->bb_identify_result.id) {
+    c->bb_identify_result.id = 0xFFFFFFFF;
+  }
   auto [item, _] = p->remove_item(cmd.item_id, cmd.amount, limits);
 
   if (l->log.should_log(phosg::LogLevel::L_INFO)) {
@@ -4379,7 +4403,11 @@ static void on_transfer_item_via_mail_message_bb(std::shared_ptr<Client> c, Subc
   // To receive an item, the player must be online, using BB, have a character loaded (that is, be in a lobby or game),
   // not be at the bank counter at the moment, and there must be room in their bank to receive the item.
   bool item_sent = false;
-  auto target_c = c->s->find_client(nullptr, cmd.target_guild_card_number);
+  std::shared_ptr<Client> target_c;
+  try {
+    target_c = c->s->find_client(nullptr, cmd.target_guild_card_number);
+  } catch (const std::out_of_range&) {
+  }
   if (target_c &&
       (target_c->version() == Version::BB_V4) &&
       (target_c->character_file(false) != nullptr) &&
@@ -4427,6 +4455,10 @@ static void on_exchange_item_for_team_points_bb(std::shared_ptr<Client> c, Subco
 
   auto p = c->character_file();
   const auto& limits = *c->s->data->item_stack_limits(c->version());
+
+  if (cmd.item_id == c->bb_identify_result.id) {
+    c->bb_identify_result.id = 0xFFFFFFFF;
+  }
   auto [item, _] = p->remove_item(cmd.item_id, cmd.amount, limits);
   size_t amount = item.stack_size(limits);
 
@@ -4562,7 +4594,7 @@ static void on_identify_item_bb(std::shared_ptr<Client> c, SubcommandMessage& ms
     // original item. Perhaps this was not the case on Sega's original server, and the returned item had a new ID
     // instead.
     l->generate_item_id(c->lobby_client_id);
-    p->disp.stats.meseta -= 100;
+    p->remove_meseta(100, false);
     c->bb_identify_result = p->inventory.items[x].data;
     c->bb_identify_result.data1[4] &= 0x7F;
     uint8_t effective_section_id = l->effective_section_id();
@@ -4595,6 +4627,9 @@ static void on_accept_identify_item_bb(std::shared_ptr<Client> c, SubcommandMess
     if (c->bb_identify_result.id != cmd.item_id) {
       throw std::runtime_error("accepted item ID does not match previous identify request");
     }
+    if (c->character_file()->inventory.find_item_if_exists(cmd.item_id) >= 0) {
+      throw std::runtime_error("item ID is already in inventory; client should have deleted it before accepting");
+    }
     c->character_file()->add_item(c->bb_identify_result, *c->s->data->item_stack_limits(c->version()));
     send_create_inventory_item_to_lobby(c, c->lobby_client_id, c->bb_identify_result);
     c->bb_identify_result.clear();
@@ -4614,6 +4649,10 @@ static void on_sell_item_at_shop_bb(std::shared_ptr<Client> c, SubcommandMessage
 
   auto p = c->character_file();
   auto& stack_limits = *c->s->data->item_stack_limits(c->version());
+
+  if (cmd.item_id == c->bb_identify_result.id) {
+    c->bb_identify_result.id = 0xFFFFFFFF;
+  }
   auto [item, _] = p->remove_item(cmd.item_id, cmd.amount, stack_limits);
   if (item.stack_size(stack_limits) != cmd.amount) {
     throw std::runtime_error("Invalid stack size at sale time");
@@ -4676,7 +4715,6 @@ static void on_medical_center_bb(std::shared_ptr<Client> c, SubcommandMessage&) 
   if (!l->is_game()) {
     throw std::runtime_error("6xC5 command sent in non-game lobby");
   }
-
   c->character_file()->remove_meseta(10, false);
 }
 
@@ -5136,6 +5174,9 @@ static void on_quest_exchange_item_bb(std::shared_ptr<Client> c, SubcommandMessa
   bool exchange_failed = false;
   try {
     size_t found_index = p->inventory.find_item_by_primary_identifier(cmd.find_item.primary_identifier());
+    if (p->inventory.items[found_index].data.id == c->bb_identify_result.id) {
+      c->bb_identify_result.id = 0xFFFFFFFF;
+    }
     removed_payment_item = p->remove_item(p->inventory.items[found_index].data.id, 1, limits).first;
     new_item.id = l->generate_item_id(c->lobby_client_id);
     p->add_item(new_item, limits);
@@ -5570,6 +5611,9 @@ static void on_momoka_item_exchange_bb(std::shared_ptr<Client> c, SubcommandMess
   ItemData found_item;
   try {
     size_t found_index = p->inventory.find_item_by_primary_identifier(cmd.find_item.primary_identifier());
+    if (p->inventory.items[found_index].data.id == c->bb_identify_result.id) {
+      c->bb_identify_result.id = 0xFFFFFFFF;
+    }
     found_item = p->remove_item(p->inventory.items[found_index].data.id, 1, limits).first;
   } catch (const std::out_of_range& e) {
     failed = true;

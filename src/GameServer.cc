@@ -39,7 +39,8 @@ void GameServer::listen(
   this->add_socket(std::move(sock));
 }
 
-std::shared_ptr<Client> GameServer::connect_channel(std::shared_ptr<Channel> ch, uint16_t port, ServerBehavior initial_state) {
+std::shared_ptr<Client> GameServer::connect_channel(
+    std::shared_ptr<Channel> ch, uint16_t port, ServerBehavior initial_state) {
   auto c = std::make_shared<Client>(this->shared_from_this(), ch, initial_state);
 
   this->log.info_f("Client connected: C-{:X} via TSI-{}-{}-{}",

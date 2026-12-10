@@ -94,15 +94,15 @@ ItemData::ItemData(std::initializer_list<uint8_t> data) {
 }
 
 ItemData& ItemData::operator=(const ItemData& other) {
-  this->data1d = other.data1d;
+  this->data1q = other.data1q;
+  this->data1d[2] = other.data1d[2];
   this->id = other.id;
   this->data2d = other.data2d;
   return *this;
 }
 
 bool ItemData::operator==(const ItemData& other) const {
-  return ((this->data1d[0] == other.data1d[0]) &&
-      (this->data1d[1] == other.data1d[1]) &&
+  return ((this->data1q == other.data1q) &&
       (this->data1d[2] == other.data1d[2]) &&
       (this->id == other.id) &&
       (this->data2d == other.data2d));
@@ -113,12 +113,15 @@ bool ItemData::operator!=(const ItemData& other) const {
 }
 
 bool ItemData::operator<(const ItemData& other) const {
-  for (size_t z = 0; z < 3; z++) {
-    if (this->data1db[z] < other.data1db[z]) {
-      return true;
-    } else if (this->data1db[z] > other.data1db[z]) {
-      return false;
-    }
+  if (this->data1qb < other.data1qb) {
+    return true;
+  } else if (this->data1qb > other.data1qb) {
+    return false;
+  }
+  if (this->data1db[2] < other.data1db[2]) {
+    return true;
+  } else if (this->data1db[2] > other.data1db[2]) {
+    return false;
   }
   return (this->data2db < other.data2db);
 }
@@ -130,10 +133,7 @@ void ItemData::clear() {
 }
 
 bool ItemData::empty() const {
-  return (this->data1d[0] == 0) &&
-      (this->data1d[1] == 0) &&
-      (this->data1d[2] == 0) &&
-      (this->data2d == 0);
+  return (this->data1q == 0) && (this->data1d[2] == 0) && (this->data2d == 0);
 }
 
 uint32_t ItemData::primary_identifier() const {
@@ -198,6 +198,19 @@ void ItemData::change_primary_identifier(uint32_t primary_identifier) {
       break;
     default:
       throw std::runtime_error("invalid item class");
+  }
+}
+
+bool ItemData::matches_stack(const ItemData& other, const StackLimits& limits) const {
+  bool this_is_stackable = this->is_stackable(limits);
+  bool other_is_stackable = other.is_stackable(limits);
+  if (this_is_stackable != other_is_stackable) {
+    return false;
+  } else if (this_is_stackable && other_is_stackable) { // Both are stackable; compare everything except the stack size
+    return (((this->data1qb & 0xFFFFFFFFFF00FFFFULL) == (other.data1qb & 0xFFFFFFFFFF00FFFFULL)) &&
+        (this->data1d[2] == other.data1d[2]) && (this->data2d == other.data2d));
+  } else { // Neither is stackable; compare everything
+    return ((this->data1q == other.data1q) && (this->data1d[2] == other.data1d[2]) && (this->data2d == other.data2d));
   }
 }
 

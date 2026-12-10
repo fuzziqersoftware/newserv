@@ -1018,8 +1018,6 @@ void Client::load_all_files() {
     this->log.info_f("Created new Guild Card data");
   }
 
-  auto stack_limits = this->s->data->item_stack_limits(this->version());
-
   this->blocked_senders.clear();
   for (size_t z = 0; z < this->guild_card_data->blocked_senders.size(); z++) {
     if (this->guild_card_data->blocked_senders[z].present) {
@@ -1028,9 +1026,10 @@ void Client::load_all_files() {
   }
 
   if (this->character_data) {
+    auto stack_limits = this->s->data->item_stack_limits(this->version());
     // Clear legacy play_time field
     this->character_data->disp.visual.name.clear_after_bytes(0x18);
-    this->character_data->inventory.enforce_stack_limits(stack_limits);
+    this->character_data->inventory.enforce_stack_limits(*stack_limits);
     this->login->account->auto_reply_message = this->character_data->auto_reply.decode();
     this->login->account->save();
     this->last_play_time_update = phosg::now();

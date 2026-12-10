@@ -125,13 +125,21 @@ struct PlayerInventoryT {
   /* 0004 */ parray<PlayerInventoryItemT<BE>, 30> items;
   /* 034C */
 
-  size_t find_item(uint32_t item_id) const {
+  ssize_t find_item_if_exists(uint32_t item_id) const {
     for (size_t x = 0; x < this->num_items; x++) {
       if (this->items[x].data.id == item_id) {
         return x;
       }
     }
-    throw std::out_of_range("item not present");
+    return -1;
+  }
+
+  size_t find_item(uint32_t item_id) const {
+    ssize_t ret = this->find_item_if_exists(item_id);
+    if (ret < 0) {
+      throw std::out_of_range("item not present");
+    }
+    return ret;
   }
 
   size_t find_item_by_primary_identifier(uint32_t primary_identifier) const {
@@ -141,6 +149,15 @@ struct PlayerInventoryT {
       }
     }
     throw std::out_of_range("item not present");
+  }
+
+  ssize_t find_item_stack(const ItemData& target, const ItemData::StackLimits& stack_limits) const {
+    for (size_t x = 0; x < this->num_items; x++) {
+      if (this->items[x].data.matches_stack(target, stack_limits)) {
+        return x;
+      }
+    }
+    return -1;
   }
 
   size_t find_equipped_item(EquipSlot slot) const {
@@ -234,7 +251,6 @@ struct PlayerInventoryT {
   }
 
   size_t remove_all_items_of_type(uint8_t data1_0, int16_t data1_1 = -1) {
-
     size_t write_offset = 0;
     for (size_t read_offset = 0; read_offset < this->num_items; read_offset++) {
       bool should_delete = ((this->items[read_offset].data.data1[0] == data1_0) &&
@@ -286,9 +302,9 @@ struct PlayerInventoryT {
     }
   }
 
-  void enforce_stack_limits(std::shared_ptr<const ItemData::StackLimits> stack_limits) {
+  void enforce_stack_limits(const ItemData::StackLimits& stack_limits) {
     for (size_t z = 0; z < std::min<uint8_t>(this->num_items, this->items.size()); z++) {
-      this->items[z].data.enforce_stack_size_limits(*stack_limits);
+      this->items[z].data.enforce_stack_size_limits(stack_limits);
     }
   }
 

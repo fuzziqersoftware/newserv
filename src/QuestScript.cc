@@ -5222,10 +5222,10 @@ void populate_quest_metadata_from_script(
             simulate_arithmetic_opcode(opcode & 1, [](uint32_t a, uint32_t b) -> uint32_t { return a ^ b; });
             break;
           case 0x0026: // mod
-          case 0x0027: // modi
+          case 0x00E9: // mod2
             simulate_arithmetic_opcode((opcode & 1) ^ (opcode >> 7), [](uint32_t a, uint32_t b) -> uint32_t { return static_cast<int32_t>(a) % static_cast<int32_t>(b); });
             break;
-          case 0x00E9: // mod2
+          case 0x0027: // modi
           case 0x00EA: // modi2
             simulate_arithmetic_opcode((opcode & 1) ^ (opcode >> 7), [](uint32_t a, uint32_t b) -> uint32_t { return a % b; });
             break;

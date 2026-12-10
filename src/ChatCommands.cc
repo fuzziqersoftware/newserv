@@ -329,7 +329,7 @@ ChatCommandDefinition cc_auction(
       co_return;
     });
 
-static std::string name_for_client(std::shared_ptr<Client> c) {
+static std::string name_for_client(const Client* c) {
   auto player = c->character_file(false);
   if (player.get()) {
     return escape_player_name(player->disp.visual.name.decode(player->inventory.language));
@@ -393,7 +393,7 @@ ChatCommandDefinition cc_ban(
       target->login->account->ban_end_time = phosg::now() + usecs;
       target->login->account->save();
       send_message_box(target, "$C6You have been banned.");
-      send_text_message_fmt(a.c, "$C6{} banned", name_for_client(target));
+      send_text_message_fmt(a.c, "$C6{} banned", name_for_client(target.get()));
       target->channel->disconnect();
       co_return;
     });
@@ -1298,7 +1298,7 @@ ChatCommandDefinition cc_kick(
       }
 
       send_message_box(target, "$C6You have been kicked off the server.");
-      send_text_message_fmt(a.c, "$C6{} kicked off", name_for_client(target));
+      send_text_message_fmt(a.c, "$C6{} kicked off", name_for_client(target.get()));
       target->channel->disconnect();
       co_return;
     });
@@ -2527,7 +2527,7 @@ ChatCommandDefinition cc_silence(
       }
 
       target->can_chat = !target->can_chat;
-      std::string target_name = name_for_client(target);
+      std::string target_name = name_for_client(target.get());
       send_text_message_fmt(a.c, "$C6{} {}silenced", target_name, target->can_chat ? "un" : "");
       co_return;
     });

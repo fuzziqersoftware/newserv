@@ -5003,12 +5003,58 @@ static void on_D0_V3_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
     throw std::runtime_error("trade command sent to missing player");
   }
 
-  c->pending_item_trade = std::make_unique<Client::PendingItemTrade>();
-  c->pending_item_trade->other_client_id = cmd.target_client_id;
+  auto p = c->character_file();
+  bool is_bb = (c->version() == Version::BB_V4);
+  const auto& stack_limits = *c->s->data->item_stack_limits(c->version());
+
+  // Build the trade data and validate each item
+  auto trade = std::make_unique<Client::PendingItemTrade>();
+  trade->other_client_id = cmd.target_client_id;
+  std::unordered_set<uint32_t> item_ids;
   for (size_t x = 0; x < cmd.item_count; x++) {
-    auto& item = c->pending_item_trade->items.emplace_back(cmd.item_datas[x]);
-    item.decode_for_version(c->version());
+    ItemData& traded_item = trade->items.emplace_back(cmd.item_datas[x]);
+    traded_item.decode_for_version(c->version());
+
+    if (traded_item.data1[0] != 0x04) { // Not Meseta
+      // On BB, the trade lists contain valid item IDs, so we check if it contains duplicates and also look up the
+      // items by ID. On non-BB, the item IDs are all 0xFFFFFFFF, so we can't check for duplicates and have to look up
+      // the items by data instead
+      if (is_bb && !item_ids.emplace(traded_item.id).second) {
+        throw std::runtime_error(std::format("Duplicate item {:08X} in trade item list", traded_item.id));
+      }
+      ssize_t item_index = is_bb
+          ? p->inventory.find_item_if_exists(traded_item.id)
+          : p->inventory.find_item_stack(traded_item, stack_limits);
+      if (item_index < 0) {
+        throw std::runtime_error(std::format("Item {:08X} missing from inventory", traded_item.id));
+      }
+      const auto& inv_item = p->inventory.items[item_index].data;
+      size_t inv_stack_size = inv_item.stack_size(stack_limits);
+      size_t trade_stack_size = traded_item.stack_size(stack_limits);
+      if (inv_stack_size < trade_stack_size) {
+        throw std::runtime_error(std::format("Player has fewer of item {:08X} ({}) then they are trading away ({})",
+            traded_item.id, inv_stack_size, trade_stack_size));
+      }
+
+      // Use the item data from the client's inventory, in case it was maliciously altered in the D0 command
+      traded_item = inv_item;
+      if (trade_stack_size < inv_stack_size) {
+        traded_item.data1[5] = trade_stack_size;
+      }
+      c->log.info_f("Added trade item {} from inventory item {}", traded_item.hex(), inv_item.hex());
+
+    } else { // Meseta
+      if (p->disp.stats.meseta < traded_item.data2d) {
+        throw std::runtime_error(std::format("Player has less Meseta ({}) than they are trading away ({})",
+            p->disp.stats.meseta, traded_item.data2d));
+      }
+      c->log.info_f("Added trade item {} as Meseta", traded_item.hex());
+    }
   }
+
+  // The trade is valid; assign it to the client
+  c->log.info_f("All trade items are valid");
+  c->pending_item_trade = std::move(trade);
 
   // If the other player has a pending trade as well, assume this is the second half of the trade sequence, and send a
   // D1 to both clients (which should cause them to delete the appropriate inventory items and send D2s). If the other
@@ -5039,6 +5085,9 @@ static void on_D2_V3_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
   if (!target_c->pending_item_trade) {
     throw std::runtime_error("player executed a trade with no other side pending");
   }
+  if (target_c->pending_item_trade->other_client_id != c->lobby_client_id) {
+    throw std::runtime_error("player executed an asymmetric trade");
+  }
 
   auto complete_trade_for_side = [l](std::shared_ptr<Client> c, std::shared_ptr<Client> other_c) -> void {
     if (c->version() == Version::BB_V4) {
@@ -5050,7 +5099,10 @@ static void on_D2_V3_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
 
       // Delete items that are being given away
       for (const auto& item : c->pending_item_trade->items) {
-        size_t amount = item.stack_size(stack_limits);
+        size_t amount = (item.data1[0] == 0x04) ? item.data2d.load() : item.stack_size(stack_limits);
+        if (item.id == c->bb_identify_result.id) {
+          c->bb_identify_result.id = 0xFFFFFFFF;
+        }
         p->remove_item(item.id, amount, stack_limits);
 
         // This is a special case: when the trade is executed, the client deletes the traded items from its own
@@ -5106,7 +5158,9 @@ static void on_D4_V3_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
     throw std::runtime_error("trade command received in non-game lobby");
   }
   auto target_c = l->clients.at(other_client_id);
-  if (!target_c || !target_c->pending_item_trade) {
+  if (!target_c ||
+      !target_c->pending_item_trade ||
+      (target_c->pending_item_trade->other_client_id != c->lobby_client_id)) {
     return;
   }
   target_c->pending_item_trade.reset();
@@ -5172,6 +5226,9 @@ static void on_EE_Ep3(std::shared_ptr<Client> c, Channel::Message& msg) {
     if (!target_c->pending_card_trade) {
       throw std::runtime_error("player executed a card trade with no other side pending");
     }
+    if (target_c->pending_card_trade->other_client_id != c->lobby_client_id) {
+      throw std::runtime_error("player executed an asymmetric card trade");
+    }
 
     c->pending_card_trade->confirmed = true;
     if (target_c->pending_card_trade->confirmed) {
@@ -5198,7 +5255,9 @@ static void on_EE_Ep3(std::shared_ptr<Client> c, Channel::Message& msg) {
 
     // Cancel the other side of the trade too, if it's open
     auto target_c = l->clients.at(other_client_id);
-    if (!target_c || !target_c->pending_card_trade) {
+    if (!target_c ||
+        !target_c->pending_card_trade ||
+        (target_c->pending_card_trade->other_client_id != c->lobby_client_id)) {
       return;
     }
     target_c->pending_card_trade.reset();
