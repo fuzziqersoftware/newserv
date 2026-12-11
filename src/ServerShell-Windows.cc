@@ -49,7 +49,6 @@ void ServerShell::thread_fn() {
     phosg::strip_leading_whitespace(command);
 
     try {
-      // NOCOMMIT: something is wrong here... are we passing results back incorrectly? Saw std::bad_alloc once, and a crash another time
       std::promise<std::deque<std::string>> promise;
       auto future = promise.get_future();
 
