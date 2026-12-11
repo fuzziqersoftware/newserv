@@ -49,6 +49,7 @@ def main():
     filter_directory("release/system/dol", lambda filename: False)
     filter_directory("release/system/ep3/banners", lambda filename: False)
     filter_directory("release/system/ep3/battle-records", lambda filename: False)
+    filter_directory("release/system/event-logs", lambda filename: False)
     filter_directory("release/system/licenses", lambda filename: False)
     filter_directory("release/system/players", lambda filename: False)
     filter_directory(
@@ -58,6 +59,8 @@ def main():
     filter_directory("release/system/teams", lambda filename: filename == "base.json")
     subprocess.check_call(["find", "release", "-name", ".DS_Store", "-delete"])
     subprocess.check_call(["find", "release", "-name", "*.WIP-s", "-delete"])
+    if os.path.exists("release/system/stats.nss"):
+        os.remove("release/system/stats.nss")
 
     print("Setting up configuration")
     os.rename("release/system/config.example.json", "release/system/config.json")
