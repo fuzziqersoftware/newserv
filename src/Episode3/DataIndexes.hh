@@ -1424,6 +1424,7 @@ struct MapDefinition { // .mnmd format; also the format of (decompressed) quests
       parray<parray<uint8_t, 0x10>, 0x10>& dest_map_tiles,
       const parray<parray<uint8_t, 0x10>, 0x10>& src_map_tiles,
       const parray<parray<uint8_t, 6>, 2>& start_tile_definitions,
+      uint8_t lone_player,
       bool is_nte);
 
   // This function throws runtime_error if the passed-in map is not semantically equivalent to *this. Semantic
@@ -1431,7 +1432,7 @@ struct MapDefinition { // .mnmd format; also the format of (decompressed) quests
   // text may differ.
   void assert_semantically_equivalent(const MapDefinition& other) const;
 
-  std::string str(const CardIndex* card_index, Language language) const;
+  std::string str(const CardIndex* card_index = nullptr, Language language = Language::ENGLISH) const;
   phosg::JSON json(Language language) const;
 } __packed_ws__(MapDefinition, 0x5A18);
 

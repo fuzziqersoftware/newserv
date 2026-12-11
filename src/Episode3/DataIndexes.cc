@@ -2004,10 +2004,14 @@ std::string MapDefinition::str(const CardIndex* card_index, Language language) c
       lines.emplace_back(std::format(
           "    ai_params.params[0x{:02X}:0x{:02X}]: {:04X} {:04X} {:04X} {:04X} {:04X} {:04X} {:04X} {:04X}",
           w, w + 0x08,
-          this->npc_ai_params[z].params[w + 0x00], this->npc_ai_params[z].params[w + 0x01],
-          this->npc_ai_params[z].params[w + 0x02], this->npc_ai_params[z].params[w + 0x03],
-          this->npc_ai_params[z].params[w + 0x04], this->npc_ai_params[z].params[w + 0x05],
-          this->npc_ai_params[z].params[w + 0x06], this->npc_ai_params[z].params[w + 0x07]));
+          static_cast<uint16_t>(this->npc_ai_params[z].params[w + 0x00].load()),
+          static_cast<uint16_t>(this->npc_ai_params[z].params[w + 0x01].load()),
+          static_cast<uint16_t>(this->npc_ai_params[z].params[w + 0x02].load()),
+          static_cast<uint16_t>(this->npc_ai_params[z].params[w + 0x03].load()),
+          static_cast<uint16_t>(this->npc_ai_params[z].params[w + 0x04].load()),
+          static_cast<uint16_t>(this->npc_ai_params[z].params[w + 0x05].load()),
+          static_cast<uint16_t>(this->npc_ai_params[z].params[w + 0x06].load()),
+          static_cast<uint16_t>(this->npc_ai_params[z].params[w + 0x07].load())));
     }
     lines.emplace_back(std::format("  npc_decks[{}]:", z));
     lines.emplace_back("    name: " + this->npc_decks[z].deck_name.decode(language));
@@ -2404,69 +2408,75 @@ MapDefinitionTrial::operator MapDefinition() const {
   return ret;
 }
 
+template <size_t Size>
+struct PermutationTable {
+  using LinkT = std::conditional_t<(Size > 0x100000000ULL), uint64_t, std::conditional_t<(Size > 0x10000), uint32_t, std::conditional_t<(Size > 0x100), uint16_t, uint8_t>>>;
+
+  struct Node {
+    LinkT prev;
+    LinkT next;
+  };
+  std::array<Node, Size> nodes;
+  PermutationTable() {
+    for (size_t z = 0; z < Size; z++) {
+      auto& node = this->nodes[z];
+      node.prev = z;
+      node.next = z;
+    }
+  }
+  void expand_cycle(LinkT from, LinkT to) {
+    auto& from_node = this->nodes.at(from);
+    auto& after_from_node = this->nodes.at(from_node.next);
+    auto& to_node = this->nodes.at(to);
+    auto& before_to_node = this->nodes.at(to_node.prev);
+    std::swap(from_node.next, before_to_node.next);
+    std::swap(after_from_node.prev, to_node.prev);
+  }
+  LinkT get_next(LinkT v) const {
+    return this->nodes[v].next;
+  }
+};
+
 void MapDefinition::rewrite_map_tiles_for_preview(
     parray<parray<uint8_t, 0x10>, 0x10>& dest_map_tiles,
     const parray<parray<uint8_t, 0x10>, 0x10>& src_map_tiles,
     const parray<parray<uint8_t, 6>, 2>& start_tile_definitions,
+    uint8_t lone_player,
     bool is_nte) {
-  std::array<uint8_t, 0x40> rewrites;
-  for (uint8_t z = 0; z < 0x40; z++) {
-    rewrites[z] = z;
+  PermutationTable<0x40> table;
+
+  if ((lone_player > 0) && (lone_player < 5)) {
+    // The 3-player team is always team A
+    const auto& team1_starts = start_tile_definitions[0];
+    table.expand_cycle(team1_starts[3] & 0x3F, 3);
+    table.expand_cycle(team1_starts[4] & 0x3F, 4);
+    table.expand_cycle(team1_starts[5] & 0x3F, 6 + is_nte);
+    table.expand_cycle(start_tile_definitions[1][0] & 0x3F, 7 + is_nte);
+
+  } else {
+    for (size_t team_id = 0; team_id < 2; team_id++) {
+      const auto& team_starts = start_tile_definitions[team_id];
+      uint8_t p1 = 3 + (team_id * (3 + is_nte)); // 3 for team A, 6 for team B on final or 7 for team B on NTE
+      uint8_t start1 = team_starts[1];
+      uint8_t start2 = team_starts[2];
+      if ((start1 == 0xFF) || (start2 == 0xFF)) { // The map only has a 1-player start location; use that instead
+        table.expand_cycle(team_starts[0] & 0x3F, p1);
+      } else { // The map has 2-player start locations
+        table.expand_cycle(start1 & 0x3F, p1);
+        if (start2 != start1) { // One map has these equal (lol) and the game engine allows it, so we do too
+          table.expand_cycle(start2 & 0x3F, p1 + 1);
+        }
+      }
+    }
   }
 
-  auto add_swap = [&](uint8_t a, uint8_t b) -> void {
-    if ((rewrites[a] != a) || (rewrites[b] != b)) {
-      throw std::runtime_error("Start tile indexes would overwrite each other");
-    }
-    rewrites[a] = b;
-    rewrites[b] = a;
-  };
-  auto add_cycle = [&](uint8_t a, uint8_t b, uint8_t c) -> void {
-    if ((rewrites[a] != a) || (rewrites[b] != b) || (rewrites[c] != c)) {
-      throw std::runtime_error("Start tile indexes would overwrite each other");
-    }
-    rewrites[a] = b;
-    rewrites[b] = c;
-    rewrites[c] = a;
-  };
-
-  auto check_side = [&add_swap, &add_cycle](const parray<uint8_t, 6>& starts, uint8_t p1, uint8_t p2) -> void {
-    if ((starts[1] == 0xFF) || (starts[2] == 0xFF)) { // This team only has 1 start location
-      uint8_t start0 = starts[0] & 0x3F;
-      if ((start0 != p1) && (start0 != p2)) {
-        add_swap(start0 & 0x3F, p1);
-      }
-    } else {
-      uint8_t start1 = starts[1] & 0x3F;
-      uint8_t start2 = starts[2] & 0x3F;
-      if ((start1 != p1) && (start1 != p2)) {
-        if (start2 == p1) {
-          add_cycle(start1, p1, p2);
-        } else if ((start2 == p2) || (start2 == start1)) {
-          add_swap(start1, p1);
-        } else {
-          add_swap(start1, p1);
-          add_swap(start2, p2);
-        }
-      } else if ((start2 != p1) && (start2 != p2)) {
-        if (start1 == p1) {
-          add_swap(start2, p2);
-        } else {
-          add_swap(start2, p1);
-        }
-      }
-    }
-  };
-
-  check_side(start_tile_definitions[0], 0x03, 0x04);
-  check_side(start_tile_definitions[1], 0x06 + is_nte, 0x07 + is_nte);
-
-  // The rewrites have all been collected; now just rewrite start_tile_definitions and map_tiles
+  // The client doesn't receive start_tile_definitions in this context, so we don't need to update it - we only need to
+  // rewrite map_tiles
   for (uint8_t y = 0; y < src_map_tiles.size(); y++) {
     auto& src_row = src_map_tiles[y];
     auto& dest_row = dest_map_tiles[y];
     for (uint8_t x = 0; x < src_row.size(); x++) {
-      dest_row[x] = rewrites[src_row[x]];
+      dest_row[x] = table.get_next(src_row[x]);
     }
   }
 }
@@ -3174,7 +3184,11 @@ const std::string& MapIndex::get_compressed_list(size_t num_players, Language la
       e.width = vm->map->width;
       e.height = vm->map->height;
       MapDefinition::rewrite_map_tiles_for_preview(
-          e.map_tiles, vm->map->map_tiles, vm->map->start_tile_definitions, is_trial);
+          e.map_tiles,
+          vm->map->map_tiles,
+          vm->map->start_tile_definitions,
+          vm->map->default_rules.lone_player,
+          is_trial);
       e.modification_tiles = vm->map->overlay_state.tiles;
 
       e.name_offset = strings_w.size();
