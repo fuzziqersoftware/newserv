@@ -30,7 +30,7 @@ Used regions in PSO GC:
 8000E1E0-8000E1FC (001C) BugFixes
 
 Used regions in PSO XB (40EU):
-002DB550-002DB600 (B0) handle_0E => EnemyHPBars, FlickeringStatusIcons
+002DB550-002DB600 (B0) handle_0E => FlickeringStatusIcons
 002DC970-002DCA70 (100) handle_91 => EnemyDamageSync
 
 Potentially available regions in PSO XB:
