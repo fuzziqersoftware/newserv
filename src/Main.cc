@@ -4552,15 +4552,7 @@ Action a_run_server_replay_log(
       size_t succeeded_replay_count = 0;
       size_t failed_replay_count = 0;
 
-      auto run_replay = [&](const std::string& log_filename) -> asio::awaitable<void> {
-        auto replay_state = state->clone_shared();
-        replay_state->game_server = std::make_shared<GameServer>(replay_state.get());
-
-        phosg::log_info_f("[Replay] Loading {}", log_filename);
-        auto log_f = phosg::fopen_unique(log_filename, "rt");
-        auto replay_session = std::make_shared<ReplaySession>(replay_state, log_f.get());
-        replay_sessions.emplace(log_filename, replay_session);
-
+      auto run_replay = [&](const std::string& log_filename, std::shared_ptr<ReplaySession> replay_session) -> asio::awaitable<void> {
         phosg::log_info_f("[Replay] {} ...", log_filename);
         co_await replay_session->run();
         if (!replay_session->failure_str().empty()) {
@@ -4604,8 +4596,17 @@ Action a_run_server_replay_log(
 
         if (args.get<bool>("parallel")) {
           for (const auto& log_filename : replay_log_filenames) {
-            asio::co_spawn(*state->io_context, run_replay(log_filename), asio::detached);
+            auto replay_state = state->clone_shared();
+            replay_state->game_server = std::make_shared<GameServer>(replay_state.get());
+
+            phosg::log_info_f("[Replay] Loading {}", log_filename);
+            auto log_f = phosg::fopen_unique(log_filename, "rt");
+            auto replay_session = std::make_shared<ReplaySession>(replay_state, log_f.get());
+            replay_sessions.emplace(log_filename, replay_session);
+
+            asio::co_spawn(*state->io_context, run_replay(log_filename, replay_session), asio::detached);
           }
+
         } else {
           for (const auto& log_filename : replay_log_filenames) {
             phosg::log_info_f("[Replay] Loading {}", log_filename);

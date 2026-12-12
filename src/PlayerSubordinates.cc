@@ -177,13 +177,15 @@ void XBNetworkLocation::clear() {
   this->sg_ip_address = 0;
   this->spi = 0;
   this->account_id = 0;
-  this->unknown_a3.clear(0);
+  this->unknown_a3 = 0;
 }
 
 void PlayerLobbyDataXB::clear() {
   this->player_tag = 0;
   this->guild_card_number = 0;
-  this->netloc.clear();
+  this->xb_netloc.clear();
+  this->xb_user_id = 0;
+  this->xb_user_flags = 0;
   this->client_id = 0;
   this->name.clear();
 }

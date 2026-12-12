@@ -564,9 +564,9 @@ ShellCommand c_add_license(
           throw std::runtime_error("incorrect number of parameters");
         }
         auto license = std::make_shared<XBLicense>();
-        license->gamertag = std::move(tokens[2]);
-        license->user_id = stoull(tokens[3], nullptr, 16);
-        license->account_id = stoull(tokens[4], nullptr, 16);
+        license->xb_gamertag = std::move(tokens[2]);
+        license->xb_user_id = stoull(tokens[3], nullptr, 16);
+        license->xb_account_id = stoull(tokens[4], nullptr, 16);
         args.s->account_index->add_xb_license(account, license);
 
       } else if (type_str == "BB") {

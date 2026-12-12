@@ -1053,7 +1053,8 @@ struct C_CharacterData_DCv2_61_98 {
   /* 0000 */ PlayerInventory inventory;
   /* 034C */ PlayerDispDataV123 disp;
   /* 041C */ PlayerRecordsEntry_DC records;
-  /* 04D8 */ ChoiceSearchConfig choice_search_config;
+  /* 04D8 */ le_uint32_t choice_search_disabled = 1;
+  /* 04DC */ ProtoChoiceSearchConfig choice_search_config;
   /* 04F0 */
 } __packed_ws__(C_CharacterData_DCv2_61_98, 0x04F0);
 
@@ -1061,7 +1062,8 @@ struct C_CharacterData_PC_61_98 {
   /* 0000 */ PlayerInventory inventory;
   /* 034C */ PlayerDispDataV123 disp;
   /* 041C */ PlayerRecordsEntry_PC records;
-  /* 0510 */ ChoiceSearchConfig choice_search_config;
+  /* 0510 */ le_uint32_t choice_search_disabled = 1;
+  /* 0514 */ ProtoChoiceSearchConfig choice_search_config;
   /* 0528 */ parray<le_uint32_t, 0x1E> blocked_senders;
   /* 05A0 */ le_uint32_t auto_reply_enabled = 0;
   // The auto-reply message can be up to 0x200 characters. If it's shorter than that, the client truncates the command
@@ -1073,7 +1075,8 @@ struct C_CharacterData_GCNTE_61_98 {
   /* 0000 */ PlayerInventory inventory;
   /* 034C */ PlayerDispDataV123 disp;
   /* 041C */ PlayerRecordsEntry_DC records;
-  /* 04D8 */ ChoiceSearchConfig choice_search_config;
+  /* 04D8 */ le_uint32_t choice_search_disabled = 1;
+  /* 04DC */ ProtoChoiceSearchConfig choice_search_config;
   /* 04F0 */ parray<le_uint32_t, 0x1E> blocked_senders;
   /* 0568 */ le_uint32_t auto_reply_enabled = 0;
   // The auto-reply message can be up to 0x200 bytes. If it's shorter than that, the client truncates the command after
@@ -1085,7 +1088,8 @@ struct C_CharacterData_V3_61_98 {
   /* 0000 */ PlayerInventory inventory;
   /* 034C */ PlayerDispDataV123 disp;
   /* 041C */ PlayerRecordsEntry_V3 records;
-  /* 0538 */ ChoiceSearchConfig choice_search_config;
+  /* 0538 */ le_uint32_t choice_search_disabled = 1;
+  /* 053C */ ProtoChoiceSearchConfig choice_search_config;
   /* 0550 */ pstring<TextEncoding::MARKED, 0xAC> info_board;
   /* 05FC */ parray<le_uint32_t, 0x1E> blocked_senders;
   /* 0674 */ le_uint32_t auto_reply_enabled = 0;
@@ -1098,7 +1102,8 @@ struct C_CharacterData_Ep3_61_98 {
   /* 0000 */ PlayerInventory inventory;
   /* 034C */ PlayerDispDataV123 disp;
   /* 041C */ PlayerRecordsEntry_V3 records;
-  /* 0538 */ ChoiceSearchConfig choice_search_config;
+  /* 0538 */ le_uint32_t choice_search_disabled = 1;
+  /* 053C */ ProtoChoiceSearchConfig choice_search_config;
   /* 0550 */ pstring<TextEncoding::MARKED, 0xAC> info_board;
   /* 05FC */ parray<le_uint32_t, 0x1E> blocked_senders;
   /* 0674 */ le_uint32_t auto_reply_enabled = 0;
@@ -1111,7 +1116,8 @@ struct C_CharacterData_BB_61_98 {
   /* 0000 */ PlayerInventory inventory;
   /* 034C */ PlayerDispDataV4 disp;
   /* 04DC */ PlayerRecordsEntry_BB records;
-  /* 0638 */ ChoiceSearchConfig choice_search_config;
+  /* 0638 */ le_uint32_t choice_search_disabled = 1;
+  /* 063C */ ProtoChoiceSearchConfig choice_search_config;
   /* 0650 */ pstring<TextEncoding::UTF16, 0xAC> info_board;
   /* 07A8 */ parray<le_uint32_t, 0x1E> blocked_senders;
   /* 0820 */ le_uint32_t auto_reply_enabled = 0;
@@ -1213,20 +1219,11 @@ struct S_JoinGame_Ep3_64 : S_JoinGame_GC_64 {
   /* 0110 */ parray<PlayerEntry, 4> players_ep3;
 } __packed_ws__(S_JoinGame_Ep3_64, 0x1180);
 
-struct S_UnknownXBVoiceChatConfig {
-  le_uint16_t unknown_a1 = 0;
-  uint8_t unknown_a2 = 0;
-  uint8_t unknown_a3 = 0;
-  le_uint16_t unknown_a4 = 0;
-  le_uint16_t unknown_a5 = 0;
-  parray<le_uint32_t, 4> unknown_a6;
-} __packed_ws__(S_UnknownXBVoiceChatConfig, 0x18);
-
 struct S_JoinGame_XB_64 : S_JoinGameT_DC_PC<PlayerLobbyDataXB> {
   uint8_t episode = 0;
   uint8_t xb_enable_voice_chat = 1;
-  parray<uint8_t, 2> unused;
-  S_UnknownXBVoiceChatConfig voice_chat_config;
+  parray<uint8_t, 2> unused = 0;
+  XBNetworkSessionKey xb_session_key; // Seems to be unused by the client
 } __packed_ws__(S_JoinGame_XB_64, 0x1D8);
 
 struct S_JoinGame_BB_64 : S_JoinGameT_DC_PC<PlayerLobbyDataBB> {
@@ -1296,7 +1293,7 @@ check_struct_size(S_JoinLobby_BB_65_67_68, 0x3D8C);
 
 struct S_JoinLobby_XB_65_67_68 {
   LobbyFlags lobby_flags;
-  S_UnknownXBVoiceChatConfig voice_chat_config;
+  XBNetworkSessionKey xb_session_key;
   struct Entry {
     PlayerLobbyDataXB lobby_data;
     PlayerInventory inventory;
@@ -1864,28 +1861,25 @@ struct C_LoginExtended_PC_9D : C_Login_DC_PC_GC_9D {
 // header.flag is 1 if the client has UDP disabled.
 
 struct C_Login_PC_GC_9E : C_Login_DC_PC_GC_9D {
-  parray<uint8_t, 0x20> client_config;
+  /* C8 */ parray<uint8_t, 0x20> client_config;
 } __packed_ws__(C_Login_PC_GC_9E, 0xE8);
 struct C_LoginExtended_PC_9E : C_Login_PC_GC_9E {
-  SC_MeetUserExtension_PC_BB extension;
+  /* E8 */ SC_MeetUserExtension_PC_BB extension;
 } __packed_ws__(C_LoginExtended_PC_9E, 0x16C);
 struct C_LoginExtended_GC_9E : C_Login_PC_GC_9E {
-  SC_MeetUserExtension_DC_V3 extension;
+  /* E8 */ SC_MeetUserExtension_DC_V3 extension;
 } __packed_ws__(C_LoginExtended_GC_9E, 0x14C);
 
-struct C_Login_XB_9E : C_Login_DC_PC_GC_9D {
-  /* 00C8 */ parray<uint8_t, 0x20> unknown_a4;
+struct C_Login_XB_9E : C_Login_PC_GC_9E {
   /* 00E8 */ XBNetworkLocation xb_netloc;
-  // By default, this array is initialized with [0x5A2773DD, 0xD82B2345, 0x4FF904D5] on 4OEU (US TU version).
-  /* 0118 */ parray<le_uint32_t, 3> xb_unknown_a1a;
-  /* 0124 */ le_uint32_t xb_user_id_high = 0;
-  /* 0128 */ le_uint32_t xb_user_id_low = 0;
-  /* 012C */ le_uint32_t xb_unknown_a1b = 0;
+  /* 010C */ XBNetworkSessionKey xb_session_key;
+  /* 0124 */ le_uint64_t xb_user_id = 0;
+  /* 012C */ le_uint32_t xb_user_flags = 0;
   /* 0130 */
 } __packed_ws__(C_Login_XB_9E, 0x130);
 
 struct C_LoginExtended_XB_9E : C_Login_XB_9E {
-  SC_MeetUserExtension_DC_V3 extension;
+  /* 0130 */ SC_MeetUserExtension_DC_V3 extension;
 } __packed_ws__(C_LoginExtended_XB_9E, 0x194);
 
 struct C_LoginExtended_BB_9E {
@@ -2363,7 +2357,13 @@ struct C_CreateGame_BB_C1 : C_CreateGameT<TextEncoding::UTF16> {
 
 // C2 (C->S): Set choice search parameters (DCv2 and later versions)
 // Internal name: PutChoiceList
-// Server does not respond. Contents is a ChoiceSearchConfig, which is defined in PlayerSubordinates.hh.
+// Server does not respond.
+
+struct C_ChoiceSearchParams_C2_C3 {
+  /* 00 */ le_uint32_t disabled = 1;
+  /* 04 */ ProtoChoiceSearchConfig config;
+  /* 18 */
+} __packed_ws__(C_ChoiceSearchParams_C2_C3, 0x18);
 
 // C3 (C->S): Execute choice search (DCv2 and later versions)
 // Internal name: SndChoiceSeq
@@ -2621,8 +2621,8 @@ struct C_VerifyAccount_BB_DB {
 
 struct S_GuildCardHeader_BB_01DC {
   le_uint32_t unknown_a1 = 1;
-  le_uint32_t file_size = 0x0000D590;
-  le_uint32_t checksum = 0; // CRC32 of entire guild card file (0xD590 bytes)
+  le_uint32_t file_size = sizeof(PSOBBGuildCardFile);
+  le_uint32_t checksum = 0; // CRC32 of entire guild card file
 } __packed_ws__(S_GuildCardHeader_BB_01DC, 0x0C);
 
 struct S_GuildCardFileChunk_02DC {
@@ -4862,9 +4862,8 @@ struct G_SyncPlayerDispAndInventory_XB_6x70 {
   /* 0144 */ le_uint32_t num_items = 0;
   /* 0148 */ parray<PlayerInventoryItem, 0x1E> items;
   /* 0490 */ le_uint32_t floor = 0;
-  /* 0494 */ le_uint32_t xb_user_id_high = 0;
-  /* 0498 */ le_uint32_t xb_user_id_low = 0;
-  /* 049C */ le_uint32_t unknown_a16 = 0;
+  /* 0494 */ le_uint64_t xb_user_id = 0;
+  /* 049C */ le_uint32_t xb_user_flags = 0;
   /* 04A0 */
 } __packed_ws__(G_SyncPlayerDispAndInventory_XB_6x70, 0x4A0);
 
@@ -4876,9 +4875,8 @@ struct G_SyncPlayerDispAndInventory_BB_6x70 {
   /* 0164 */ le_uint32_t num_items = 0;
   /* 0168 */ parray<PlayerInventoryItem, 0x1E> items;
   /* 04B0 */ le_uint32_t floor = 0;
-  /* 04B4 */ le_uint32_t xb_user_id_high = 0;
-  /* 04B8 */ le_uint32_t xb_user_id_low = 0;
-  /* 04BC */ le_uint32_t unknown_a16 = 0;
+  /* 04B4 */ le_uint64_t xb_user_id = 0;
+  /* 04BC */ le_uint32_t xb_user_flags = 0;
   /* 04C0 */
 } __packed_ws__(G_SyncPlayerDispAndInventory_BB_6x70, 0x4C0);
 

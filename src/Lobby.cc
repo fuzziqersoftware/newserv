@@ -517,7 +517,7 @@ void Lobby::remove_client(std::shared_ptr<Client> c) {
     if (std::popcount(battle_teams_present) < 2) {
       this->battle_phase = BattlePhase::NOT_STARTED;
       for (const auto& lc : this->iter_clients()) {
-        auto& records = lc->character_file(true, false)->battle_records;
+        auto& records = lc->character_file(true, false)->battle_records.records;
         records.disconnect_count = std::max<ssize_t>(records.disconnect_count - 1, 0);
       }
     }

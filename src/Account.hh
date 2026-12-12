@@ -39,9 +39,9 @@ struct GCLicense {
 };
 
 struct XBLicense {
-  std::string gamertag;
-  uint64_t user_id = 0;
-  uint64_t account_id = 0;
+  std::string xb_gamertag;
+  uint64_t xb_user_id = 0;
+  uint64_t xb_account_id = 0;
 
   static std::shared_ptr<XBLicense> from_json(const phosg::JSON& json);
   phosg::JSON json() const;
@@ -221,7 +221,7 @@ public:
       const std::string& character_name,
       bool allow_create);
   std::unique_ptr<Login> from_xb_credentials(
-      const std::string& gamertag, uint64_t user_id, uint64_t account_id, bool allow_create);
+      const std::string& xb_gamertag, uint64_t xb_user_id, uint64_t xb_account_id, bool allow_create);
   std::unique_ptr<Login> from_bb_credentials(
       const std::string& username, const std::string* password, bool allow_create);
 

@@ -217,13 +217,13 @@ HTTPServer::HTTPServer(ServerState* state) : AsyncHTTPServer(state->io_context, 
       client_json.emplace("AutoReply", p->auto_reply.decode(c->language()));
       client_json.emplace("InfoBoard", p->info_board.decode(c->language()));
       auto battle_place_counts = phosg::JSON::list({
-          p->battle_records.place_counts[0].load(),
-          p->battle_records.place_counts[1].load(),
-          p->battle_records.place_counts[2].load(),
-          p->battle_records.place_counts[3].load(),
+          p->battle_records.records.place_counts[0].load(),
+          p->battle_records.records.place_counts[1].load(),
+          p->battle_records.records.place_counts[2].load(),
+          p->battle_records.records.place_counts[3].load(),
       });
       client_json.emplace("BattlePlaceCounts", std::move(battle_place_counts));
-      client_json.emplace("BattleDisconnectCount", p->battle_records.disconnect_count.load());
+      client_json.emplace("BattleDisconnectCount", p->battle_records.records.disconnect_count.load());
 
       if (!is_ep3(c->version())) {
         auto json_for_challenge_times = []<size_t Count>(const parray<ChallengeTime, Count>& times) -> phosg::JSON {

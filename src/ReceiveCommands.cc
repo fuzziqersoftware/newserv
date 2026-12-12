@@ -3,6 +3,7 @@
 #include <inttypes.h>
 #include <string.h>
 
+#include <bit>
 #include <memory>
 #include <phosg/Filesystem.hh>
 #include <phosg/Hash.hh>
@@ -1321,8 +1322,8 @@ static asio::awaitable<void> on_9D_9E(std::shared_ptr<Client> c, Channel::Messag
 }
 
 static asio::awaitable<void> on_9E_XB(std::shared_ptr<Client> c, Channel::Message& msg) {
-
   const auto& cmd = check_size_t<C_Login_XB_9E>(msg.data, sizeof(C_LoginExtended_XB_9E));
+
   if (cmd.is_extended) {
     const auto& cmd = check_size_t<C_LoginExtended_XB_9E>(msg.data);
     if (cmd.extension.lobby_refs[0].menu_id == MenuID::LOBBY) {
@@ -1339,17 +1340,19 @@ static asio::awaitable<void> on_9E_XB(std::shared_ptr<Client> c, Channel::Messag
   c->access_key2 = cmd.access_key2.decode();
   c->login_character_name = cmd.login_character_name.decode(c->language());
   c->xb_netloc = cmd.xb_netloc;
-  c->xb_unknown_a1a = cmd.xb_unknown_a1a;
-  c->xb_user_id = (static_cast<uint64_t>(cmd.xb_user_id_high) << 32) | cmd.xb_user_id_low;
-  c->xb_unknown_a1b = cmd.xb_unknown_a1b;
+  c->xb_session_key = cmd.xb_session_key;
+  c->xb_user_id = cmd.xb_user_id;
+  c->xb_user_flags = cmd.xb_user_flags;
   set_console_client_flags(c, cmd.sub_version);
 
-  const std::string& xb_gamertag = c->serial_number;
-  uint64_t xb_user_id = stoull(c->access_key, nullptr, 16);
-  uint64_t xb_account_id = cmd.xb_netloc.account_id;
+  // The Xbox client formats xb_user_id as %08X%08X, but it puts the low half first, so we have to swap them
+  if (std::rotl(stoull(c->access_key, nullptr, 16), 32) != cmd.xb_user_id) {
+    throw std::runtime_error("Incorrect access key string");
+  }
+
   try {
     c->set_login(c->s->account_index->from_xb_credentials(
-        xb_gamertag, xb_user_id, xb_account_id, c->s->data->allow_unregistered_users));
+        c->serial_number, cmd.xb_user_id, cmd.xb_netloc.account_id, c->s->data->allow_unregistered_users));
   } catch (const AccountIndex::no_username& e) {
     c->log.info_f("Login failed (no username)");
     send_command(c, 0x04, 0x03);
@@ -3293,8 +3296,9 @@ static void on_61_98(std::shared_ptr<Client> c, Channel::Message& msg) {
       c->v1_v2_last_reported_disp = std::make_unique<PlayerDispDataV123>(cmd.disp);
       player->inventory = cmd.inventory;
       player->disp = cmd.disp.to_v4(player->inventory.language, player->inventory.language);
-      player->battle_records = cmd.records.battle;
+      player->battle_records.records = cmd.records.battle;
       c->import_challenge_records(cmd.records.challenge);
+      player->replace_option_flag(OptionFlag::CHOICE_SEARCH_DISABLED, cmd.choice_search_disabled);
       player->choice_search_config = cmd.choice_search_config;
       c->login->account->last_player_name = player->disp.visual.name.decode(player->inventory.language);
       break;
@@ -3305,8 +3309,9 @@ static void on_61_98(std::shared_ptr<Client> c, Channel::Message& msg) {
       c->v1_v2_last_reported_disp = std::make_unique<PlayerDispDataV123>(cmd.disp);
       player->inventory = cmd.inventory;
       player->disp = cmd.disp.to_v4(player->inventory.language, player->inventory.language);
-      player->battle_records = cmd.records.battle;
+      player->battle_records.records = cmd.records.battle;
       c->import_challenge_records(cmd.records.challenge);
+      player->replace_option_flag(OptionFlag::CHOICE_SEARCH_DISABLED, cmd.choice_search_disabled);
       player->choice_search_config = cmd.choice_search_config;
       c->import_blocked_senders(cmd.blocked_senders);
       if (cmd.auto_reply_enabled) {
@@ -3334,8 +3339,9 @@ static void on_61_98(std::shared_ptr<Client> c, Channel::Message& msg) {
 
       player->inventory = cmd.inventory;
       player->disp = cmd.disp.to_v4(player->inventory.language, player->inventory.language);
-      player->battle_records = cmd.records.battle;
+      player->battle_records.records = cmd.records.battle;
       c->import_challenge_records(cmd.records.challenge);
+      player->replace_option_flag(OptionFlag::CHOICE_SEARCH_DISABLED, cmd.choice_search_disabled);
       player->choice_search_config = cmd.choice_search_config;
       c->import_blocked_senders(cmd.blocked_senders);
       if (cmd.auto_reply_enabled) {
@@ -3368,11 +3374,9 @@ static void on_61_98(std::shared_ptr<Client> c, Channel::Message& msg) {
         const auto* cmd3 = &check_size_t<C_CharacterData_Ep3_61_98>(msg.data);
         c->ep3_config = std::make_shared<Episode3::PlayerConfig>(cmd3->ep3_config);
         c->ep3_config->decrypt();
-        if (c->ep3_config->card_count_checksums_correct()) {
-          c->log.info_f("Card count checksums are correct");
-        } else {
-          c->log.info_f("Card count checksums are incorrect");
-        }
+        c->log.info_f("Card count checksums are {}",
+            c->ep3_config->card_count_checksums_correct() ? "correct" : "incorrect");
+        c->log.info_f("Card rare tokens are {}", c->ep3_config->rare_tokens_correct() ? "correct" : "incorrect");
         cmd = reinterpret_cast<const C_CharacterData_V3_61_98*>(cmd3);
         if (specific_version_is_indeterminate(c->specific_version)) {
           c->set_specific_version(SPECIFIC_VERSION_GC_EP3_JP); // 3SJ0
@@ -3392,8 +3396,9 @@ static void on_61_98(std::shared_ptr<Client> c, Channel::Message& msg) {
 
       player->inventory = cmd->inventory;
       player->disp = cmd->disp.to_v4(player->inventory.language, player->inventory.language);
-      player->battle_records = cmd->records.battle;
+      player->battle_records.records = cmd->records.battle;
       c->import_challenge_records(cmd->records.challenge);
+      player->replace_option_flag(OptionFlag::CHOICE_SEARCH_DISABLED, cmd->choice_search_disabled);
       player->choice_search_config = cmd->choice_search_config;
       player->info_board.encode(cmd->info_board.decode(player->inventory.language), player->inventory.language);
       c->import_blocked_senders(cmd->blocked_senders);
@@ -3420,6 +3425,7 @@ static void on_61_98(std::shared_ptr<Client> c, Channel::Message& msg) {
       // the client's, and we sent the inventory, etc. to the client in the first place (which is not true on the other
       // versions)
       c->import_challenge_records(cmd.records.challenge);
+      player->replace_option_flag(OptionFlag::CHOICE_SEARCH_DISABLED, cmd.choice_search_disabled);
       player->choice_search_config = cmd.choice_search_config;
       player->info_board = cmd.info_board;
       c->import_blocked_senders(cmd.blocked_senders);
@@ -4126,22 +4132,24 @@ static void on_C0(std::shared_ptr<Client> c, Channel::Message&) {
 }
 
 static void on_C2(std::shared_ptr<Client> c, Channel::Message& msg) {
-  c->character_file()->choice_search_config = check_size_t<ChoiceSearchConfig>(msg.data);
+  const auto& cmd = check_size_t<C_ChoiceSearchParams_C2_C3>(msg.data);
+  auto p = c->character_file();
+  p->replace_option_flag(OptionFlag::CHOICE_SEARCH_DISABLED, cmd.disabled);
+  p->choice_search_config = cmd.config;
 }
 
 template <typename ResultT>
-static void on_choice_search_t(std::shared_ptr<Client> c, const ChoiceSearchConfig& cmd) {
-
+static void on_choice_search_t(std::shared_ptr<Client> c, const C_ChoiceSearchParams_C2_C3& cmd) {
   std::vector<ResultT> results;
   for (const auto& l : c->s->all_lobbies()) {
     for (const auto& lc : l->iter_clients()) {
-      if (!lc->login || lc->character_file()->choice_search_config.disabled) {
+      if (!lc->login || (lc->character_file()->option_flags & OptionFlag::CHOICE_SEARCH_DISABLED)) {
         continue;
       }
 
       bool is_match = true;
       for (const auto& cat : CHOICE_SEARCH_CATEGORIES) {
-        int32_t setting = cmd.get_setting(cat.id);
+        int32_t setting = cmd.config.get_setting(cat.id);
         if (setting == -1) {
           continue;
         }
@@ -4206,7 +4214,7 @@ static void on_choice_search_t(std::shared_ptr<Client> c, const ChoiceSearchConf
 }
 
 static void on_C3(std::shared_ptr<Client> c, Channel::Message& msg) {
-  const auto& cmd = check_size_t<ChoiceSearchConfig>(msg.data);
+  const auto& cmd = check_size_t<C_ChoiceSearchParams_C2_C3>(msg.data);
   switch (c->version()) {
       // DC V1 and the prototypes do not support this command
     case Version::DC_V2:

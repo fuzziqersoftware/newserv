@@ -146,8 +146,7 @@ PSOBBBaseTeamMembership TeamIndex::Team::base_membership_for_member(uint32_t acc
   ret.unknown_a6 = 0;
   ret.privilege_level = m.privilege_level();
   ret.team_member_count = this->members.size();
-  ret.unknown_a8 = 0;
-  ret.unknown_a9 = 0;
+  ret.unused.clear(0);
   ret.team_name.encode(this->name);
   return ret;
 }

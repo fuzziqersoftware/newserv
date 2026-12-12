@@ -84,7 +84,7 @@ std::vector<std::shared_ptr<Client>> GameServer::get_clients_by_identifier(const
       results.emplace_back(c);
       continue;
     }
-    if (c->login && c->login->xb_license && c->login->xb_license->gamertag == ident) {
+    if (c->login && c->login->xb_license && c->login->xb_license->xb_gamertag == ident) {
       results.emplace_back(c);
       continue;
     }

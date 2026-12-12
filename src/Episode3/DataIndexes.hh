@@ -809,16 +809,6 @@ struct CardDefinition {
   phosg::JSON json() const;
 } __packed_ws__(CardDefinition, 0x128);
 
-struct CardDefinitionsFooter {
-  /* 00 */ be_uint32_t num_cards1;
-  /* 04 */ be_uint32_t cards_offset; // == 0
-  /* 08 */ be_uint32_t num_cards2;
-  /* 0C */ parray<be_uint32_t, 3> unknown_a2;
-  /* 18 */ parray<be_uint16_t, 0x10> relocations;
-  /* 38 */ RELFileFooterBE rel_footer;
-  /* 58 */
-} __packed_ws__(CardDefinitionsFooter, 0x58);
-
 struct DeckDefinition {
   /* 00 */ pstring<TextEncoding::MARKED, 0x10> name;
   /* 10 */ be_uint32_t client_id; // 0-3
@@ -826,8 +816,8 @@ struct DeckDefinition {
   // are nonzero). The first card ID is the SC card, which the game implicitly subtracts from the limit - so a valid
   // deck should actually have 31 cards in it.
   /* 14 */ parray<le_uint16_t, 50> card_ids;
-  /* 78 */ be_uint32_t unknown_a1;
-  // Last modification time
+  /* 78 */ be_uint32_t deck_id;
+  // The following fields specify the deck's last modification time
   /* 7C */ le_uint16_t year;
   /* 7E */ uint8_t month;
   /* 7F */ uint8_t day;
@@ -842,17 +832,18 @@ struct PlayerConfig {
   // The game splits this internally into two structures. The first column of offsets is relative to the start of the
   // first structure; the second column is relative to the start of the second structure.
   /* 0000:---- */ pstring<TextEncoding::MARKED, 12> rank_text; // From B7 command
-  /* 000C:---- */ parray<uint8_t, 0x1C> unknown_a1;
+  // This field is probably a vestigial instantiation of ep2_offline_award_state and times_ep2_offline (or the
+  // corresponding unused field in GC non-Plus versions). In Episode 3, it appears not to be used at all.
+  /* 000C:---- */ parray<uint8_t, 0x1C> unused1;
   /* 0028:---- */ parray<be_uint16_t, 20> tech_menu_shortcut_entries;
-  /* 0050:---- */ parray<be_uint32_t, 10> choice_search_config;
+  /* 0050:---- */ SavedChoiceSearchConfigBE choice_search_config;
   // This field maps to quest_counters on Episodes 1 & 2
   /* 0078:---- */ parray<be_uint32_t, 0x30> scenario_progress;
   // place_counts[0] and [1] from this field are added to the player's win and loss count respectively when they're
   // shown in the status menu. However, these values start at 0 and never seem to be modified. Perhaps in an earlier
   // version, this was the offline records structure, but they later decided to just count online and offline records
   // together in the main records structure and didn't remove the codepath that reads from this.
-  /* 0138:---- */ PlayerRecordsBattleBE unused_offline_records;
-  /* 0150:---- */ parray<uint8_t, 4> unknown_a4;
+  /* 0138:---- */ SavedPlayerRecordsBattleV34BE unused_offline_records;
   // The PlayerDataSegment structure begins here. In newserv, we combine this structure into PlayerConfig since the two
   // are always used together on the server side.
   /* 0154:0000 */ uint8_t is_encrypted;
@@ -871,17 +862,19 @@ struct PlayerConfig {
   /* 0540:03EC */ parray<be_uint16_t, 50> card_count_checksums;
   // These 64-bit integers encode information about when rare cards (those with ranks S, SS, E, or D2) were obtained.
   // Each integer contains the following bit fields:
-  //   ???????? PPPPPPPP PPPPVVVV VVVVVVVV VVVVVVVV VVVVVVVV VVVVVVVV VVVVVVVV
-  // The meaning of the high byte is unknown, but it is not used by the decoding function. P is a prime number between
-  // 1009 (0x3F1) and 2039 (0x7F7), inclusive. V is a 44-bit integer that, when modulated by P, yields the card ID
-  // (that is, V % P == card_id). When a non-rare card is obtained or lost, the game just increments or decrements the
-  // value in the card_counts array above, but when a rare card is obtained or lost, the game adds or removes a token
-  // in rare_tokens and recomputes the count for that card by scanning and decoding all rare tokens. It then writes
-  // that count to card_counts. This seems to be an anti-cheating measure specifically targeted at memory editing - the
-  // server could verify that the count in card_counts is correct for rare cards by counting the valid tokens in this
-  // array. (Sega seemed fairly concerned with memory editing in general in this game, since the card counts array is
-  // encrypted in memory most of the time, and they went out of their way to ensure the game uses an area of memory
-  // that almost no other game uses, which is also used by the Action Replay.)
+  //   CCCCCCCC PPPPPPPP PPPPVVVV VVVVVVVV VVVVVVVV VVVVVVVV VVVVVVVV VVVVVVVV
+  // C is the checksum of the other 7 bytes (the low 8 bits of the sum of their values). P is a prime number between
+  // 1009 (0x3F1) and 2039 (0x7F7), inclusive, though the encoder never chooses primes larger than 2003 for some
+  // reason. V is a 44-bit integer that, when modulated by P, yields the card ID (that is, V % P == card_id). (The
+  // actual value used for V is the memory card's serial number times P.) When a non-rare card is obtained or lost, the
+  // game just increments or decrements the value in the card_counts array above, but when a rare card is obtained or
+  // lost, the game adds or removes a token in rare_tokens and recomputes the count for that card by scanning and
+  // decoding all rare tokens. It then writes that count to card_counts. This seems to be an anti-cheating measure
+  // specifically targeted at memory editing - the server could verify that the count in card_counts is correct for
+  // rare cards by counting the valid tokens in this array. (Sega seemed fairly concerned with memory editing in
+  // general in this game, since the card counts array is encrypted in memory most of the time, and they went out of
+  // their way to ensure the game uses an area of memory that almost no other game uses in order to get in the way of
+  // the Action Replay's hook function.)
   /* 05A4:0450 */ parray<be_uint64_t, 450> rare_tokens;
   /* 13B4:1260 */ parray<uint8_t, 0x80> unknown_a7;
   /* 1434:12E0 */ parray<DeckDefinition, 25> decks;
@@ -914,16 +907,16 @@ struct PlayerConfig {
   void encrypt(uint8_t basis);
 
   bool card_count_checksums_correct() const;
+  bool rare_tokens_correct() const;
 } __packed_ws__(PlayerConfig, 0x2350);
 
 struct PlayerConfigNTE {
   /* 0000 */ pstring<TextEncoding::MARKED, 12> rank_text;
-  /* 000C */ parray<uint8_t, 0x1C> unknown_a1;
+  /* 000C */ parray<uint8_t, 0x1C> unused1;
   /* 0028 */ parray<be_uint16_t, 20> tech_menu_shortcut_entries;
-  /* 0050 */ parray<be_uint32_t, 10> choice_search_config;
+  /* 0050 */ SavedChoiceSearchConfigBE choice_search_config;
   /* 0078 */ parray<be_uint32_t, 0x10> scenario_progress; // Final has 0x30 entries here
-  /* 00B8 */ PlayerRecordsBattleBE unused_offline_records;
-  /* 00D0 */ parray<uint8_t, 4> unknown_a4;
+  /* 00B8 */ SavedPlayerRecordsBattleV34BE unused_offline_records;
   /* 00D4 */ uint8_t is_encrypted;
   /* 00D5 */ uint8_t basis;
   /* 00D6 */ parray<uint8_t, 2> unused;
@@ -1157,7 +1150,7 @@ struct MapDefinition { // .mnmd format; also the format of (decompressed) quests
   // The environment number specifies several things:
   // - The model to load for the main battle stage
   // - The music to play during the main battle
-  // - The color of the battle tile outlines (probably)
+  // - The color of the battle tile outlines (red except on environment 0D, where they're yellow)
   // - The preview image to show in the upper-left corner in the map select menu
   // The environment numbers are:
   //   00 = Unguis Lapis ("BONE")
@@ -1218,16 +1211,24 @@ struct MapDefinition { // .mnmd format; also the format of (decompressed) quests
   /* 010C */ parray<parray<uint8_t, 6>, 2> start_tile_definitions;
 
   struct CameraSpec {
-    /* 00 */ parray<be_float, 9> unknown_a1;
-    /* 24 */ be_float camera_x;
-    /* 28 */ be_float camera_y;
-    /* 2C */ be_float camera_z;
     // It appears that the camera always aligns its +Y raster axis with +Y in the virtual world. If the focus point is
     // directly beneath the camera point, the logic for deciding which direction should be "up" from the camera's
     // perspective can get confused and jitter back and forth as the camera moves into position.
-    /* 30 */ be_float focus_x;
-    /* 34 */ be_float focus_y;
-    /* 38 */ be_float focus_z;
+    /* 00 */ be_float camera_x;
+    /* 04 */ be_float camera_y;
+    /* 08 */ be_float camera_z;
+    /* 0C */ be_float focus_x;
+    /* 10 */ be_float focus_y;
+    /* 14 */ be_float focus_z;
+    /* 18 */ be_float max_height;
+    /* 1C */ be_float min_height;
+    /* 20 */ be_float horiz_scale;
+    /* 24 */ be_float overview_camera_x;
+    /* 28 */ be_float overview_camera_y;
+    /* 2C */ be_float overview_camera_z;
+    /* 30 */ be_float overview_focus_x;
+    /* 34 */ be_float overview_focus_y;
+    /* 38 */ be_float overview_focus_z;
     /* 3C */ parray<be_float, 3> unknown_a2;
     /* 48 */
 
@@ -1245,10 +1246,17 @@ struct MapDefinition { // .mnmd format; also the format of (decompressed) quests
   // [team_id][camera_zone_num]. Unused entries (beyond num_camera_zones) in both arrays should be filled with 0xFF.
   /* 0118 */ parray<parray<parray<parray<uint8_t, 0x10>, 0x10>, 10>, 2> camera_zone_maps;
   /* 1518 */ parray<parray<CameraSpec, 10>, 2> camera_zone_specs;
-  // These camera specs are used in the Move phase, when the player has chosen an SC or FC to move, or when the player
-  // presses Start/Z. Normally these are defined such that the camera is placed high above the map, giving an overhead
-  // view of the entire playfield. This is indexed as [???][team_id] (it is not yet known what the major index is).
-  /* 1AB8 */ parray<parray<CameraSpec, 2>, 3> overview_specs;
+  // These specs (indexed by team_id) are used during the Move phase when selecting an SC or FC's destination tile, and
+  // during the Set phase when setting a creature. Normally these are defined such that the camera is placed high above
+  // the map, giving an overhead view of the entire playfield.
+  /* 1AB8 */ parray<CameraSpec, 2> move_set_overview_specs;
+  // These specs (also indexed by team_id) are used when the menu is opened (by pressing Start). Normally these are
+  // defined such that they give a top-down view of the playfield.
+  /* 1B48 */ parray<CameraSpec, 2> pause_menu_specs;
+  // These specs (also indexed by team_id) are used when selecting the direction of an attack. Unlike the above, these
+  // are relative to the attacking card's position in the x and z dimensions (but not y), not the center of the
+  // environment. All x/y/z position vectors in the spec are implicitly offset by the SC/FC's x/z position.
+  /* 1BD8 */ parray<CameraSpec, 2> attack_direction_specs;
 
   // This specifies the locations of blocked tiles, teleporters, and traps. See comments in OverlayState for details.
   /* 1C68 */ OverlayState overlay_state;
@@ -1264,6 +1272,12 @@ struct MapDefinition { // .mnmd format; also the format of (decompressed) quests
   /* 1FE4 */ be_uint16_t map_x;
   /* 1FE6 */ be_uint16_t map_y;
 
+  // Each entry state (at the end of MapDefinition) with player_type == 3 uses one of the entries in each NPC array
+  // below. NPC data is specified in the same order as the entry states with player_type == 3; for example, in a 1v2
+  // quest with team A as a human player and team B as 2 NPCs, indexes [0] and [1] in each NPC array here are used. In
+  // a 2v2 game with team A = 1 human player and 1 NPC and team B = 2 NPCs, [0] is the human player's teammate, and [1]
+  // and [2] are the team B NPCs.
+
   struct NPCDeck {
     /* 00 */ pstring<TextEncoding::MARKED, 0x18> deck_name;
     /* 18 */ parray<be_uint16_t, 0x20> card_ids; // Last one appears to always be FFFF
@@ -1272,16 +1286,17 @@ struct MapDefinition { // .mnmd format; also the format of (decompressed) quests
   } __packed_ws__(NPCDeck, 0x58);
   /* 1FE8 */ parray<NPCDeck, 3> npc_decks; // Unused if deck_name[0] == 0
 
+  /* 20F0 */ parray<be_uint16_t, 3> npc_levels; // CARD levels for each NPC respectively
+  /* 20F6 */ parray<uint8_t, 2> unknown_n1; // Probably actually unused
+
   // These are not quite the same format as the entries in aiprm.dat. These entries are only used if the corresponding
   // NPC exists (if .name[0] is not 0) and if the corresponding entry in the npc_ai_params_entry_index is -1.
-  /* 20F0 */ parray<be_uint16_t, 3> npc_unknown_a1;
-  /* 20F6 */ parray<uint8_t, 2> unknown_n1;
   struct AIParams {
     /* 0000 */ pstring<TextEncoding::MARKED, 0x10> ai_name;
     // TODO: Figure out exactly how these are used and document here.
     /* 0010 */ parray<be_int16_t, 0x80> params;
     /* 0110 */ uint8_t is_arkz;
-    /* 0111 */ parray<uint8_t, 3> unknown_a2;
+    /* 0111 */ parray<uint8_t, 3> unused;
     /* 0114 */
     phosg::JSON json(Language language) const;
   } __packed_ws__(AIParams, 0x114);
@@ -1363,7 +1378,7 @@ struct MapDefinition { // .mnmd format; also the format of (decompressed) quests
   // files on the NTE disc.
   /* 59DD */ uint8_t cyber_block_type;
 
-  /* 59DE */ be_uint16_t unknown_a11;
+  /* 59DE */ be_uint16_t unknown_a11; // Probably actually unused
 
   // This array specifies which SC characters can't participate in the quest (that is, the player is not allowed to
   // choose decks with these SC cards). The values in this array don't match the SC card IDs, however:
@@ -1449,7 +1464,9 @@ struct MapDefinitionTrial {
   /* 010C */ parray<parray<uint8_t, 6>, 2> start_tile_definitions;
   /* 0118 */ parray<parray<parray<parray<uint8_t, 0x10>, 0x10>, 10>, 2> camera_zone_maps;
   /* 1518 */ parray<parray<MapDefinition::CameraSpec, 10>, 2> camera_zone_specs;
-  /* 1AB8 */ parray<parray<MapDefinition::CameraSpec, 2>, 3> overview_specs;
+  /* 1AB8 */ parray<MapDefinition::CameraSpec, 2> move_set_overview_specs;
+  /* 1B48 */ parray<MapDefinition::CameraSpec, 2> pause_menu_specs;
+  /* 1BD8 */ parray<MapDefinition::CameraSpec, 2> attack_direction_specs;
   /* 1C68 */ OverlayState overlay_state;
   /* 1DDC */ RulesTrial default_rules;
   /* 1DE8 */ pstring<TextEncoding::MARKED, 0x14> name;
@@ -1459,8 +1476,8 @@ struct MapDefinitionTrial {
   /* 1FDC */ be_uint16_t map_x;
   /* 1FDE */ be_uint16_t map_y;
   /* 1FE0 */ parray<MapDefinition::NPCDeck, 3> npc_decks;
-  /* 20E8 */ parray<be_uint16_t, 3> npc_unknown_a1;
-  /* 20EE */ parray<uint8_t, 2> unknown_n1;
+  /* 20E8 */ parray<be_uint16_t, 3> npc_levels;
+  /* 20EE */ parray<uint8_t, 2> unused1;
   /* 20F0 */ parray<MapDefinition::AIParams, 3> npc_ai_params;
   /* 242C */ parray<be_int32_t, 3> npc_ai_params_entry_index;
   /* 2438 */ pstring<TextEncoding::MARKED, 0x190> before_message;
@@ -1473,11 +1490,9 @@ struct MapDefinitionTrial {
   /* 4170 */ be_int16_t field_offset_x;
   /* 4172 */ be_int16_t field_offset_y;
   /* 4174 */ uint8_t map_category;
-  /* 4175 */ uint8_t cyber_block_type;
-  /* 4176 */ be_uint16_t unknown_a11;
-  // TODO: This field may contain some version of unavailable_sc_cards and/or entry_states from MapDefinition, but the
-  // format isn't the same
-  /* 4178 */ parray<uint8_t, 0x28> unknown_t12;
+  /* 4175 */ uint8_t unused2;
+  /* 4176 */ parray<be_uint16_t, 0x14> unknown_a12;
+  /* 419E */ parray<uint8_t, 2> unused3;
   /* 41A0 */
 
   MapDefinitionTrial(const MapDefinition& map);

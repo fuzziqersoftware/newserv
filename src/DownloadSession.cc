@@ -195,7 +195,7 @@ void DownloadSession::send_93_9D_9E(bool extended) {
     ret.is_extended = extended ? 1 : 0;
     ret.language = this->language;
     ret.serial_number.encode(this->xb_gamertag);
-    ret.access_key.encode(std::format("{:016X}", this->xb_user_id));
+    ret.access_key.encode(std::format("{:08X}{:08X}", static_cast<uint32_t>(this->xb_user_id), static_cast<uint32_t>(this->xb_user_id >> 32)));
     ret.serial_number2 = ret.serial_number;
     ret.access_key2 = ret.access_key;
     ret.login_character_name.encode(this->character->disp.visual.name.decode());
@@ -206,9 +206,10 @@ void DownloadSession::send_93_9D_9E(bool extended) {
     ret.xb_netloc.sg_ip_address = phosg::random_object<uint32_t>();
     ret.xb_netloc.spi = phosg::random_object<uint32_t>();
     ret.xb_netloc.account_id = this->xb_account_id;
-    ret.xb_netloc.unknown_a3.clear(0);
-    ret.xb_user_id_high = this->xb_user_id >> 32;
-    ret.xb_user_id_low = this->xb_user_id;
+    ret.xb_netloc.unknown_a3 = 0;
+    phosg::random_data(&ret.xb_session_key, sizeof(ret.xb_session_key));
+    ret.xb_user_id = this->xb_user_id;
+    ret.xb_user_flags = 0;
     this->channel->send(0x9E, 0x01, &ret, extended ? sizeof(ret) : sizeof(C_Login_DC_PC_GC_9D));
 
   } else {
@@ -230,7 +231,8 @@ void DownloadSession::send_61_98(bool is_98) {
     ret.inventory = this->character->inventory;
     ret.disp = convert_player_disp_data<PlayerDispDataV123, PlayerDispDataV4>(this->character->disp, Language::ENGLISH, Language::ENGLISH);
     ret.records.challenge = this->character->challenge_records;
-    ret.records.battle = this->character->battle_records;
+    ret.records.battle = this->character->battle_records.records;
+    ret.choice_search_disabled = this->character->check_option_flag(OptionFlag::CHOICE_SEARCH_DISABLED);
     ret.choice_search_config = this->character->choice_search_config;
     this->channel->send(command, 0x02, ret);
 
@@ -239,7 +241,8 @@ void DownloadSession::send_61_98(bool is_98) {
     ret.inventory = this->character->inventory;
     ret.disp = convert_player_disp_data<PlayerDispDataV123, PlayerDispDataV4>(this->character->disp, Language::ENGLISH, Language::ENGLISH);
     ret.records.challenge = this->character->challenge_records;
-    ret.records.battle = this->character->battle_records;
+    ret.records.battle = this->character->battle_records.records;
+    ret.choice_search_disabled = this->character->check_option_flag(OptionFlag::CHOICE_SEARCH_DISABLED);
     ret.choice_search_config = this->character->choice_search_config;
     this->channel->send(command, 0x02, ret);
 
@@ -248,7 +251,8 @@ void DownloadSession::send_61_98(bool is_98) {
     ret.inventory = this->character->inventory;
     ret.disp = convert_player_disp_data<PlayerDispDataV123, PlayerDispDataV4>(this->character->disp, Language::ENGLISH, Language::ENGLISH);
     ret.records.challenge = this->character->challenge_records;
-    ret.records.battle = this->character->battle_records;
+    ret.records.battle = this->character->battle_records.records;
+    ret.choice_search_disabled = this->character->check_option_flag(OptionFlag::CHOICE_SEARCH_DISABLED);
     ret.choice_search_config = this->character->choice_search_config;
     ret.info_board.encode(this->character->info_board.decode());
     this->channel->send(command, 0x03, ret);
@@ -258,7 +262,8 @@ void DownloadSession::send_61_98(bool is_98) {
     ret.inventory = this->character->inventory;
     ret.disp = this->character->disp;
     ret.records.challenge = this->character->challenge_records;
-    ret.records.battle = this->character->battle_records;
+    ret.records.battle = this->character->battle_records.records;
+    ret.choice_search_disabled = this->character->check_option_flag(OptionFlag::CHOICE_SEARCH_DISABLED);
     ret.choice_search_config = this->character->choice_search_config;
     ret.info_board.encode(this->character->info_board.decode());
     this->channel->send(command, 0x04, ret);
@@ -369,7 +374,7 @@ asio::awaitable<void> DownloadSession::on_message(Channel::Message& msg) {
           ret.language = this->language;
           if (this->version == Version::XB_V3) {
             ret.serial_number.encode(this->xb_gamertag);
-            ret.access_key.encode(std::format("{:016X}", this->xb_user_id));
+            ret.access_key.encode(std::format("{:08X}{:08X}", static_cast<uint32_t>(this->xb_user_id), static_cast<uint32_t>(this->xb_user_id >> 32)));
             ret.password.encode("xbox-pso");
           } else {
             ret.serial_number.encode(std::format("{:08X}", this->serial_number));

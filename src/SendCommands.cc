@@ -1247,8 +1247,7 @@ void send_guild_card_xb(
   cmd.header.unused = 0x0000;
   cmd.guild_card.player_tag = 0x00010000;
   cmd.guild_card.guild_card_number = guild_card_number;
-  cmd.guild_card.xb_user_id_high = (xb_user_id >> 32) & 0xFFFFFFFF;
-  cmd.guild_card.xb_user_id_low = xb_user_id & 0xFFFFFFFF;
+  cmd.guild_card.xb_user_id = xb_user_id;
   cmd.guild_card.name.encode(name, ch->language);
   cmd.guild_card.description.encode(description, ch->language);
   cmd.guild_card.present = 1;
@@ -1334,9 +1333,9 @@ void send_guild_card(std::shared_ptr<Client> c, std::shared_ptr<Client> source) 
   auto source_p = source->character_file(true, false);
   auto source_team = source->team();
 
-  uint64_t xb_user_id = (source->login->xb_license && source->login->xb_license->user_id)
-      ? source->login->xb_license->user_id
-      : (0xAE00000000000000ULL | source->login->account->account_id);
+  uint64_t xb_user_id = (source->login->xb_license && source->login->xb_license->xb_user_id)
+      ? source->login->xb_license->xb_user_id
+      : default_xb_user_id_for_account_id(source->login->account->account_id);
 
   send_guild_card(
       c->channel,
@@ -1755,7 +1754,7 @@ void send_player_records_t(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l, 
     auto& e = entries.emplace_back();
     e.client_id = lc->lobby_client_id;
     e.challenge = lp->challenge_records;
-    e.battle = lp->battle_records;
+    e.battle = lp->battle_records.records;
   };
 
   if (joining_client) {
@@ -1770,40 +1769,32 @@ void send_player_records_t(std::shared_ptr<Client> c, std::shared_ptr<Lobby> l, 
 }
 
 template <typename LobbyDataT>
-void populate_lobby_data_for_client(LobbyDataT& ret, std::shared_ptr<const Client> c, std::shared_ptr<const Client> viewer_c) {
-  ret.player_tag = 0x00010000;
-  ret.guild_card_number = c->login->account->account_id;
-  ret.client_id = c->lobby_client_id;
-  ret.name.encode(c->character_file()->disp.visual.name.decode(c->language()), viewer_c->language());
-}
-
-template <>
 void populate_lobby_data_for_client(
-    PlayerLobbyDataXB& ret, std::shared_ptr<const Client> c, std::shared_ptr<const Client> viewer_c) {
+    LobbyDataT& ret, std::shared_ptr<const Client> c, std::shared_ptr<const Client> viewer_c) {
   ret.player_tag = 0x00010000;
   ret.guild_card_number = c->login->account->account_id;
-  if (c->version() == Version::XB_V3) {
-    ret.netloc = c->xb_netloc;
-  } else {
-    ret.netloc.account_id = 0xAE00000000000000 | c->login->account->account_id;
+  if constexpr (requires { ret.xb_netloc; }) {
+    if (c->version() == Version::XB_V3) {
+      ret.xb_netloc = c->xb_netloc;
+      ret.xb_user_id = c->xb_user_id;
+      ret.xb_user_flags = c->xb_user_flags;
+    } else {
+      uint64_t fake_account_id = default_xb_user_id_for_account_id(c->login->account->account_id);
+      ret.xb_netloc.account_id = fake_account_id;
+      ret.xb_user_id = 0;
+      ret.xb_user_flags = 0;
+    }
   }
   ret.client_id = c->lobby_client_id;
-  ret.name.encode(c->character_file()->disp.visual.name.decode(c->language()), viewer_c->language());
-}
-
-template <>
-void populate_lobby_data_for_client<PlayerLobbyDataBB>(
-    PlayerLobbyDataBB& ret, std::shared_ptr<const Client> c, std::shared_ptr<const Client> viewer_c) {
-  ret.player_tag = 0x00010000;
-  ret.guild_card_number = c->login->account->account_id;
-  ret.client_id = c->lobby_client_id;
-  auto team = c->team();
-  if (team) {
-    ret.team_master_guild_card_number = team->master_account_id;
-    ret.team_id = team->team_id;
-  } else {
-    ret.team_master_guild_card_number = 0;
-    ret.team_id = 0;
+  if constexpr (requires { ret.team_id; }) {
+    auto team = c->team();
+    if (team) {
+      ret.team_master_guild_card_number = team->master_account_id;
+      ret.team_id = team->team_id;
+    } else {
+      ret.team_master_guild_card_number = 0;
+      ret.team_id = 0;
+    }
   }
   ret.name.encode(c->character_file()->disp.visual.name.decode(c->language()), viewer_c->language());
 }

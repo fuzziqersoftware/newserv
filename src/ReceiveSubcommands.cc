@@ -834,8 +834,8 @@ Parsed6x70Data::Parsed6x70Data(
       num_items(cmd.num_items),
       items(cmd.items),
       floor(cmd.area),
-      xb_user_id(this->default_xb_user_id()),
-      xb_unknown_a16(0) {
+      xb_user_id(default_xb_user_id_for_account_id(this->guild_card_number)),
+      xb_user_flags(0) {
   this->name = cmd.visual.name.decode(this->language);
 }
 
@@ -870,8 +870,8 @@ Parsed6x70Data::Parsed6x70Data(
       num_items(cmd.num_items),
       items(cmd.items),
       floor(cmd.area),
-      xb_user_id(this->default_xb_user_id()),
-      xb_unknown_a16(0) {
+      xb_user_id(default_xb_user_id_for_account_id(this->guild_card_number)),
+      xb_user_flags(0) {
   this->name = cmd.visual.name.decode(this->language);
 }
 
@@ -885,8 +885,8 @@ Parsed6x70Data::Parsed6x70Data(
   this->num_items = cmd.num_items;
   this->items = cmd.items;
   this->floor = cmd.base.area;
-  this->xb_user_id = this->default_xb_user_id();
-  this->xb_unknown_a16 = 0;
+  this->xb_user_id = default_xb_user_id_for_account_id(this->guild_card_number);
+  this->xb_user_flags = 0;
   this->visual_sh = cmd.visual.sh;
   this->name = cmd.visual.name.decode(this->language);
 }
@@ -902,8 +902,8 @@ Parsed6x70Data::Parsed6x70Data(
   this->num_items = cmd.num_items;
   this->items = cmd.items;
   this->floor = cmd.floor;
-  this->xb_user_id = this->default_xb_user_id();
-  this->xb_unknown_a16 = 0;
+  this->xb_user_id = default_xb_user_id_for_account_id(this->guild_card_number);
+  this->xb_user_flags = 0;
   this->visual_sh = cmd.visual.sh;
   this->name = cmd.visual.name.decode(this->language);
 }
@@ -919,8 +919,8 @@ Parsed6x70Data::Parsed6x70Data(
   this->num_items = cmd.num_items;
   this->items = cmd.items;
   this->floor = cmd.floor;
-  this->xb_user_id = (static_cast<uint64_t>(cmd.xb_user_id_high) << 32) | cmd.xb_user_id_low;
-  this->xb_unknown_a16 = cmd.unknown_a16;
+  this->xb_user_id = cmd.xb_user_id;
+  this->xb_user_flags = cmd.xb_user_flags;
   this->visual_sh = cmd.visual.sh;
   this->name = cmd.visual.name.decode(this->language);
 }
@@ -936,8 +936,8 @@ Parsed6x70Data::Parsed6x70Data(
   this->num_items = cmd.num_items;
   this->items = cmd.items;
   this->floor = cmd.floor;
-  this->xb_user_id = this->default_xb_user_id();
-  this->xb_unknown_a16 = cmd.unknown_a16;
+  this->xb_user_id = default_xb_user_id_for_account_id(this->guild_card_number);
+  this->xb_user_flags = cmd.xb_user_flags;
   this->visual_sh = cmd.visual.sh;
   this->name = cmd.visual.name.decode(this->language);
 }
@@ -1063,9 +1063,8 @@ G_SyncPlayerDispAndInventory_XB_6x70 Parsed6x70Data::as_xb(ServerState* s) const
       ret.items, ret.num_items, this->item_version, Version::XB_V3, s->data->item_parameter_table_for_encode(Version::XB_V3));
   ret.visual.sh.enforce_lobby_join_limits_for_version(Version::XB_V3);
   ret.floor = this->floor;
-  ret.xb_user_id_high = this->xb_user_id >> 32;
-  ret.xb_user_id_low = this->xb_user_id;
-  ret.unknown_a16 = this->xb_unknown_a16;
+  ret.xb_user_id = this->xb_user_id;
+  ret.xb_user_flags = this->xb_user_flags;
   return ret;
 }
 
@@ -1087,14 +1086,9 @@ G_SyncPlayerDispAndInventory_BB_6x70 Parsed6x70Data::as_bb(ServerState* s, Langu
   transcode_inventory_items(
       ret.items, ret.num_items, this->item_version, Version::BB_V4, s->data->item_parameter_table_for_encode(Version::BB_V4));
   ret.floor = this->floor;
-  ret.xb_user_id_high = this->xb_user_id >> 32;
-  ret.xb_user_id_low = this->xb_user_id;
-  ret.unknown_a16 = this->xb_unknown_a16;
+  ret.xb_user_id = this->xb_user_id;
+  ret.xb_user_flags = this->xb_user_flags;
   return ret;
-}
-
-uint64_t Parsed6x70Data::default_xb_user_id() const {
-  return (0xAE00000000000000 | this->guild_card_number);
 }
 
 void Parsed6x70Data::clear_v1_unused_item_fields() {
@@ -4739,7 +4733,7 @@ static void set_lobby_battle_state(std::shared_ptr<Lobby> l, std::shared_ptr<con
     lc->create_battle_overlay(new_rules, l->s->data->level_table(lc->version()));
     // This matches how the client implements disconnect tracking (increment it when the battle starts, decrement it
     // when the battle ends)
-    auto& records = lc->character_file(true, false)->battle_records;
+    auto& records = lc->character_file(true, false)->battle_records.records;
     records.disconnect_count = std::min<size_t>(records.disconnect_count + 1, 0xFFFF);
     lc->battle_score = -0x8000000000000000LL;
     lc->battle_team_id = next_team_id;
@@ -5071,7 +5065,7 @@ static void on_update_battle_data(std::shared_ptr<Client> c, SubcommandMessage& 
 
   } else if ((l->battle_phase == Lobby::BattlePhase::IN_PROGRESS) && (cmd.what == 0) && (cmd.phase == 3)) {
     for (const auto& lc : l->iter_clients()) {
-      auto& records = lc->character_file(true, false)->battle_records;
+      auto& records = lc->character_file(true, false)->battle_records.records;
       records.disconnect_count = std::max<ssize_t>(0, records.disconnect_count - 1);
       lc->battle_score = -0x8000000000000000LL;
     }
@@ -5135,7 +5129,7 @@ static void on_update_battle_data(std::shared_ptr<Client> c, SubcommandMessage& 
         l->log.info_f("Battle result is a tie; not recording results");
       } else {
         for (const auto& entry : entries) {
-          auto& records = entry.c->character_file(true, false)->battle_records;
+          auto& records = entry.c->character_file(true, false)->battle_records.records;
           size_t new_place_count = std::min<size_t>(records.place_counts[entry.place - 1] + 1, 0xFFFF);
           records.place_counts[entry.place - 1] = new_place_count;
           l->s->events.on_battle_result(entry.c->ev_source(), l->quest->meta.quest_number, entry.place);

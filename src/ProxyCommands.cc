@@ -197,10 +197,9 @@ static void send_9E_XB_to_server(std::shared_ptr<Client> c) {
   cmd.access_key2.encode(c->access_key2);
   cmd.login_character_name.encode(c->login_character_name, c->language());
   cmd.xb_netloc = c->xb_netloc;
-  cmd.xb_unknown_a1a = c->xb_unknown_a1a;
-  cmd.xb_user_id_high = (c->xb_user_id >> 32) & 0xFFFFFFFF;
-  cmd.xb_user_id_low = c->xb_user_id & 0xFFFFFFFF;
-  cmd.xb_unknown_a1b = c->xb_unknown_a1b;
+  cmd.xb_session_key = c->xb_session_key;
+  cmd.xb_user_id = c->xb_user_id;
+  cmd.xb_user_flags = c->xb_user_flags;
   c->proxy_session->server_channel->send(0x9E, 0x01, &cmd, sizeof(C_LoginExtended_XB_9E));
 }
 

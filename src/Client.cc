@@ -984,7 +984,7 @@ void Client::load_all_files() {
         this->character_data->guild_card.char_class = nsc_data.disp.visual.sh.char_class;
         this->character_data->auto_reply = nsc_data.auto_reply;
         this->character_data->info_board = nsc_data.info_board;
-        this->character_data->battle_records = nsc_data.battle_records;
+        this->character_data->battle_records.records = nsc_data.battle_records;
         this->character_data->challenge_records = nsc_data.challenge_records;
         this->character_data->tech_menu_shortcut_entries = nsc_data.tech_menu_shortcut_entries;
         this->character_data->quest_counters = nsc_data.quest_counters;

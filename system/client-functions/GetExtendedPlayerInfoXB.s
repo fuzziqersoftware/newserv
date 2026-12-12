@@ -19,7 +19,7 @@ start:
   push   edi
   push   esi
 
-  push   0x28CC
+  push   0x28E4
   mov    eax, malloc9
   call   eax
   add    esp, 4
@@ -27,7 +27,7 @@ start:
   jz     malloc9_failed
   mov    edi, eax
 
-  mov    dword [edi], 0x28CC0030  # header = 30 00 CC 28
+  mov    dword [edi], 0x28E40030  # header = 30 00 E4 28
 
   lea    eax, [edi + 0x0004]
   mov    edx, [char_file_part1]
@@ -39,7 +39,18 @@ start:
   mov    ecx, 0x24AC
   call   memcpy  # memcpy(data + 4 + sizeof(char_file_part1), char_file_part2, sizeof(char_file_part2))
 
-  push   0x28CC  # remaining_bytes = 0x28CC
+  # Fill in the transfer state fields (these aren't actually part of the Character struct on the client)
+  lea    eax, [edi + 0x28E4]
+  xchg   eax, esp
+  push   0
+  push   0
+  push   0
+  push   0
+  push   0
+  push   0
+  xchg   eax, esp
+
+  push   0x28E4  # remaining_bytes = 0x28E4
   push   edi     # orig_send_ptr
   mov    esi, [root_protocol]
 

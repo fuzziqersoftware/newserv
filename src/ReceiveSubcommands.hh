@@ -73,7 +73,7 @@ public:
   parray<PlayerInventoryItem, 0x1E> items;
   uint32_t floor = 0;
   uint64_t xb_user_id = 0;
-  uint32_t xb_unknown_a16 = 0;
+  uint32_t xb_user_flags = 0;
 
   Parsed6x70Data(
       const G_SyncPlayerDispAndInventory_DCNTE_6x70& cmd,
@@ -114,7 +114,6 @@ public:
   G_SyncPlayerDispAndInventory_XB_6x70 as_xb(ServerState* s) const;
   G_SyncPlayerDispAndInventory_BB_6x70 as_bb(ServerState* s, Language language) const;
 
-  uint64_t default_xb_user_id() const;
   void clear_v1_unused_item_fields();
   void clear_dc_protos_unused_item_fields();
 

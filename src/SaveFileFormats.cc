@@ -254,12 +254,11 @@ PSOGCEp3CharacterFile::Character::Character(const PSOGCEp3NTECharacter& nte)
       auto_reply(nte.auto_reply),
       info_board(nte.info_board),
       battle_records(nte.battle_records),
-      unknown_a10(nte.unknown_a10),
       challenge_record_stats(nte.challenge_record_stats),
       ep3_config(nte.ep3_config),
-      unknown_a11(nte.unknown_a11),
-      unknown_a12(nte.unknown_a12),
-      unknown_a13(nte.unknown_a13) {
+      is_transferred(nte.is_transferred),
+      transfer_timestamp(nte.transfer_timestamp),
+      unknown_f8(nte.unknown_f8) {
   this->ep3_config.backup_visual = this->disp.visual;
 }
 
@@ -284,12 +283,11 @@ PSOGCEp3CharacterFile::Character::operator PSOGCEp3NTECharacter() const {
   ret.auto_reply = this->auto_reply;
   ret.info_board = this->info_board;
   ret.battle_records = this->battle_records;
-  ret.unknown_a10 = this->unknown_a10;
   ret.challenge_record_stats = this->challenge_record_stats;
   ret.ep3_config = Episode3::PlayerConfigNTE(this->ep3_config);
-  ret.unknown_a11 = this->unknown_a11;
-  ret.unknown_a12 = this->unknown_a12;
-  ret.unknown_a13 = this->unknown_a13;
+  ret.is_transferred = this->is_transferred;
+  ret.transfer_timestamp = this->transfer_timestamp;
+  ret.unknown_f8 = this->unknown_f8;
   return ret;
 }
 
@@ -679,13 +677,10 @@ std::shared_ptr<PSOBBCharacterFile> PSOBBCharacterFile::create_from_file(const P
   for (size_t z = 0; z < std::min<size_t>(ret->shortcuts.size(), src.shortcuts.size()); z++) {
     ret->shortcuts[z] = src.shortcuts[z].convert<false, TextEncoding::UTF16, 0x50>(language);
   }
-  ret->battle_records = src.battle_records;
+  ret->battle_records.records = src.battle_records;
   ret->challenge_records = src.challenge_records;
   ret->tech_menu_shortcut_entries = src.tech_menu_shortcut_entries;
-  for (size_t z = 0; z < 5; z++) {
-    ret->choice_search_config.entries[z].parent_choice_id = src.choice_search_config[z * 2];
-    ret->choice_search_config.entries[z].choice_id = src.choice_search_config[z * 2 + 1];
-  }
+  ret->choice_search_config = src.choice_search_config;
   return ret;
 }
 
@@ -716,11 +711,12 @@ std::shared_ptr<PSOBBCharacterFile> PSOBBCharacterFile::create_from_file(const P
     ret->shortcuts[z] = src.shortcuts[z].convert<false, TextEncoding::UTF16, 0x50>(language);
   }
   ret->battle_records = src.battle_records;
-  ret->unknown_a4 = src.unknown_a4;
   ret->challenge_records = src.challenge_records;
   for (size_t z = 0; z < std::min<size_t>(ret->tech_menu_shortcut_entries.size(), src.tech_menu_shortcut_entries.size()); z++) {
     ret->tech_menu_shortcut_entries[z] = src.tech_menu_shortcut_entries[z];
   }
+  ret->choice_search_config = src.choice_search_config;
+  ret->offline_battle_records = src.offline_battle_records;
   return ret;
 }
 
@@ -754,18 +750,15 @@ std::shared_ptr<PSOBBCharacterFile> PSOBBCharacterFile::create_from_file(const P
   ret->auto_reply.encode(src.auto_reply.decode(language), language);
   ret->info_board.encode(src.info_board.decode(language), language);
   ret->battle_records = src.battle_records;
-  ret->unknown_a4 = src.unknown_a4;
   ret->challenge_records = src.challenge_records;
   for (size_t z = 0; z < std::min<size_t>(ret->tech_menu_shortcut_entries.size(), src.tech_menu_shortcut_entries.size()); z++) {
     ret->tech_menu_shortcut_entries[z] = src.tech_menu_shortcut_entries[z];
   }
   ret->choice_search_config = src.choice_search_config;
-  ret->unknown_a6 = src.unknown_a6;
   for (size_t z = 0; z < std::min<size_t>(ret->quest_counters.size(), src.quest_counters.size()); z++) {
     ret->quest_counters[z] = src.quest_counters[z];
   }
   ret->offline_battle_records = src.offline_battle_records;
-  ret->unknown_a7 = src.unknown_a7;
   return ret;
 }
 
@@ -795,16 +788,11 @@ std::shared_ptr<PSOBBCharacterFile> PSOBBCharacterFile::create_from_file(const P
   ret->auto_reply.encode(src.auto_reply.decode(language), language);
   ret->info_board.encode(src.info_board.decode(language), language);
   ret->battle_records = src.battle_records;
-  ret->unknown_a4 = src.ep3_config.unknown_a4;
   ret->challenge_records.rank_title.encode(src.ep3_config.rank_text.decode(language), language);
   for (size_t z = 0; z < std::min<size_t>(ret->tech_menu_shortcut_entries.size(), src.ep3_config.tech_menu_shortcut_entries.size()); z++) {
     ret->tech_menu_shortcut_entries[z] = src.ep3_config.tech_menu_shortcut_entries[z];
   }
-  ret->choice_search_config.disabled = !!(ret->option_flags & 0x00040000);
-  for (size_t z = 0; z < 5; z++) {
-    ret->choice_search_config.entries[z].parent_choice_id = src.ep3_config.choice_search_config[z * 2];
-    ret->choice_search_config.entries[z].choice_id = src.ep3_config.choice_search_config[z * 2 + 1];
-  }
+  ret->choice_search_config = src.ep3_config.choice_search_config;
   for (size_t z = 0; z < std::min<size_t>(ret->quest_counters.size(), src.ep3_config.scenario_progress.size()); z++) {
     ret->quest_counters[z] = src.ep3_config.scenario_progress[z];
   }
@@ -841,18 +829,15 @@ std::shared_ptr<PSOBBCharacterFile> PSOBBCharacterFile::create_from_file(const P
   ret->auto_reply.encode(src.auto_reply.decode(language), language);
   ret->info_board.encode(src.info_board.decode(language), language);
   ret->battle_records = src.battle_records;
-  ret->unknown_a4 = src.unknown_a4;
   ret->challenge_records = src.challenge_records;
   for (size_t z = 0; z < std::min<size_t>(ret->tech_menu_shortcut_entries.size(), src.tech_menu_shortcut_entries.size()); z++) {
     ret->tech_menu_shortcut_entries[z] = src.tech_menu_shortcut_entries[z];
   }
   ret->choice_search_config = src.choice_search_config;
-  ret->unknown_a6 = src.unknown_a6;
   for (size_t z = 0; z < std::min<size_t>(ret->quest_counters.size(), src.quest_counters.size()); z++) {
     ret->quest_counters[z] = src.quest_counters[z];
   }
   ret->offline_battle_records = src.offline_battle_records;
-  ret->unknown_a7 = src.unknown_a7;
   return ret;
 }
 
@@ -980,15 +965,12 @@ PSOBBCharacterFile::operator PSODCV2CharacterFile::Character() const {
   for (size_t z = 0; z < std::min<size_t>(ret.shortcuts.size(), this->shortcuts.size()); z++) {
     ret.shortcuts[z] = this->shortcuts[z].convert<false, TextEncoding::MARKED, 0x3C>(language);
   }
-  ret.battle_records = this->battle_records;
+  ret.battle_records = this->battle_records.records;
   ret.challenge_records = this->challenge_records;
   for (size_t z = 0; z < std::min<size_t>(ret.tech_menu_shortcut_entries.size(), this->tech_menu_shortcut_entries.size()); z++) {
     ret.tech_menu_shortcut_entries[z] = this->tech_menu_shortcut_entries[z];
   }
-  for (size_t z = 0; z < 5; z++) {
-    ret.choice_search_config[z * 2] = this->choice_search_config.entries[z].parent_choice_id;
-    ret.choice_search_config[z * 2 + 1] = this->choice_search_config.entries[z].choice_id;
-  }
+  ret.choice_search_config = this->choice_search_config;
   return ret;
 }
 
@@ -1021,11 +1003,12 @@ PSOBBCharacterFile::operator PSOGCNTECharacterFileCharacter() const {
     ret.shortcuts[z] = this->shortcuts[z].convert<true, TextEncoding::MARKED, 0x50>(language);
   }
   ret.battle_records = this->battle_records;
-  ret.unknown_a4 = this->unknown_a4;
   ret.challenge_records = this->challenge_records;
   for (size_t z = 0; z < std::min<size_t>(ret.tech_menu_shortcut_entries.size(), this->tech_menu_shortcut_entries.size()); z++) {
     ret.tech_menu_shortcut_entries[z] = this->tech_menu_shortcut_entries[z];
   }
+  ret.choice_search_config = this->choice_search_config;
+  ret.offline_battle_records = this->offline_battle_records;
   return ret;
 }
 
@@ -1061,18 +1044,15 @@ PSOBBCharacterFile::operator PSOGCCharacterFile::Character() const {
   ret.auto_reply.encode(this->auto_reply.decode(language), language);
   ret.info_board.encode(this->info_board.decode(language), language);
   ret.battle_records = this->battle_records;
-  ret.unknown_a4 = this->unknown_a4;
   ret.challenge_records = this->challenge_records;
   for (size_t z = 0; z < std::min<size_t>(ret.tech_menu_shortcut_entries.size(), this->tech_menu_shortcut_entries.size()); z++) {
     ret.tech_menu_shortcut_entries[z] = this->tech_menu_shortcut_entries[z];
   }
   ret.choice_search_config = this->choice_search_config;
-  ret.unknown_a6 = this->unknown_a6;
   for (size_t z = 0; z < std::min<size_t>(ret.quest_counters.size(), this->quest_counters.size()); z++) {
     ret.quest_counters[z] = this->quest_counters[z];
   }
   ret.offline_battle_records = this->offline_battle_records;
-  ret.unknown_a7 = this->unknown_a7;
   return ret;
 }
 
@@ -1107,18 +1087,15 @@ PSOBBCharacterFile::operator PSOXBCharacterFile::Character() const {
   ret.auto_reply.encode(this->auto_reply.decode(language), language);
   ret.info_board.encode(this->info_board.decode(language), language);
   ret.battle_records = this->battle_records;
-  ret.unknown_a4 = this->unknown_a4;
   ret.challenge_records = this->challenge_records;
   for (size_t z = 0; z < std::min<size_t>(ret.tech_menu_shortcut_entries.size(), this->tech_menu_shortcut_entries.size()); z++) {
     ret.tech_menu_shortcut_entries[z] = this->tech_menu_shortcut_entries[z];
   }
   ret.choice_search_config = this->choice_search_config;
-  ret.unknown_a6 = this->unknown_a6;
   for (size_t z = 0; z < std::min<size_t>(ret.quest_counters.size(), this->quest_counters.size()); z++) {
     ret.quest_counters[z] = this->quest_counters[z];
   }
   ret.offline_battle_records = this->offline_battle_records;
-  ret.unknown_a7 = this->unknown_a7;
   return ret;
 }
 

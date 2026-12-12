@@ -131,9 +131,9 @@ public:
   std::string v1_serial_number;
   std::string v1_access_key;
   XBNetworkLocation xb_netloc;
-  parray<le_uint32_t, 3> xb_unknown_a1a;
+  XBNetworkSessionKey xb_session_key;
   uint64_t xb_user_id = 0;
-  uint32_t xb_unknown_a1b = 0;
+  uint32_t xb_user_flags = 0;
   std::unique_ptr<Login> login;
   std::shared_ptr<ProxySession> proxy_session;
 

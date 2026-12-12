@@ -13,8 +13,6 @@
 #include <resource_file/Emulators/SH4Emulator.hh>
 #include <resource_file/Emulators/X86Emulator.hh>
 
-#include "CommandFormats.hh"
-#include "CommonFileFormats.hh"
 #include "Compression.hh"
 #include "Loggers.hh"
 

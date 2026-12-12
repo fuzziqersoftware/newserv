@@ -1586,8 +1586,7 @@ ChatCommandDefinition cc_loadchar(
             throw std::runtime_error("XB client is not logged in");
           }
           PSOXBCharacterFile::Character xb_char = *a.c->character_file();
-          xb_char.guild_card.xb_user_id_high = (a.c->login->xb_license->user_id >> 32) & 0xFFFFFFFF;
-          xb_char.guild_card.xb_user_id_low = a.c->login->xb_license->user_id & 0xFFFFFFFF;
+          xb_char.guild_card.xb_user_id = a.c->login->xb_license->xb_user_id;
           co_await send_set_extended_player_info(xb_char);
         } else {
           throw std::logic_error("unimplemented extended player info version");

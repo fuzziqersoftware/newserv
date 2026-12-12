@@ -502,8 +502,7 @@ check_struct_size(GuildCardGCBE, 0x90);
 struct GuildCardXB {
   /* 0000 */ le_uint32_t player_tag = 0x00010000;
   /* 0004 */ le_uint32_t guild_card_number = 0;
-  /* 0008 */ le_uint32_t xb_user_id_high = 0;
-  /* 000C */ le_uint32_t xb_user_id_low = 0;
+  /* 0008 */ le_uint64_t xb_user_id = 0;
   /* 0010 */ pstring<TextEncoding::ASCII, 0x18> name;
   /* 0028 */ pstring<TextEncoding::MARKED, 0x200> description;
   /* 0228 */ uint8_t present = 0;
@@ -592,16 +591,25 @@ struct XBNetworkLocation {
   /* 10 */ le_uint32_t sg_ip_address = 0x0B0B0B0B;
   /* 14 */ le_uint32_t spi = 0xCCCCCCCC;
   /* 18 */ le_uint64_t account_id = 0xFFFFFFFFFFFFFFFF;
-  /* 20 */ parray<le_uint32_t, 4> unknown_a3;
-  /* 30 */
+  /* 20 */ le_uint32_t unknown_a3 = 0;
+  /* 24 */
 
   void clear();
-} __packed_ws__(XBNetworkLocation, 0x30);
+} __packed_ws__(XBNetworkLocation, 0x24);
+
+struct XBNetworkSessionKey {
+  // We treat these as uint64s for efficiency, but technically they should be considered raw bytes
+  le_uint64_t key_id = 0;
+  le_uint64_t key_data1 = 0;
+  le_uint64_t key_data2 = 0;
+} __packed_ws__(XBNetworkSessionKey, 0x18);
 
 struct PlayerLobbyDataXB {
   /* 00 */ le_uint32_t player_tag = 0;
   /* 04 */ le_uint32_t guild_card_number = 0;
-  /* 08 */ XBNetworkLocation netloc;
+  /* 08 */ XBNetworkLocation xb_netloc;
+  /* 2C */ le_uint64_t xb_user_id = 0;
+  /* 34 */ le_uint32_t xb_user_flags = 0;
   /* 38 */ le_uint32_t client_id = 0;
   /* 3C */ pstring<TextEncoding::ASCII, 0x10> name;
   /* 4C */
@@ -959,6 +967,25 @@ struct PlayerRecordsBattleT {
 using PlayerRecordsBattle = PlayerRecordsBattleT<false>;
 using PlayerRecordsBattleBE = PlayerRecordsBattleT<true>;
 
+template <bool BE>
+struct SavedPlayerRecordsBattleV34T {
+  /* 00 */ PlayerRecordsBattleT<BE> records;
+  // No PSO version appears to use this field, but it's always copied along with the battle records in save files
+  /* 18 */ parray<uint8_t, 4> unknown_b1 = 0;
+  /* 1C */
+
+  operator SavedPlayerRecordsBattleV34T<!BE>() const {
+    SavedPlayerRecordsBattleV34T<!BE> ret;
+    ret.records = this->records;
+    ret.unknown_b1 = this->unknown_b1;
+    return ret;
+  }
+} __attribute__((packed));
+using SavedPlayerRecordsBattleV34 = SavedPlayerRecordsBattleV34T<false>;
+using SavedPlayerRecordsBattleV34BE = SavedPlayerRecordsBattleV34T<true>;
+check_struct_size(SavedPlayerRecordsBattleV34, 0x1C);
+check_struct_size(SavedPlayerRecordsBattleV34BE, 0x1C);
+
 template <typename DestT, typename SrcT = DestT>
 DestT convert_player_disp_data(const SrcT&, Language, Language) {
   static_assert(phosg::always_false<DestT, SrcT>::v,
@@ -1277,3 +1304,7 @@ struct StatusEffectState {
   /* 08 */ le_uint32_t remaining_frames = 0;
   /* 0C */
 } __packed_ws__(StatusEffectState, 0x0C);
+
+constexpr uint64_t default_xb_user_id_for_account_id(uint32_t account_id) {
+  return 0xAE00000000000000ULL | account_id;
+}

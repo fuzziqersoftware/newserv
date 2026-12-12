@@ -111,6 +111,25 @@ struct PSOXBFileHeader {
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Subordinate structures
 
+enum OptionFlag {
+  // These values define the bits in the various option_flags fields below.
+  BB_FUNCTION_KEYS_ARE_CHAT_SHORTCUTS = 0x02000000, // BB only
+  BB_KEYBOARD_CONTROLS_DISABLED = 0x01000000, // BB only
+  CHOICE_SEARCH_DISABLED = 0x00040000,
+  LAST_SHORTCUT_MENU_PANE_MASK = 0x00030000, // Which pane of the shortcut menu was last used
+  LOBBY_PLAYER_LABELS_MASK = 0x0000E000, // 0 = name, 1 = name, lang, level, 2 = W/D, 3 = challenge rank, 4 = none)
+  IDLE_DISCONNECT_TIME_MASK = 0x00001C00, // 0 = 15m, 1 = 30m, 2 = 45m, 3 = 60m, 4: never, 5-7: undefined behavior)
+  MESSAGE_SPEED_MASK = 0x00000300, // 0 = slow, 1 = normal, 2 = fast, 3 = very fast
+  ENABLE_KATAKANA = 0x00000080, // 0 = hiragana, 1 = katakana
+  ENABLE_ROMAJI = 0x00000040, // 0 = direct kana, 1 = romaji
+  FULL_WIDTH_ALPHANUMERIC = 0x00000020, // 0 = kana, 1 = alphanumeric
+  JAPANESE_INPUT = 0x00000010, // 0 = half-width alphanumeric, 1 = Japanese / full-width alphanumeric
+  ENABLE_RUMBLE = 0x00000008,
+  CURSOR_POSITION_NON_SAVED = 0x00000004,
+  L_R_REVERSED = 0x00000002,
+  MAP_DIRECTION_NON_FIXED = 0x00000001,
+};
+
 struct ShuffleTables {
   uint8_t forward_table[0x100];
   uint8_t reverse_table[0x100];
@@ -213,14 +232,15 @@ check_struct_size(SaveFileShortcutEntryXB, 0x54);
 check_struct_size(SaveFileShortcutEntryBB, 0xA4);
 
 struct PSOBBBaseTeamMembership {
+  // The client treats these 4 fields as mostly opaque, but it does use all four of them to determine if the client is
+  // in a team at all: if any of them are nonzero, the client is considered to be a member of some team.
   /* 00 */ le_uint32_t team_master_guild_card_number = 0;
   /* 04 */ le_uint32_t team_id = 0;
   /* 08 */ le_uint32_t unknown_a5 = 0;
   /* 0C */ le_uint32_t unknown_a6 = 0;
   /* 10 */ uint8_t privilege_level = 0;
   /* 11 */ uint8_t team_member_count = 0;
-  /* 12 */ uint8_t unknown_a8 = 0;
-  /* 13 */ uint8_t unknown_a9 = 0;
+  /* 12 */ parray<uint8_t, 2> unused = 0;
   /* 14 */ pstring<TextEncoding::UTF16_ALWAYS_MARKED, 0x10> team_name;
   /* 34 */
 
@@ -257,7 +277,7 @@ struct PSOPCSystemFile { // PSO______COM
   /* 0006 */ int8_t sound_volume = 0;
   /* 0007 */ Language language = Language::ENGLISH;
   /* 0008 */ le_int32_t server_time_delta_frames = 1728000;
-  /* 000C */ parray<le_uint16_t, 0x10> unknown_a4; // Last one is always 0x1234?
+  /* 000C */ parray<le_uint16_t, 0x10> joystick_button_mapping; // Last one is always 0x1234 to mark this as valid
   /* 002C */ parray<uint8_t, 0x100> event_flags;
   /* 012C */ le_uint32_t round1_seed = 0;
   /* 0130 */ parray<uint8_t, 0xD0> end_padding;
@@ -275,7 +295,7 @@ struct PSOGCSystemFile {
   /* 000C */ be_uint16_t udp_behavior = 0; // 0 = auto, 1 = on, 2 = off
   /* 000E */ be_uint16_t surround_sound_enabled = 0;
   /* 0010 */ parray<uint8_t, 0x100> event_flags; // Can be set by quest opcode D8 or E8
-  /* 0110 */ parray<uint8_t, 8> unknown_a7;
+  /* 0110 */ be_uint64_t memory_card_serial_number;
   // This timestamp is the number of seconds since 12:00AM on 1 January 2000. This field is also used as the round1
   // seed for encrypting the character and Guild Card files.
   /* 0118 */ be_uint32_t creation_timestamp = 0;
@@ -284,9 +304,9 @@ struct PSOGCSystemFile {
 
 struct PSOGCEp3SystemFile {
   /* 0000 */ PSOGCSystemFile base;
-  /* 011C */ int8_t unknown_a1 = 0;
-  /* 011D */ parray<uint8_t, 11> unknown_a2;
-  /* 0128 */ be_uint32_t unknown_a3 = 0;
+  /* 011C */ int8_t ep12_files_memcard_slot = -1; // 0 if found on slot A, -1 if not found
+  /* 011D */ parray<uint8_t, 11> unknown_a2; // Probably actually unused
+  /* 0128 */ be_uint32_t ep12_system_file_creation_timestamp = 0; // Used to decrypt Ep1&2 system file
   /* 012C */
 } __packed_ws__(PSOGCEp3SystemFile, 0x12C);
 
@@ -299,11 +319,10 @@ struct PSOXBSystemFile {
   /* 000C */ be_uint16_t udp_behavior = 0; // 0 = auto, 1 = on, 2 = off
   /* 000E */ be_uint16_t surround_sound_enabled = 0;
   /* 0010 */ parray<uint8_t, 0x0100> event_flags;
-  /* 0110 */ parray<uint8_t, 8> unknown_a1;
+  /* 0110 */ parray<uint8_t, 8> memory_card_serial_number; // Holdover from GC; must be zero on Xbox
   struct UserEntry {
-    /* 00 */ le_uint32_t xb_user_id_high = 0;
-    /* 04 */ le_uint32_t xb_user_id_low = 0;
-    /* 08 */ le_uint32_t unknown_a2;
+    /* 00 */ le_uint64_t xb_user_id = 0;
+    /* 08 */ le_uint32_t xb_user_flags;
     /* 0C */ le_uint32_t last_write_year;
     /* 10 */ le_uint32_t last_write_month;
     /* 14 */ le_uint32_t last_write_day;
@@ -357,7 +376,7 @@ struct PSODCNTECharacterFile {
     // The value of signature is approximately pi * 1e9, but they got a couple of digits wrong (3141562653)
     /* 0424:0008 */ le_uint32_t signature = 0xBB40711D;
     /* 0428:000C */ le_uint32_t play_time_seconds = 0;
-    /* 042C:0010 */ le_uint32_t option_flags = 0x00040058;
+    /* 042C:0010 */ le_uint32_t option_flags = 0x00040058; // See OptionFlag enum
     /* 0430:0014 */ le_uint16_t save_count_since_last_inventory_erasure = 1;
     /* 0432:0016 */ le_uint16_t inventory_erasure_count = 0;
     /* 0434:0018 */ pstring<TextEncoding::ASCII, 0x1C> ppp_username;
@@ -389,7 +408,7 @@ struct PSODC112000CharacterFile {
     /* 0420:0004 */ le_uint32_t creation_timestamp = 0;
     /* 0424:0008 */ le_uint32_t signature = 0xBB40711D;
     /* 0428:000C */ le_uint32_t play_time_seconds = 0;
-    /* 042C:0010 */ le_uint32_t option_flags = 0x00040058;
+    /* 042C:0010 */ le_uint32_t option_flags = 0x00040058; // See OptionFlag enum
     /* 0430:0014 */ le_uint16_t save_count_since_last_inventory_erasure = 1;
     /* 0432:0016 */ le_uint16_t inventory_erasure_count = 0;
     /* 0434:0018 */ pstring<TextEncoding::ASCII, 0x1C> ppp_username;
@@ -421,7 +440,7 @@ struct PSODCV1CharacterFile {
     /* 0420:0004 */ le_uint32_t creation_timestamp = 0;
     /* 0424:0008 */ le_uint32_t signature = 0xA205B064;
     /* 0428:000C */ le_uint32_t play_time_seconds = 0;
-    /* 042C:0010 */ le_uint32_t option_flags = 0x00040058;
+    /* 042C:0010 */ le_uint32_t option_flags = 0x00040058; // See OptionFlag enum
     /* 0430:0014 */ le_uint32_t save_count = 1;
     /* 0434:0018 */ pstring<TextEncoding::ASCII, 0x1C> ppp_username;
     /* 0450:0034 */ pstring<TextEncoding::ASCII, 0x10> ppp_password;
@@ -449,7 +468,7 @@ struct PSODCV2CharacterFile {
     /* 0420:0004 */ le_uint32_t creation_timestamp = 0;
     /* 0424:0008 */ le_uint32_t signature = 0xA205B064;
     /* 0428:000C */ le_uint32_t play_time_seconds = 0;
-    /* 042C:0010 */ le_uint32_t option_flags = 0x00040058;
+    /* 042C:0010 */ le_uint32_t option_flags = 0x00040058; // See OptionFlag enum
     /* 0430:0014 */ le_uint32_t save_count = 1;
     /* 0434:0018 */ pstring<TextEncoding::ASCII, 0x1C> ppp_username;
     /* 0450:0034 */ pstring<TextEncoding::ASCII, 0x10> ppp_password;
@@ -467,7 +486,7 @@ struct PSODCV2CharacterFile {
     // The Choice Search config is stored here as 32-bit integers, even though it's represented with 16-bit integers in
     // the various commands that send it to and from the server. The order of the entries here is the same (that is,
     // the first two of these ints are entries[0], the second two are entries[1], etc.).
-    /* 16A8:128C */ parray<le_uint32_t, 10> choice_search_config;
+    /* 16A8:128C */ SavedChoiceSearchConfig choice_search_config;
     /* 16D0:12B4 */ parray<uint8_t, 4> unknown_a2;
     /* 16D4:12B8 */ pstring<TextEncoding::ASCII, 0x10> v2_serial_number;
     /* 16E4:12C8 */ pstring<TextEncoding::ASCII, 0x10> v2_access_key;
@@ -483,7 +502,8 @@ struct PSOPCCharacterFile { // PSO______SYS and PSO______SYD
   /* 00004 */ le_uint32_t extra_headers = 1;
   /* 00008 */ le_uint32_t num_entries = 0x80;
   /* 0000C */ le_uint32_t entry_size = 0x1D54; // Actual entry size is +0x40
-  /* 00010 */ parray<uint8_t, 0x430> unknown_a1;
+  /* 00010 */ parray<uint8_t, 0x30> reserved1;
+  /* 00040 */ parray<uint8_t, 0x400> reserved2;
   struct CharacterEntry {
     /* 0000 */ le_uint32_t present = 1; // 1 if character present, 0 if empty
     struct EncryptedSection {
@@ -495,7 +515,7 @@ struct PSOPCCharacterFile { // PSO______SYS and PSO______SYD
         /* 0420 */ be_uint32_t creation_timestamp = 0;
         /* 0424 */ be_uint32_t signature = 0x6C5D889E;
         /* 0428 */ be_uint32_t play_time_seconds = 0;
-        /* 042C */ be_uint32_t option_flags = 0x00040058;
+        /* 042C */ be_uint32_t option_flags = 0x00040058; // See OptionFlag enum
         /* 0430 */ be_uint32_t save_count = 1;
         /* 0434 */ pstring<TextEncoding::ASCII, 0x1C> ppp_username;
         /* 0450 */ pstring<TextEncoding::ASCII, 0x10> ppp_password;
@@ -507,7 +527,7 @@ struct PSOPCCharacterFile { // PSO______SYS and PSO______SYD
         /* 1BE8 */ PlayerRecordsBattle battle_records;
         /* 1C00 */ PlayerRecordsChallengePC challenge_records;
         /* 1CD8 */ parray<le_uint16_t, 20> tech_menu_shortcut_entries;
-        /* 1D00 */ parray<le_uint32_t, 10> choice_search_config;
+        /* 1D00 */ SavedChoiceSearchConfig choice_search_config;
         /* 1D28 */ parray<uint8_t, 4> unknown_a2;
         /* 1D2C */ pstring<TextEncoding::ASCII, 0x10> serial_number; // As {:08X} (not decimal)
         /* 1D3C */ pstring<TextEncoding::ASCII, 0x10> access_key; // As decimal
@@ -532,7 +552,7 @@ struct PSOGCNTECharacterFileCharacter {
   /* 0420:0004 */ be_uint32_t creation_timestamp = 0;
   /* 0424:0008 */ be_uint32_t signature = 0xA205B064;
   /* 0428:000C */ be_uint32_t play_time_seconds = 0;
-  /* 042C:0010 */ be_uint32_t option_flags = 0x00040058;
+  /* 042C:0010 */ be_uint32_t option_flags = 0x00040058; // See OptionFlag enum
   /* 0430:0014 */ be_uint32_t save_count = 1;
   /* 0434:0018 */ pstring<TextEncoding::ASCII, 0x1C> ppp_username;
   /* 0450:0034 */ pstring<TextEncoding::ASCII, 0x10> ppp_password;
@@ -541,13 +561,16 @@ struct PSOGCNTECharacterFileCharacter {
   /* 1928:150C */ GuildCardGCNTEBE guild_card;
   /* 19CC:15B0 */ parray<SaveFileSymbolChatEntryGC, 12> symbol_chats;
   /* 1DEC:19D0 */ parray<SaveFileShortcutEntryGC, 20> shortcuts;
-  /* 247C:2060 */ PlayerRecordsBattleBE battle_records;
-  /* 2494:2078 */ parray<uint8_t, 4> unknown_a4;
+  /* 247C:2060 */ SavedPlayerRecordsBattleV34BE battle_records;
   /* 2498:207C */ PlayerRecordsChallengeDC challenge_records;
   /* 2538:211C */ parray<be_uint16_t, 20> tech_menu_shortcut_entries;
-  // TODO: choice_search_config and offline_battle_records may be in here somewhere. When they are found, don't forget
-  // to update the conversion functions in PSOBBCharacterFile.
-  /* 2560:2144 */ parray<uint8_t, 0x130> unknown_n2;
+  /* 2560:2144 */ SavedChoiceSearchConfigBE choice_search_config;
+  /* 2588:216C */ parray<uint8_t, 0x40> unknown_b5;
+  /* 25C8:21AC */ SavedPlayerRecordsBattleV34BE offline_battle_records;
+  /* 25E4:21C8 */ parray<uint8_t, 0xA0> unknown_b8;
+  /* 2684:2268 */ be_uint32_t is_transferred = 0; // 1 if character is copied to another memory card for offline play
+  /* 2688:226C */ be_uint32_t transfer_timestamp = 0;
+  /* 268C:2270 */ be_uint32_t unknown_f8 = 0;
   /* 2690:2274 */
 } __packed_ws__(PSOGCNTECharacterFileCharacter, 0x2690);
 
@@ -577,27 +600,11 @@ struct PSOGCCharacterFile {
     // The creation timestamp is measured in seconds since midnight on 1 January 2000.
     /* 0420:0004 */ be_uint32_t creation_timestamp = 0;
     // The signature field holds the value 0xA205B064, which is 2718281828 in decimal - approximately e * 10^9. It's
-    // unknown why Sega chose this value. On some other versions, this field has a different value; see the defaults in
-    // the other versions' structures.
+    // not known why Sega chose this value. On some other versions, this field has a different value; see the defaults
+    // in the other versions' structures.
     /* 0424:0008 */ be_uint32_t signature = 0xA205B064;
     /* 0428:000C */ be_uint32_t play_time_seconds = 0;
-    // This field is a collection of several flags and small values. The known fields are:
-    //   ------AB -----CDD EEEFFFGG HIJKLMNO
-    //   A = Function key setting (BB; 0 = menu shortcuts; 1 = chat shortcuts). This bit is unused by PSO GC.
-    //   B = Keyboard controls (BB; 0 = on; 1 = off). PSO GC uses this field, but its function is currently unknown.
-    //   C = Choice search setting (0 = enabled; 1 = disabled)
-    //   D = Which pane of the shortcut menu was last used
-    //   E = Player labels (0 = name; 1 = name, language, and level; 2 = W/D counts; 3 = challenge rank; 4 = nothing)
-    //   F = Idle disconnect time (0 = 15 mins; 1 = 30 mins; 2 = 45 mins; 3 = 60 mins; 4: never; 5-7: undefined
-    //       behavior due to a missing bounds check).
-    //   G = Message speed (0 = slow; 1 = normal; 2 = fast; 3 = very fast)
-    //   H, I, J, K = unknown; these appear to be used only during Japanese text input.
-    //       See TWindowKeyBoardBase_read_option_flags
-    //   L = Rumble enabled
-    //   M = Cursor position (0 = saved; 1 = non-saved)
-    //   N = Button config (0 = normal; 1 = L/R reversed)
-    //   O = Map direction (0 = non-fixed; 1 = fixed)
-    /* 042C:0010 */ be_uint32_t option_flags = 0x00040058;
+    /* 042C:0010 */ be_uint32_t option_flags = 0x00040058; // See OptionFlag enum
     /* 0430:0014 */ be_uint32_t save_count = 1;
     /* 0434:0018 */ pstring<TextEncoding::ASCII, 0x1C> ppp_username;
     /* 0450:0034 */ pstring<TextEncoding::ASCII, 0x10> ppp_password;
@@ -609,17 +616,14 @@ struct PSOGCCharacterFile {
     /* 1DDC:19C0 */ parray<SaveFileShortcutEntryGC, 20> shortcuts;
     /* 246C:2050 */ pstring<TextEncoding::MARKED, 0xAC> auto_reply;
     /* 2518:20FC */ pstring<TextEncoding::MARKED, 0xAC> info_board;
-    /* 25C4:21A8 */ PlayerRecordsBattleBE battle_records;
-    /* 25DC:21C0 */ parray<uint8_t, 4> unknown_a4;
+    /* 25C4:21A8 */ SavedPlayerRecordsBattleV34BE battle_records;
     /* 25E0:21C4 */ PlayerRecordsChallengeV3BE challenge_records;
     /* 26E0:22C4 */ parray<be_uint16_t, 20> tech_menu_shortcut_entries;
-    /* 2708:22EC */ ChoiceSearchConfigBE choice_search_config;
-    /* 2720:2304 */ parray<uint8_t, 0x10> unknown_a6;
+    /* 2708:22EC */ SavedChoiceSearchConfigBE choice_search_config;
     /* 2730:2314 */ parray<be_uint32_t, 0x10> quest_counters;
-    /* 2770:2354 */ PlayerRecordsBattleBE offline_battle_records;
-    /* 2788:236C */ parray<uint8_t, 4> unknown_a7;
-    /* 278C:2370 */ be_uint32_t unknown_f6 = 0;
-    /* 2790:2374 */ be_uint32_t unknown_f7 = 0;
+    /* 2770:2354 */ SavedPlayerRecordsBattleV34BE offline_battle_records;
+    /* 278C:2370 */ be_uint32_t is_transferred = 0; // 1 if character is copied to another memory card for offline play
+    /* 2790:2374 */ be_uint32_t transfer_timestamp = 0;
     /* 2794:2378 */ be_uint32_t unknown_f8 = 0;
     /* 2798:237C */
   } __packed_ws__(Character, 0x2798);
@@ -642,7 +646,7 @@ struct PSOGCEp3NTECharacter {
   /* 0420:0004 */ be_uint32_t creation_timestamp = 0;
   /* 0424:0008 */ be_uint32_t signature = 0xA205B064;
   /* 0428:000C */ be_uint32_t play_time_seconds = 0;
-  /* 042C:0010 */ be_uint32_t option_flags = 0x00040058;
+  /* 042C:0010 */ be_uint32_t option_flags = 0x00040058; // See OptionFlag enum
   /* 0430:0014 */ be_uint32_t save_count = 1;
   /* 0434:0018 */ pstring<TextEncoding::ASCII, 0x1C> ppp_username;
   /* 0450:0034 */ pstring<TextEncoding::ASCII, 0x10> ppp_password;
@@ -654,13 +658,12 @@ struct PSOGCEp3NTECharacter {
   /* 1FDC:1BC0 */ parray<SaveFileShortcutEntryGC, 20> chat_shortcuts;
   /* 266C:2250 */ pstring<TextEncoding::MARKED, 0xAC> auto_reply;
   /* 2718:22FC */ pstring<TextEncoding::MARKED, 0xAC> info_board;
-  /* 27C4:23A8 */ PlayerRecordsBattleBE battle_records;
-  /* 27DC:23C0 */ parray<uint8_t, 4> unknown_a10;
+  /* 27C4:23A8 */ SavedPlayerRecordsBattleV34BE battle_records;
   /* 27E0:23C4 */ PlayerRecordsChallengeEp3BE challenge_record_stats;
   /* 28B8:249C */ Episode3::PlayerConfigNTE ep3_config;
-  /* 4610:41F4 */ be_uint32_t unknown_a11 = 0;
-  /* 4614:41F8 */ be_uint32_t unknown_a12 = 0;
-  /* 4618:41FC */ be_uint32_t unknown_a13 = 0;
+  /* 4610:41F4 */ be_uint32_t is_transferred = 0; // 1 if character is copied to another memory card for offline play
+  /* 4614:41F8 */ be_uint32_t transfer_timestamp = 0;
+  /* 4618:41FC */ be_uint32_t unknown_f8 = 0;
   /* 461C:4200 */
 
   PSOGCEp3NTECharacter() = default;
@@ -677,7 +680,7 @@ struct PSOGCEp3CharacterFile {
     /* 0420:0004 */ be_uint32_t creation_timestamp = 0;
     /* 0424:0008 */ be_uint32_t signature = 0xA205B064;
     /* 0428:000C */ be_uint32_t play_time_seconds = 0;
-    /* 042C:0010 */ be_uint32_t option_flags = 0x00040058;
+    /* 042C:0010 */ be_uint32_t option_flags = 0x00040058; // See OptionFlag enum
     /* 0430:0014 */ be_uint32_t save_count = 1;
     /* 0434:0018 */ pstring<TextEncoding::ASCII, 0x1C> ppp_username;
     /* 0450:0034 */ pstring<TextEncoding::ASCII, 0x10> ppp_password;
@@ -695,13 +698,12 @@ struct PSOGCEp3CharacterFile {
     /* 140C:0FF0 */ pstring<TextEncoding::MARKED, 0xAC> auto_reply;
     /* 14B8:109C */ pstring<TextEncoding::MARKED, 0xAC> info_board;
     // In this struct, place_counts[0] is win_count and [1] is loss_count
-    /* 1564:1148 */ PlayerRecordsBattleBE battle_records;
-    /* 157C:1160 */ parray<uint8_t, 4> unknown_a10;
+    /* 1564:1148 */ SavedPlayerRecordsBattleV34BE battle_records;
     /* 1580:1164 */ PlayerRecordsChallengeEp3BE challenge_record_stats;
     /* 1658:123C */ Episode3::PlayerConfig ep3_config;
-    /* 39A8:358C */ be_uint32_t unknown_a11 = 0;
-    /* 39AC:3590 */ be_uint32_t unknown_a12 = 0;
-    /* 39B0:3594 */ be_uint32_t unknown_a13 = 0;
+    /* 39A8:358C */ be_uint32_t is_transferred = 0; // 1 if character is copied to another memory card for offline play
+    /* 39AC:3590 */ be_uint32_t transfer_timestamp = 0;
+    /* 39B0:3594 */ be_uint32_t unknown_f8 = 0;
     /* 39B4:3598 */
 
     Character() = default;
@@ -739,7 +741,7 @@ struct PSOXBCharacterFile {
     /* 0420:0004 */ le_uint32_t creation_timestamp = 0;
     /* 0424:0008 */ le_uint32_t signature = 0xC87ED5B1;
     /* 0428:000C */ le_uint32_t play_time_seconds = 0;
-    /* 042C:0010 */ le_uint32_t option_flags = 0x00040058;
+    /* 042C:0010 */ le_uint32_t option_flags = 0x00040058; // See OptionFlag enum
     /* 0430:0014 */ le_uint32_t save_count = 1;
     /* 0434:0018 */ pstring<TextEncoding::ASCII, 0x1C> ppp_username;
     /* 0450:0034 */ pstring<TextEncoding::ASCII, 0x10> ppp_password;
@@ -752,32 +754,34 @@ struct PSOXBCharacterFile {
     /* 24B8:209C */ pstring<TextEncoding::MARKED, 0xAC> auto_reply;
     /* 2518:20FC */ pstring<TextEncoding::MARKED, 0xAC> info_board;
     // TODO: The following fields are guesses and have not been verified.
-    /* 2610:21F4 */ PlayerRecordsBattle battle_records;
-    /* 2628:220C */ parray<uint8_t, 4> unknown_a4;
+    /* 2610:21F4 */ SavedPlayerRecordsBattleV34 battle_records;
     /* 262C:2210 */ PlayerRecordsChallengeV3 challenge_records;
     /* 272C:2310 */ parray<le_uint16_t, 20> tech_menu_shortcut_entries;
-    /* 2754:2338 */ ChoiceSearchConfig choice_search_config;
-    /* 276C:2350 */ parray<uint8_t, 0x10> unknown_a6;
+    /* 2754:2338 */ SavedChoiceSearchConfig choice_search_config;
     /* 277C:2360 */ parray<le_uint32_t, 0x10> quest_counters;
-    /* 27BC:23A0 */ PlayerRecordsBattle offline_battle_records;
-    /* 27D4:23B8 */ parray<uint8_t, 4> unknown_a7;
-    struct UnknownA8Entry {
-      /* 00 */ le_uint32_t unknown_a1 = 0;
-      /* 04 */ parray<uint8_t, 0x1C> unknown_a2;
-      /* 20 */ parray<le_float, 4> unknown_a3;
+    /* 27BC:23A0 */ SavedPlayerRecordsBattleV34 offline_battle_records;
+    struct VoiceMaskConfig {
+      // The chosen index specifies which of the config entries is used. This field should logically not be part of
+      // the structure, but for some reason it is, and is only used in config 0. If it's set to 0xFFFFFFFF, no voice
+      // masking is used.
+      /* 00 */ le_uint32_t chosen_index = 0xFFFFFFFF;
+      /* 04 */ parray<uint8_t, 0x1C> unknown_a2; // Possibly actually unused
+      /* 20 */ le_float spectral_adjust = -1.0f; // 0-1; negative = disabled
+      /* 24 */ le_float pitch_adjust = -1.0f; // 0-1; negative = disabled
+      /* 28 */ le_float whisper_adjust = -1.0f; // 0-1; negative = disabled
+      /* 2C */ le_float robotic_adjust = -1.0f; // 0-1; negative = disabled
       /* 30 */
-    } __packed_ws__(UnknownA8Entry, 0x30);
-    /* 27D8:23BC */ parray<UnknownA8Entry, 5> unknown_a8;
-    /* 28C8:24AC */
-  } __packed_ws__(Character, 0x28C8);
-
-  struct CharEntry {
-    Character character;
-    parray<uint8_t, 0x18> unknown_a1;
-  } __packed_ws__(CharEntry, 0x28E0);
+    } __packed_ws__(VoiceMaskConfig, 0x30);
+    /* 27D8:23BC */ parray<VoiceMaskConfig, 5> voice_mask_configs;
+    /* 28C8:24AC */ le_uint32_t is_transferred = 0; // 1 if character is copied to another memory card for offline play
+    /* 28CC:24B0 */ le_uint32_t transfer_timestamp = 0;
+    /* 28D0:24B4 */ le_uint32_t unknown_f8 = 0;
+    /* 28D4:24B8 */ le_uint64_t storage_dir_creation_filetime = 0; // See Microsoft's docs about FILETIME struct
+    /* 28DC:24C0 */ parray<uint8_t, 4> unknown_x1 = 0; // Possibly actually unused
+  } __packed_ws__(Character, 0x28E0);
 
   /* 00000 */ le_uint32_t checksum = 0;
-  /* 00004 */ parray<CharEntry, 15> characters;
+  /* 00004 */ parray<Character, 15> characters;
   /* 26524 */ pstring<TextEncoding::ASCII, 0x10> serial_number;
   /* 26534 */ pstring<TextEncoding::ASCII, 0x10> access_key;
   /* 26544 */ pstring<TextEncoding::ASCII, 0x10> password;
@@ -798,7 +802,7 @@ struct PSOBBCharacterFile {
   /* 04E0 */ le_uint32_t creation_timestamp = 0;
   /* 04E4 */ le_uint32_t signature = 0xC87ED5B1;
   /* 04E8 */ le_uint32_t play_time_seconds = 0;
-  /* 04EC */ le_uint32_t option_flags = 0x00040058;
+  /* 04EC */ le_uint32_t option_flags = 0x00040058; // See OptionFlag enum
   /* 04F0 */ le_uint32_t save_count = 1;
   /* 04F4 */ QuestFlags quest_flags;
   /* 06F4 */ le_uint32_t death_count = 0;
@@ -809,15 +813,12 @@ struct PSOBBCharacterFile {
   /* 1FAC */ parray<SaveFileShortcutEntryBB, 0x10> shortcuts;
   /* 29EC */ pstring<TextEncoding::UTF16, 0xAC> auto_reply;
   /* 2B44 */ pstring<TextEncoding::UTF16, 0xAC> info_board;
-  /* 2C9C */ PlayerRecordsBattle battle_records;
-  /* 2CB4 */ parray<uint8_t, 4> unknown_a4;
+  /* 2C9C */ SavedPlayerRecordsBattleV34 battle_records;
   /* 2CB8 */ PlayerRecordsChallengeBB challenge_records;
   /* 2DF8 */ parray<le_uint16_t, 0x14> tech_menu_shortcut_entries;
-  /* 2E20 */ ChoiceSearchConfig choice_search_config;
-  /* 2E38 */ parray<uint8_t, 0x10> unknown_a6;
+  /* 2E20 */ SavedChoiceSearchConfig choice_search_config;
   /* 2E48 */ parray<le_uint32_t, 0x10> quest_counters;
-  /* 2E88 */ PlayerRecordsBattle offline_battle_records;
-  /* 2EA0 */ parray<uint8_t, 4> unknown_a7;
+  /* 2E88 */ SavedPlayerRecordsBattleV34 offline_battle_records;
   /* 2EA4 */
 
   PSOBBCharacterFile() = default;
@@ -857,6 +858,17 @@ struct PSOBBCharacterFile {
   operator PSOGCCharacterFile::Character() const;
   operator PSOGCEp3CharacterFile::Character() const;
   operator PSOXBCharacterFile::Character() const;
+
+  inline bool check_option_flag(OptionFlag flag) const {
+    return this->option_flags & flag;
+  }
+  inline void replace_option_flag(OptionFlag flag, bool set) {
+    if (set) {
+      this->option_flags |= flag;
+    } else {
+      this->option_flags &= (~flag);
+    }
+  }
 
   void add_item(const ItemData& item, const ItemData::StackLimits& limits);
   // Returns (removed_item, stack_was_split)
@@ -913,7 +925,7 @@ struct PSODCNTEGuildCardFile {
   // Note: DC NTE does not encrypt the Guild Card file
   struct Entry {
     /* 0000 */ GuildCardDCNTE guild_card;
-    /* 007B */ uint8_t unknown_a1 = 0; // Probably actually unused
+    /* 007B */ uint8_t unused = 0;
     /* 007C */
   } __packed_ws__(Entry, 0x7C);
   /* 0000 */ parray<Entry, 100> entries;
@@ -922,7 +934,7 @@ struct PSODCNTEGuildCardFile {
 
 struct PSODCGuildCardFileEntry {
   /* 0000 */ GuildCardDC guild_card;
-  /* 007D */ parray<uint8_t, 3> unknown_a1 = 0; // Probably actually unused
+  /* 007D */ parray<uint8_t, 3> unused = 0;
   /* 0080 */
 } __packed_ws__(PSODCGuildCardFileEntry, 0x80);
 
@@ -951,8 +963,9 @@ struct PSODCV1V2GuildCardFile {
 
 struct PSOPCGuildCardFile { // PSO______GUD
   /* 0000 */ le_uint32_t checksum = 0;
-  // TODO: Figure out the PC guild card format.
-  /* 0004 */ parray<uint8_t, 0x7980> unknown_a1;
+  /* 0004 */ parray<GuildCardPC, 100> entries;
+  /* 5DC4 */ parray<GuildCardPC, 28> blocked_senders;
+  /* 7804 */ pstring<TextEncoding::UTF16, 0xC0> auto_reply;
   /* 7984 */ le_uint32_t creation_timestamp = 0;
   /* 7988 */ le_uint32_t round2_seed = 0;
   /* 798C */ parray<uint8_t, 0x74> end_padding;
@@ -961,13 +974,10 @@ struct PSOPCGuildCardFile { // PSO______GUD
 
 struct PSOGCGuildCardFile {
   /* 0000 */ be_uint32_t checksum = 0;
-  /* 0004 */ parray<uint8_t, 0xC0> unknown_a1;
+  /* 0004 */ parray<uint8_t, 0xC0> unknown_a1; // Probably actually unused
   struct GuildCardEntry {
     /* 0000 */ GuildCardGCBE base;
-    /* 0090 */ uint8_t unknown_a1 = 0;
-    /* 0091 */ uint8_t unknown_a2 = 0;
-    /* 0092 */ uint8_t unknown_a3 = 0;
-    /* 0093 */ uint8_t unknown_a4 = 0;
+    /* 0090 */ parray<uint8_t, 4> unknown_a1 = 0; // Probably actually unused
     /* 0094 */ pstring<TextEncoding::MARKED, 0x6C> comment;
     /* 0100 */
   } __packed_ws__(GuildCardEntry, 0x100);
@@ -989,8 +999,8 @@ struct PSOXBGuildCardFile {
 struct PSOBBGuildCardFile {
   struct Entry {
     /* 0000 */ GuildCardBB data;
-    /* 0108 */ pstring<TextEncoding::UTF16, 0x58> comment;
-    /* 01B8 */ parray<uint8_t, 0x4> unknown_a1;
+    /* 0108 */ parray<uint8_t, 0x4> unknown_a1;
+    /* 010C */ pstring<TextEncoding::UTF16, 0x58> comment;
     /* 01BC */
 
     void clear();
@@ -1017,10 +1027,10 @@ struct PSOGCSnapshotFile {
   /* 00006 */ be_uint16_t height = 0xC0;
   // Pixels are stored as 4x4 blocks of RGB565 values. See the implementation of decode_image for details.
   /* 00008 */ parray<be_uint16_t, 0xC000> pixels;
-  /* 18008 */ uint8_t unknown_a1 = 0x18; // Always 0x18?
-  /* 18009 */ uint8_t unknown_a2 = 0;
+  /* 18008 */ uint8_t unknown_a1 = 0x18; // Always 0x18
+  /* 18009 */ uint8_t unknown_a2 = 0x02; // Always 0x02; possibly bytes per pixel?
   /* 1800A */ be_int16_t max_players = 0;
-  /* 1800C */ parray<be_uint32_t, 12> players_present;
+  /* 1800C */ parray<be_uint32_t, 12> player_class_flags;
   /* 1803C */ parray<be_uint32_t, 12> player_levels;
   /* 1806C */ parray<pstring<TextEncoding::ASCII, 0x18>, 12> player_names;
   /* 1818C */
@@ -1064,7 +1074,7 @@ struct LegacySavedAccountDataBB { // .nsa file format
   /* D648 */ PSOBBBaseSystemFile system_file;
   /* D880 */ PSOBBFullTeamMembership team_membership;
   /* E138 */ le_uint32_t unused = 0;
-  /* E13C */ le_uint32_t option_flags = 0x00040058;
+  /* E13C */ le_uint32_t option_flags = 0x00040058; // See OptionFlag enum
   /* E140 */ parray<SaveFileShortcutEntryBB, 0x10> shortcuts;
   /* EB80 */ parray<SaveFileSymbolChatEntryBB, 0x0C> symbol_chats;
   /* F060 */ pstring<TextEncoding::UTF16_ALWAYS_MARKED, 0x10> team_name;

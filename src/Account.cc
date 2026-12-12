@@ -78,23 +78,24 @@ phosg::JSON GCLicense::json() const {
 
 std::shared_ptr<XBLicense> XBLicense::from_json(const phosg::JSON& json) {
   auto ret = std::make_shared<XBLicense>();
-  ret->gamertag = json.get_string("GamerTag");
-  ret->user_id = json.get_int("UserID");
-  ret->account_id = json.get_int("AccountID");
-  if (ret->gamertag.empty()) {
+  ret->xb_gamertag = json.get_string("GamerTag");
+  ret->xb_user_id = json.get_int("UserID");
+  ret->xb_account_id = json.get_int("AccountID");
+  if (ret->xb_gamertag.empty()) {
     throw std::runtime_error("gamertag is too short");
   }
-  if (ret->user_id == 0) {
+  if (ret->xb_user_id == 0) {
     throw std::runtime_error("user ID is zero");
   }
-  if (ret->account_id == 0) {
+  if (ret->xb_account_id == 0) {
     throw std::runtime_error("account ID is zero");
   }
   return ret;
 }
 
 phosg::JSON XBLicense::json() const {
-  return phosg::JSON::dict({{"GamerTag", this->gamertag}, {"UserID", this->user_id}, {"AccountID", this->account_id}});
+  return phosg::JSON::dict(
+      {{"GamerTag", this->xb_gamertag}, {"UserID", this->xb_user_id}, {"AccountID", this->xb_account_id}});
 }
 
 std::shared_ptr<BBLicense> BBLicense::from_json(const phosg::JSON& json) {
@@ -169,10 +170,10 @@ Account::Account(const phosg::JSON& json)
     }
     if (!xb_gamertag.empty() && xb_user_id && xb_account_id) {
       auto lic = std::make_shared<XBLicense>();
-      lic->gamertag = xb_gamertag;
-      lic->user_id = xb_user_id;
-      lic->account_id = xb_account_id;
-      this->xb_licenses.emplace(lic->user_id, lic);
+      lic->xb_gamertag = xb_gamertag;
+      lic->xb_user_id = (xb_user_id >> 32) | (xb_user_id << 32); // See below for why we do this
+      lic->xb_account_id = xb_account_id;
+      this->xb_licenses.emplace(lic->xb_user_id, lic);
     }
     if (!bb_username.empty() && !bb_password.empty()) {
       auto lic = std::make_shared<BBLicense>();
@@ -180,6 +181,7 @@ Account::Account(const phosg::JSON& json)
       lic->password = bb_password;
       this->bb_licenses.emplace(lic->username, lic);
     }
+
   } else {
     // Second-gen format - with account ID; multiple credentials per version
     this->account_id = json.get_int("AccountID");
@@ -201,7 +203,12 @@ Account::Account(const phosg::JSON& json)
     }
     for (const auto& it : json.get_list("XBLicenses")) {
       auto lic = XBLicense::from_json(*it);
-      this->xb_licenses.emplace(lic->user_id, lic);
+      // Version 1 licenses have the high and low halves of the user ID swapped, since the protocol fields were
+      // incorrectly swapped in the server's source
+      if (format_version < 2) {
+        lic->xb_user_id = (lic->xb_user_id >> 32) | (lic->xb_user_id << 32);
+      }
+      this->xb_licenses.emplace(lic->xb_user_id, lic);
     }
     for (const auto& it : json.get_list("BBLicenses")) {
       auto lic = BBLicense::from_json(*it);
@@ -228,7 +235,7 @@ Account::Account(const phosg::JSON& json)
 
 phosg::JSON Account::json() const {
   return phosg::JSON::dict({
-      {"FormatVersion", 1},
+      {"FormatVersion", 2},
       {"AccountID", this->account_id},
       {"DCNTELicenses", this->dc_nte_licenses | std::views::values},
       {"DCLicenses", this->dc_licenses | std::views::values},
@@ -353,7 +360,7 @@ std::string Account::str() const {
   }
   for (const auto& it : this->xb_licenses) {
     ret += std::format("  XB license: gamertag={} user_id={:016X} account_id={:016X}\n",
-        it.second->gamertag, it.second->user_id, it.second->account_id);
+        it.second->xb_gamertag, it.second->xb_user_id, it.second->xb_account_id);
   }
   for (const auto& it : this->bb_licenses) {
     ret += std::format("  BB license: username={} password={}\n",
@@ -392,7 +399,7 @@ std::string Login::str() const {
   } else if (this->gc_license) {
     ret += std::format(" via GC serial number {:010}", this->gc_license->serial_number);
   } else if (this->xb_license) {
-    ret += std::format(" via XB user ID {:016X}", this->xb_license->user_id);
+    ret += std::format(" via XB user ID {:016X}", this->xb_license->xb_user_id);
   } else if (this->bb_license) {
     ret += std::format(" via BB username {}", this->bb_license->username);
   } else {
@@ -664,20 +671,20 @@ std::unique_ptr<Login> AccountIndex::from_xb_credentials_locked(uint64_t user_id
 }
 
 std::unique_ptr<Login> AccountIndex::from_xb_credentials(
-    const std::string& gamertag, uint64_t user_id, uint64_t account_id, bool allow_create) {
-  if (user_id == 0 || account_id == 0) {
+    const std::string& xb_gamertag, uint64_t xb_user_id, uint64_t xb_account_id, bool allow_create) {
+  if (xb_user_id == 0 || xb_account_id == 0) {
     throw incorrect_access_key();
   }
 
   try {
     std::shared_lock g(this->lock);
-    return this->from_xb_credentials_locked(user_id);
+    return this->from_xb_credentials_locked(xb_user_id);
   } catch (const std::out_of_range&) {
   }
 
   std::unique_lock g(this->lock);
   try {
-    return this->from_xb_credentials_locked(user_id);
+    return this->from_xb_credentials_locked(xb_user_id);
   } catch (const std::out_of_range&) {
   }
 
@@ -685,12 +692,12 @@ std::unique_ptr<Login> AccountIndex::from_xb_credentials(
     auto login = std::make_unique<Login>();
     login->account_was_created = true;
     login->account = std::make_shared<Account>();
-    login->account->account_id = phosg::fnv1a32(gamertag) & 0x7FFFFFFF;
+    login->account->account_id = phosg::fnv1a32(xb_gamertag) & 0x7FFFFFFF;
     auto lic = std::make_shared<XBLicense>();
-    lic->gamertag = gamertag;
-    lic->user_id = user_id;
-    lic->account_id = account_id;
-    login->account->xb_licenses.emplace(lic->user_id, lic);
+    lic->xb_gamertag = xb_gamertag;
+    lic->xb_user_id = xb_user_id;
+    lic->xb_account_id = xb_account_id;
+    login->account->xb_licenses.emplace(lic->xb_user_id, lic);
     login->xb_license = lic;
     this->add_locked(login->account);
     return login;
@@ -789,7 +796,7 @@ void AccountIndex::add_locked(std::shared_ptr<Account> a) {
     }
   }
   for (const auto& it : a->xb_licenses) {
-    if (this->by_xb_user_id.count(it.second->user_id)) {
+    if (this->by_xb_user_id.count(it.second->xb_user_id)) {
       throw std::runtime_error("account already exists with this XB user ID");
     }
   }
@@ -817,7 +824,7 @@ void AccountIndex::add_locked(std::shared_ptr<Account> a) {
     this->by_gc_serial_number[it.second->serial_number] = a;
   }
   for (const auto& it : a->xb_licenses) {
-    this->by_xb_user_id[it.second->user_id] = a;
+    this->by_xb_user_id[it.second->xb_user_id] = a;
   }
   for (const auto& it : a->bb_licenses) {
     this->by_bb_username[it.second->username] = a;
@@ -846,7 +853,7 @@ void AccountIndex::remove(uint32_t account_id) {
     this->by_gc_serial_number.erase(it.second->serial_number);
   }
   for (const auto& it : a->xb_licenses) {
-    this->by_xb_user_id.erase(it.second->user_id);
+    this->by_xb_user_id.erase(it.second->xb_user_id);
   }
   for (const auto& it : a->bb_licenses) {
     this->by_bb_username.erase(it.second->username);
@@ -894,11 +901,11 @@ void AccountIndex::add_gc_license(std::shared_ptr<Account> account, std::shared_
 }
 
 void AccountIndex::add_xb_license(std::shared_ptr<Account> account, std::shared_ptr<XBLicense> license) {
-  if (!this->by_xb_user_id.emplace(license->user_id, account).second) {
+  if (!this->by_xb_user_id.emplace(license->xb_user_id, account).second) {
     throw std::runtime_error("user ID already registered");
   }
-  if (!account->xb_licenses.emplace(license->user_id, license).second) {
-    this->by_xb_user_id.erase(license->user_id);
+  if (!account->xb_licenses.emplace(license->xb_user_id, license).second) {
+    this->by_xb_user_id.erase(license->xb_user_id);
     throw std::logic_error("user ID registered in account but not in account index");
   }
 }
@@ -962,7 +969,7 @@ void AccountIndex::remove_xb_license(std::shared_ptr<Account> account, uint64_t 
   if (it == account->xb_licenses.end()) {
     throw std::runtime_error("license not registered to account");
   }
-  if (!this->by_xb_user_id.erase(it->second->user_id)) {
+  if (!this->by_xb_user_id.erase(it->second->xb_user_id)) {
     throw std::runtime_error("license registered in account but not in account index");
   }
   account->xb_licenses.erase(it);

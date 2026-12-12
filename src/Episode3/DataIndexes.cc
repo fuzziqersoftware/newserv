@@ -1268,14 +1268,48 @@ bool PlayerConfig::card_count_checksums_correct() const {
   return true;
 }
 
+bool PlayerConfig::rare_tokens_correct() const {
+  int64_t memcard_serial_number = -1;
+  std::map<uint16_t, uint8_t> computed_card_counts;
+  for (uint64_t rare_token : this->rare_tokens) {
+    if (rare_token != 0) {
+      uint8_t c = (rare_token >> 56) & 0xFF;
+      uint16_t p = (rare_token >> 44) & 0xFFF;
+      uint64_t v = rare_token & 0xFFFFFFFFFFFULL;
+      uint8_t computed_c = ((rare_token >> 48) & 0xFF) +
+          ((rare_token >> 40) & 0xFF) +
+          ((rare_token >> 32) & 0xFF) +
+          ((rare_token >> 24) & 0xFF) +
+          ((rare_token >> 16) & 0xFF) +
+          ((rare_token >> 8) & 0xFF) +
+          (rare_token & 0xFF);
+      if (computed_c != c) {
+        return false;
+      }
+      uint32_t this_memcard_serial_number = v / p;
+      if (memcard_serial_number < 0) {
+        memcard_serial_number = this_memcard_serial_number;
+      } else if (memcard_serial_number != this_memcard_serial_number) {
+        return false;
+      }
+      computed_card_counts[v % p]++;
+    }
+  }
+  for (const auto& [card_id, count] : computed_card_counts) {
+    if (this->card_counts.at(card_id) != count) {
+      return false;
+    }
+  }
+  return true;
+}
+
 PlayerConfigNTE::PlayerConfigNTE(const PlayerConfig& config)
     : rank_text(config.rank_text),
-      unknown_a1(config.unknown_a1),
+      unused1(config.unused1),
       tech_menu_shortcut_entries(config.tech_menu_shortcut_entries),
       choice_search_config(config.choice_search_config),
       scenario_progress(config.scenario_progress),
       unused_offline_records(config.unused_offline_records),
-      unknown_a4(config.unknown_a4),
       is_encrypted(config.is_encrypted),
       basis(config.basis),
       unused(config.unused),
@@ -1299,12 +1333,11 @@ PlayerConfigNTE::PlayerConfigNTE(const PlayerConfig& config)
 PlayerConfigNTE::operator PlayerConfig() const {
   PlayerConfig ret;
   ret.rank_text = this->rank_text;
-  ret.unknown_a1 = this->unknown_a1;
+  ret.unused1 = this->unused1;
   ret.tech_menu_shortcut_entries = this->tech_menu_shortcut_entries;
   ret.choice_search_config = this->choice_search_config;
   ret.scenario_progress = this->scenario_progress;
   ret.unused_offline_records = this->unused_offline_records;
-  ret.unknown_a4 = this->unknown_a4;
   ret.is_encrypted = this->is_encrypted;
   ret.basis = this->basis;
   ret.unused = this->unused;
@@ -1722,7 +1755,7 @@ void MapDefinition::assert_semantically_equivalent(const MapDefinition& other) c
   if (this->default_rules != other.default_rules) {
     throw std::runtime_error("default rules not equal");
   }
-  if (this->npc_unknown_a1 != other.npc_unknown_a1) {
+  if (this->npc_levels != other.npc_levels) {
     throw std::runtime_error("npc_unknown_a1 not equal");
   }
   if (this->unknown_n1 != other.unknown_n1) {
@@ -1739,9 +1772,6 @@ void MapDefinition::assert_semantically_equivalent(const MapDefinition& other) c
     }
     if (this_ai_params.is_arkz != other_ai_params.is_arkz) {
       throw std::runtime_error("npc AI params is_arkz not equal");
-    }
-    if (this_ai_params.unknown_a2 != other_ai_params.unknown_a2) {
-      throw std::runtime_error("npc AI params unknown_a2 not equal");
     }
   }
   if (this->npc_ai_params_entry_index != other.npc_ai_params_entry_index) {
@@ -1783,6 +1813,11 @@ phosg::JSON MapDefinition::CameraSpec::json() const {
   return phosg::JSON::dict({
       {"Camera", phosg::JSON::list({this->camera_x.load(), this->camera_y.load(), this->camera_z.load()})},
       {"Focus", phosg::JSON::list({this->focus_x.load(), this->focus_y.load(), this->focus_z.load()})},
+      {"OverviewCamera", phosg::JSON::list({this->overview_camera_x.load(), this->overview_camera_y.load(), this->overview_camera_z.load()})},
+      {"OverviewFocus", phosg::JSON::list({this->overview_focus_x.load(), this->overview_focus_y.load(), this->overview_focus_z.load()})},
+      {"UnknownA2", phosg::JSON::list({this->unknown_a2[0].load(), this->unknown_a2[1].load(), this->unknown_a2[2].load()})},
+      {"HeightRange", phosg::JSON::list({this->min_height.load(), this->max_height.load()})},
+      {"HorizScale", this->horiz_scale.load()},
   });
 }
 
@@ -1866,11 +1901,12 @@ phosg::JSON MapDefinition::EntryState::json() const {
 
 std::string MapDefinition::CameraSpec::str() const {
   return std::format(
-      "CameraSpec[a1=({:g} {:g} {:g} {:g} {:g} {:g} {:g} {:g} {:g}) camera=({:g} {:g} {:g}) focus=({:g} {:g} {:g}) a2=({:g} {:g} {:g})]",
-      this->unknown_a1[0], this->unknown_a1[1], this->unknown_a1[2], this->unknown_a1[3], this->unknown_a1[4],
-      this->unknown_a1[5], this->unknown_a1[6], this->unknown_a1[7], this->unknown_a1[8],
+      "CameraSpec[camera=({:g}, {:g}, {:g}), focus=({:g}, {:g}, {:g}), max_height={:g}, min_height={:g}, horiz_scale={:g}, overview_camera=({:g}, {:g}, {:g}), overview_focus=({:g}, {:g}, {:g}), a2=({:g}, {:g}, {:g})]",
       this->camera_x, this->camera_y, this->camera_z, this->focus_x, this->focus_y, this->focus_z,
-      this->unknown_a2[0], this->unknown_a2[1], this->unknown_a2[2]);
+      this->max_height, this->min_height, this->horiz_scale,
+      this->overview_camera_x, this->overview_camera_y, this->overview_camera_z,
+      this->overview_focus_x, this->overview_focus_y, this->overview_focus_z,
+      this->unknown_a2[0], this->unknown_a2[1], this->unknown_a2[1]);
 }
 
 struct UnavailableSCCardDefinition {
@@ -1956,10 +1992,14 @@ std::string MapDefinition::str(const CardIndex* card_index, Language language) c
       lines.emplace_back("    " + this->camera_zone_specs[w][z].str());
     }
   }
-  for (size_t w = 0; w < 3; w++) {
-    for (size_t z = 0; z < 2; z++) {
-      lines.emplace_back(std::format("  overview_specs[{}][team {}]: {}", w, z, this->overview_specs[w][z].str()));
-    }
+  for (size_t z = 0; z < 2; z++) {
+    lines.emplace_back(std::format("  move_set_overview_specs[team {}]: {}", z, this->move_set_overview_specs[z].str()));
+  }
+  for (size_t z = 0; z < 2; z++) {
+    lines.emplace_back(std::format("  pause_menu_specs[team {}]: {}", z, this->pause_menu_specs[z].str()));
+  }
+  for (size_t z = 0; z < 2; z++) {
+    lines.emplace_back(std::format("  attack_direction_specs[team {}]: {}", z, this->attack_direction_specs[z].str()));
   }
   lines.emplace_back("  overlay tiles:");
   add_map(this->overlay_state.tiles);
@@ -1994,11 +2034,11 @@ std::string MapDefinition::str(const CardIndex* card_index, Language language) c
   lines.emplace_back("  quest_name: " + this->quest_name.decode(language));
   lines.emplace_back("  description: " + this->description.decode(language));
   lines.emplace_back(std::format("  map_xy: {} {}", this->map_x, this->map_y));
-  lines.emplace_back("  npc_a1: " + phosg::format_data_string(this->npc_unknown_a1.data(), this->npc_unknown_a1.bytes()));
   lines.emplace_back("  n1: " + phosg::format_data_string(this->unknown_n1.data(), this->unknown_n1.bytes()));
   for (size_t z = 0; z < 3; z++) {
     lines.emplace_back(std::format("  npc_chars[{}]:", z));
-    lines.emplace_back("    name: " + this->npc_ai_params[z].ai_name.decode(language));
+    lines.emplace_back(std::format("    name: {}", this->npc_ai_params[z].ai_name.decode(language)));
+    lines.emplace_back(std::format("    level: {}", this->npc_levels[z]));
     lines.emplace_back(std::format("    ai_params.is_arkz: {}", this->npc_ai_params[z].is_arkz ? "true" : "false"));
     for (size_t w = 0; w < 0x80; w += 0x08) {
       lines.emplace_back(std::format(
@@ -2146,25 +2186,17 @@ phosg::JSON MapDefinition::json(Language language) const {
     phosg::JSON team_camera_zones_json = phosg::JSON::list();
     for (size_t camera_zone_id = 0; camera_zone_id < std::min<size_t>(this->num_camera_zones, 10); camera_zone_id++) {
       team_camera_zones_json.emplace_back(phosg::JSON::dict({
-          {"Map", this->camera_zone_maps[team_id][camera_zone_id].json()},
-          {"Spec", this->camera_zone_specs[team_id][camera_zone_id].json()},
+          {"Map", this->camera_zone_maps[team_id][camera_zone_id]},
+          {"Spec", this->camera_zone_specs[team_id][camera_zone_id]},
       }));
     }
     camera_zones_json.emplace_back(std::move(team_camera_zones_json));
   }
-  phosg::JSON overview_specs_json = phosg::JSON::list();
-  for (size_t team_id = 0; team_id < 2; team_id++) {
-    phosg::JSON team_overview_specs_json = phosg::JSON::list();
-    for (size_t spec_id = 0; spec_id < 3; spec_id++) {
-      team_overview_specs_json.emplace_back(this->overview_specs[spec_id][team_id].json());
-    }
-    overview_specs_json.emplace_back(std::move(team_overview_specs_json));
-  }
 
   auto overlay_state_json = phosg::JSON::dict({
-      {"Tiles", this->overlay_state.tiles.json()},
-      {"NTETrapTileColors", this->overlay_state.trap_tile_colors_nte.json()},
-      {"NTETrapCardIDs", this->overlay_state.trap_card_ids_nte.json()},
+      {"Tiles", this->overlay_state.tiles},
+      {"NTETrapTileColors", this->overlay_state.trap_tile_colors_nte},
+      {"NTETrapCardIDs", this->overlay_state.trap_card_ids_nte},
   });
 
   // Note: All typos/errors here are from AIPrm.dat
@@ -2178,20 +2210,13 @@ phosg::JSON MapDefinition::json(Language language) const {
     auto npc = phosg::JSON::dict();
 
     const auto& deck = this->npc_decks[npc_index];
-    if (deck.deck_name.at(0)) {
-      npc.emplace("Deck", deck.json(language));
-    } else {
-      npc.emplace("Deck", nullptr);
-    }
+    npc.emplace("Deck", deck.deck_name.at(0) ? deck.json(language) : nullptr);
+    npc.emplace("Level", this->npc_levels[npc_index].load());
 
     int32_t entry_index = this->npc_ai_params_entry_index[npc_index];
     if (entry_index < 0) {
       const auto& ai_params = this->npc_ai_params[npc_index];
-      if (ai_params.ai_name.at(0)) {
-        npc.emplace("AIParams", ai_params.json(language));
-      } else {
-        npc.emplace("AIParams", nullptr);
-      }
+      npc.emplace("AIParams", ai_params.ai_name.at(0) ? ai_params.json(language) : nullptr);
     } else if (static_cast<uint32_t>(entry_index) < default_ai_names.size()) {
       npc.emplace("AIParams", default_ai_names[entry_index]);
     } else {
@@ -2231,11 +2256,6 @@ phosg::JSON MapDefinition::json(Language language) const {
     }
   }
 
-  auto entry_states_json = phosg::JSON::list();
-  for (size_t z = 0; z < this->entry_states.size(); z++) {
-    entry_states_json.emplace_back(this->entry_states[z].json());
-  }
-
   return phosg::JSON::dict({
       {"Tag", this->tag.load()},
       {"MapNumber", this->map_number.load()},
@@ -2246,7 +2266,9 @@ phosg::JSON MapDefinition::json(Language language) const {
       {"MapTiles", this->map_tiles.json()},
       {"StartTileDefinitions", this->start_tile_definitions.json()},
       {"CameraZones", std::move(camera_zones_json)},
-      {"OverviewSpecs", std::move(overview_specs_json)},
+      {"MoveSetOverviewSpecs", this->move_set_overview_specs},
+      {"PauseMenuSpecs", this->pause_menu_specs},
+      {"AttackDirectionSpecs", this->attack_direction_specs},
       {"OverlayState", std::move(overlay_state_json)},
       {"Rules", this->default_rules.json()},
       {"Name", this->name.decode(language)},
@@ -2265,7 +2287,7 @@ phosg::JSON MapDefinition::json(Language language) const {
       {"FieldOffset", phosg::JSON::list({this->field_offset_x.load(), this->field_offset_y.load()})},
       {"MapCategory", this->map_category},
       {"CyberBlockType", this->cyber_block_type},
-      {"EntryStates", std::move(entry_states_json)},
+      {"EntryStates", this->entry_states},
   });
 }
 
@@ -2280,7 +2302,9 @@ MapDefinitionTrial::MapDefinitionTrial(const MapDefinition& map)
       start_tile_definitions(map.start_tile_definitions),
       camera_zone_maps(map.camera_zone_maps),
       camera_zone_specs(map.camera_zone_specs),
-      overview_specs(map.overview_specs),
+      move_set_overview_specs(map.move_set_overview_specs),
+      pause_menu_specs(map.pause_menu_specs),
+      attack_direction_specs(map.attack_direction_specs),
       overlay_state(map.overlay_state),
       default_rules(map.default_rules),
       name(map.name),
@@ -2290,8 +2314,8 @@ MapDefinitionTrial::MapDefinitionTrial(const MapDefinition& map)
       map_x(map.map_x),
       map_y(map.map_y),
       npc_decks(map.npc_decks),
-      npc_unknown_a1(map.npc_unknown_a1),
-      unknown_n1(map.unknown_n1),
+      npc_levels(map.npc_levels),
+      unused1(0xFF),
       npc_ai_params(map.npc_ai_params),
       npc_ai_params_entry_index(map.npc_ai_params_entry_index),
       before_message(map.before_message),
@@ -2304,9 +2328,9 @@ MapDefinitionTrial::MapDefinitionTrial(const MapDefinition& map)
       field_offset_x(map.field_offset_x),
       field_offset_y(map.field_offset_y),
       map_category(map.map_category),
-      cyber_block_type(map.cyber_block_type),
-      unknown_a11(map.unknown_a11),
-      unknown_t12(0xFF) {
+      unused2(0xFF),
+      unknown_a12(0xFFFF),
+      unused3(0xFF) {
   for (size_t z = 0; z < this->dialogue_sets.size(); z++) {
     this->dialogue_sets[z] = map.dialogue_sets[z].sub<8>(0);
   }
@@ -2329,7 +2353,9 @@ MapDefinitionTrial::operator MapDefinition() const {
   ret.start_tile_definitions = this->start_tile_definitions;
   ret.camera_zone_maps = this->camera_zone_maps;
   ret.camera_zone_specs = this->camera_zone_specs;
-  ret.overview_specs = this->overview_specs;
+  ret.move_set_overview_specs = this->move_set_overview_specs;
+  ret.pause_menu_specs = this->pause_menu_specs;
+  ret.attack_direction_specs = this->attack_direction_specs;
   ret.overlay_state = this->overlay_state;
   ret.default_rules = this->default_rules;
   ret.name = this->name;
@@ -2339,8 +2365,8 @@ MapDefinitionTrial::operator MapDefinition() const {
   ret.map_x = this->map_x;
   ret.map_y = this->map_y;
   ret.npc_decks = this->npc_decks;
-  ret.npc_unknown_a1 = this->npc_unknown_a1;
-  ret.unknown_n1 = this->unknown_n1;
+  ret.npc_levels = this->npc_levels;
+  ret.unknown_n1.clear(0xFF);
   ret.npc_ai_params = this->npc_ai_params;
   ret.npc_ai_params_entry_index = this->npc_ai_params_entry_index;
   ret.before_message = this->before_message;
@@ -2363,8 +2389,8 @@ MapDefinitionTrial::operator MapDefinition() const {
   ret.field_offset_x = this->field_offset_x;
   ret.field_offset_y = this->field_offset_y;
   ret.map_category = this->map_category;
-  ret.cyber_block_type = this->cyber_block_type;
-  ret.unknown_a11 = this->unknown_a11;
+  ret.cyber_block_type = 0;
+  ret.unknown_a11 = 0xFFFF;
   ret.unavailable_sc_cards.clear(0xFFFF);
   // The trial edition doesn't seem to have entry_states at all, so we have to guess and fill in the field
   // appropriately here.

@@ -11,13 +11,12 @@
 
 class Client;
 
-template <bool BE>
-struct ChoiceSearchConfigT {
-  U32T<BE> disabled = 1; // 0 = enabled, 1 = disabled. Unused in command C3
+template <typename IntT>
+struct SavedChoiceSearchConfigT {
   struct Entry {
-    U16T<BE> parent_choice_id = 0;
-    U16T<BE> choice_id = 0;
-  } __packed_ws__(Entry, 4);
+    IntT parent_choice_id = 0;
+    IntT choice_id = 0;
+  } __attribute__((packed));
   parray<Entry, 5> entries;
 
   int32_t get_setting(uint16_t parent_choice_id) const {
@@ -29,9 +28,9 @@ struct ChoiceSearchConfigT {
     return -1;
   }
 
-  operator ChoiceSearchConfigT<!BE>() const {
-    ChoiceSearchConfigT<!BE> ret;
-    ret.disabled = this->disabled;
+  template <typename ToIntT>
+  operator SavedChoiceSearchConfigT<ToIntT>() const {
+    SavedChoiceSearchConfigT<ToIntT> ret;
     for (size_t z = 0; z < this->entries.size(); z++) {
       auto& ret_e = ret.entries[z];
       const auto& this_e = this->entries[z];
@@ -40,9 +39,13 @@ struct ChoiceSearchConfigT {
     }
     return ret;
   }
-} __packed_ws_be__(ChoiceSearchConfigT, 0x18);
-using ChoiceSearchConfig = ChoiceSearchConfigT<false>;
-using ChoiceSearchConfigBE = ChoiceSearchConfigT<true>;
+} __attribute__((packed));
+using ProtoChoiceSearchConfig = SavedChoiceSearchConfigT<le_uint16_t>;
+using SavedChoiceSearchConfig = SavedChoiceSearchConfigT<le_uint32_t>;
+using SavedChoiceSearchConfigBE = SavedChoiceSearchConfigT<be_uint32_t>;
+check_struct_size(ProtoChoiceSearchConfig, 0x14);
+check_struct_size(SavedChoiceSearchConfig, 0x28);
+check_struct_size(SavedChoiceSearchConfigBE, 0x28);
 
 struct ChoiceSearchCategory {
   struct Choice {
