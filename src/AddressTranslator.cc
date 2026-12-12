@@ -685,8 +685,8 @@ public:
           methods = &raw_methods;
         }
 
-        for (size_t z = 0; z < methods->size(); z++) {
-          futures.emplace_back(async(&AddressTranslator::find_match, this, it.second, src_addr, src_size, methods->at(z)));
+        for (auto method : *methods) {
+          futures.emplace_back(async(&AddressTranslator::find_match, this, it.second, src_addr, src_size, method));
         }
 
         std::unordered_set<uint32_t> match_addrs;

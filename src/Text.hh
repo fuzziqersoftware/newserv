@@ -193,6 +193,19 @@ struct parray {
     return &this->items[offset];
   }
 
+  ItemT* begin() {
+    return this->items;
+  }
+  const ItemT* begin() const {
+    return this->items;
+  }
+  ItemT* end() {
+    return &this->items[Count];
+  }
+  const ItemT* end() const {
+    return &this->items[Count];
+  }
+
   template <size_t SubCount>
   parray<ItemT, SubCount>& sub(size_t offset = 0) {
     if (offset + SubCount > Count) {
