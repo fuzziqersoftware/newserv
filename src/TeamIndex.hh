@@ -103,23 +103,26 @@ public:
   };
 
   struct Reward {
-    uint32_t menu_item_id = 0;
+    uint32_t reward_id;
     std::string key;
     std::string name;
     std::string description;
     std::unordered_set<std::string> prerequisite_keys;
     bool is_unique = true;
-    uint32_t team_points = 0;
+    uint32_t team_points;
     Team::RewardFlag reward_flag = Team::RewardFlag::NONE;
     ItemData reward_item;
 
-    Reward(uint32_t menu_item_id, const phosg::JSON& def_json);
+    explicit Reward(const phosg::JSON& def_json);
   };
 
   TeamIndex(const std::string& directory, const phosg::JSON& reward_defs_json);
   ~TeamIndex() = default;
 
-  inline const std::vector<Reward>& reward_definitions() const {
+  inline const Reward& get_reward_def(uint32_t reward_id) const {
+    return this->reward_defs.at(reward_id);
+  }
+  inline const std::map<uint32_t, Reward>& all_reward_defs() const {
     return this->reward_defs;
   }
 
@@ -142,7 +145,8 @@ public:
   bool promote_leader(uint32_t master_account_id, uint32_t leader_account_id);
   bool demote_leader(uint32_t master_account_id, uint32_t leader_account_id);
   void change_master(uint32_t master_account_id, uint32_t new_master_account_id);
-  void buy_reward(uint32_t team_id, const std::string& key, uint32_t points, Team::RewardFlag reward_flag);
+  bool can_buy_reward(uint32_t team_id, const Reward& reward) const;
+  void buy_reward(uint32_t team_id, const Reward& reward);
 
 protected:
   std::string directory;
@@ -150,7 +154,7 @@ protected:
   std::unordered_map<uint32_t, std::shared_ptr<Team>> id_to_team;
   std::unordered_map<std::string, std::shared_ptr<Team>> name_to_team;
   std::unordered_map<uint32_t, std::shared_ptr<Team>> account_id_to_team;
-  std::vector<Reward> reward_defs;
+  std::map<uint32_t, Reward> reward_defs;
 
   void add_to_indexes(std::shared_ptr<Team> team);
   void remove_from_indexes(std::shared_ptr<Team> team);

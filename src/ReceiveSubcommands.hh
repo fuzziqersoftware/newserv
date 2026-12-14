@@ -40,26 +40,24 @@ DropReconcileResult reconcile_drop_request_with_map(
 class Parsed6x70Data {
 public:
   Version from_version;
-  bool from_client_customization;
+  bool is_client_customization;
   Version item_version;
 
   G_6x70_Base_DCNTE base;
-  uint32_t unknown_a5_nte = 0;
-  uint32_t unknown_a6_nte = 0;
   uint16_t bonus_hp_from_materials = 0;
   uint16_t bonus_tp_from_materials = 0;
-  parray<uint8_t, 0x10> unknown_a5_112000;
   StatusEffectState permanent_status_effect;
   StatusEffectState temporary_status_effect;
   StatusEffectState attack_status_effect;
   StatusEffectState defense_status_effect;
-  StatusEffectState unknown_a1_status_effect; // De Rol Le uses this?
+  StatusEffectState suspend_status_effect;
   Language language = Language::JAPANESE;
   uint32_t player_tag = 0;
   uint32_t guild_card_number = 0;
   uint32_t battle_enabled = 0;
   uint32_t battle_team_number = 0;
-  G_6x70_Sub_Telepipe telepipe;
+  TelepipeState telepipe;
+  uint32_t in_transit_via_telepipe = 0x0000FFFF;
   uint32_t death_flags = 0;
   PlayerHoldState hold_state;
   uint32_t area = 0;
@@ -75,37 +73,13 @@ public:
   uint64_t xb_user_id = 0;
   uint32_t xb_user_flags = 0;
 
-  Parsed6x70Data(
-      const G_SyncPlayerDispAndInventory_DCNTE_6x70& cmd,
-      uint32_t guild_card_number,
-      Version from_version,
-      bool from_client_customization);
-  Parsed6x70Data(
-      const G_SyncPlayerDispAndInventory_DC112000_6x70& cmd,
-      uint32_t guild_card_number,
-      Language language,
-      Version from_version,
-      bool from_client_customization);
-  Parsed6x70Data(
-      const G_SyncPlayerDispAndInventory_DC_PC_6x70& cmd,
-      uint32_t guild_card_number,
-      Version from_version,
-      bool from_client_customization);
-  Parsed6x70Data(
-      const G_SyncPlayerDispAndInventory_GC_6x70& cmd,
-      uint32_t guild_card_number,
-      Version from_version,
-      bool from_client_customization);
-  Parsed6x70Data(
-      const G_SyncPlayerDispAndInventory_XB_6x70& cmd,
-      uint32_t guild_card_number,
-      Version from_version,
-      bool from_client_customization);
-  Parsed6x70Data(
-      const G_SyncPlayerDispAndInventory_BB_6x70& cmd,
-      uint32_t guild_card_number,
-      Version from_version,
-      bool from_client_customization);
+  // from_c is only used at construction time; a reference to it is not stored in this structure
+  Parsed6x70Data(std::shared_ptr<Client> from_c, const G_SyncPlayerDispAndInventory_DCNTE_6x70& cmd);
+  Parsed6x70Data(std::shared_ptr<Client> from_c, const G_SyncPlayerDispAndInventory_DC112000_6x70& cmd);
+  Parsed6x70Data(std::shared_ptr<Client> from_c, const G_SyncPlayerDispAndInventory_DC_PC_6x70& cmd);
+  Parsed6x70Data(std::shared_ptr<Client> from_c, const G_SyncPlayerDispAndInventory_GC_6x70& cmd);
+  Parsed6x70Data(std::shared_ptr<Client> from_c, const G_SyncPlayerDispAndInventory_XB_6x70& cmd);
+  Parsed6x70Data(std::shared_ptr<Client> from_c, const G_SyncPlayerDispAndInventory_BB_6x70& cmd);
 
   G_SyncPlayerDispAndInventory_DCNTE_6x70 as_dc_nte(ServerState* s) const;
   G_SyncPlayerDispAndInventory_DC112000_6x70 as_dc_112000(ServerState* s) const;
@@ -118,8 +92,7 @@ public:
   void clear_dc_protos_unused_item_fields();
 
 protected:
-  Parsed6x70Data(
-      const G_6x70_Base_V1& base, uint32_t guild_card_number, Version from_version, bool from_client_customization);
+  Parsed6x70Data(std::shared_ptr<Client> from_c, const G_6x70_Base_V1& base);
   G_6x70_Base_V1 base_v1(bool is_v3) const;
   static uint32_t convert_player_flags(uint32_t player_flags, bool to_v3);
   uint32_t get_player_flags(bool is_v3) const;

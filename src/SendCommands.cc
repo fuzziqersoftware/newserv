@@ -677,9 +677,7 @@ void send_guild_card_chunk_bb(std::shared_ptr<Client> c, size_t chunk_index) {
   }
 
   S_GuildCardFileChunk_02DC cmd;
-
   size_t data_size = std::min<size_t>(sizeof(PSOBBGuildCardFile) - chunk_offset, sizeof(cmd.data));
-  cmd.unknown_a1 = 0;
   cmd.chunk_index = chunk_index;
   cmd.data.assign_range(reinterpret_cast<const uint8_t*>(c->guild_card_file().get()) + chunk_offset, data_size, 0);
   send_command(c, 0x02DC, 0x00000000, &cmd, sizeof(cmd) - sizeof(cmd.data) + data_size);
@@ -1444,7 +1442,7 @@ void send_game_menu_t(std::shared_ptr<Client> c, bool is_spectator_team_list, bo
     e.difficulty_tag = 0x00;
     e.num_players = 0x00;
     e.name.encode(c->s->data->name, c->language());
-    e.episode = 0x00;
+    e.extra_flags = 0x00;
     e.flags = 0x04;
   }
 
@@ -1488,9 +1486,9 @@ void send_game_menu_t(std::shared_ptr<Client> c, bool is_spectator_team_list, bo
     e.difficulty_tag = (is_ep3(c->version()) ? 0x0A : (static_cast<size_t>(l->difficulty) + 0x22));
     e.num_players = l->count_clients();
     if (is_dc(c->version())) {
-      e.episode = l->version_is_allowed(Version::DC_V1) ? 1 : 0;
+      e.extra_flags = l->version_is_allowed(Version::DC_V1) ? 1 : 0;
     } else {
-      e.episode = ((c->version() == Version::BB_V4) ? (l->max_clients << 4) : 0) | episode_num;
+      e.extra_flags = ((c->version() == Version::BB_V4) ? (l->max_clients << 4) : 0) | episode_num;
     }
     if (l->is_ep3()) {
       e.flags = (l->password.empty() ? 0 : 2) | (l->check_flag(Lobby::Flag::BATTLE_IN_PROGRESS) ? 4 : 0);
@@ -1509,7 +1507,7 @@ void send_game_menu_t(std::shared_ptr<Client> c, bool is_spectator_team_list, bo
           e.flags |= 0x20;
           break;
         case GameMode::SOLO:
-          e.episode = 0x10 | episode_num;
+          e.extra_flags = 0x10 | episode_num;
           break;
         default:
           throw std::logic_error("invalid game mode");
@@ -2957,8 +2955,9 @@ void send_game_player_state(std::shared_ptr<Client> to_c, std::shared_ptr<Client
 
   auto to_l = to_c->lobby.lock();
   if (to_l && (from_c->telepipe_lobby_id == to_l->lobby_id)) {
-    to_send.telepipe.state = from_c->telepipe_state;
+    to_send.telepipe = from_c->telepipe_state;
   }
+  to_send.in_transit_via_telepipe = 0xFFFF;
 
   if (apply_overrides) {
     auto from_p = from_c->character_file();
@@ -2968,8 +2967,6 @@ void send_game_player_state(std::shared_ptr<Client> to_c, std::shared_ptr<Client
     to_send.bonus_hp_from_materials = from_p->inventory.hp_from_materials;
     to_send.bonus_tp_from_materials = from_p->inventory.tp_from_materials;
     to_send.language = from_c->language();
-    // TODO: Deal with telepipes. Probably we should track their state via the subcommands sent when they're
-    // created/destroyed, but currently we don't.
     to_send.area = from_c->floor;
     to_send.technique_levels_v1 = from_p->disp.technique_levels_v1;
     to_send.visual_sh = from_p->disp.visual.sh;
@@ -4248,7 +4245,7 @@ void send_cross_team_ranking(std::shared_ptr<Client> c) {
     auto& e = entries.emplace_back();
     e.team_name.encode(t->name, c->language());
     e.team_points = t->points;
-    e.unknown_a1 = 0x01020304;
+    e.unused = 0;
   }
 
   send_command_t_vt(c, 0x1CEA, 0x00000000, cmd, entries);
@@ -4265,7 +4262,7 @@ void send_team_reward_list(std::shared_ptr<Client> c, bool show_purchased) {
   bool show_item_rewards = show_purchased || (bank->items.size() < bank->max_items);
 
   std::vector<S_TeamRewardList_BB_19EA_1AEA::Entry> entries;
-  for (const auto& reward : c->s->team_index->reward_definitions()) {
+  for (const auto& [_, reward] : c->s->team_index->all_reward_defs()) {
     // In the buy menu, hide rewards that can't be bought again (that is, unique rewards that the team already has). In
     // the bought menu, hide rewards that the team does not have or that can be bought again.
     if (show_purchased != (team->has_reward(reward.key) && reward.is_unique)) {
@@ -4287,7 +4284,7 @@ void send_team_reward_list(std::shared_ptr<Client> c, bool show_purchased) {
     auto& e = entries.emplace_back();
     e.name.encode(reward.name, c->language());
     e.description.encode(reward.description, c->language());
-    e.reward_id = reward.menu_item_id;
+    e.reward_id = reward.reward_id;
     e.team_points = reward.team_points;
   }
 

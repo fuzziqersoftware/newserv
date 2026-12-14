@@ -1046,31 +1046,31 @@ std::vector<QuestOpcodeIndex::OpcodeDefinition> QuestOpcodeIndex::create_default
   // Specifies what NPCs should say in various situations. This opcode sets messages for all NPCs; to set messages for
   // only specific NPCs, use npc_text_id (on v3 and later). The message can be up to 52 characters long.
   //   Situation numbers:
-  //     0x00: NPC engaging in combat
-  //     0x01: NPC in danger (HP <= 75% if near player, <= 25% if far away?)
-  //     0x02: NPC casting any technique except those in cases 16 and 17 below
-  //     0x03: NPC has 20% or less TP
+  //     0x00: NPC engaging in combat (NPC HP > 25% and 3 hitboxes (not necessarily 3 different enemies) are nearby)
+  //     0x01: Same as 0x00, but used when NPC NP <= 25%
+  //     0x02: NPC casting any technique except those in cases 0x16 and 0x17 below
+  //     0x03: NPC about to cast an attack technique that would leave them with < 20% of max TP
   //     0x04: NPC died
-  //     0x05: NPC has been dead for a while
-  //     0x06: Unknown (possibly unused)
-  //     0x07: NPC lost sight of player
-  //     0x08: NPC locked on to an enemy
-  //     0x09: Player received a status effect
-  //     0x0A: Unknown (possibly unused)
+  //     0x05: NPC has been dead for a while (1024 frames, or about 34 seconds)
+  //     0x06: Seems to be entirely unused
+  //     0x07: NPC stuck while trying to follow player
+  //     0x08: NPC trying to target nearby enemies, but no clear line of sight exists to any of them
+  //     0x09: Player received poison, paralysis, or confusion status effect
+  //     0x0A: Seems to be entirely unused
   //     0x0B: NPC standing still for 3 minutes
-  //     0x0C: Player in danger? (Like 01 but players reversed?)
-  //     0x0D: NPC completed 3-hit combo
+  //     0x0C: Followed player has <= 75% HP and a nearby enemy hitbox
+  //     0x0D: NPC performed a 3-hit combo
   //     0x0E: NPC hit for > 30% of max HP
   //     0x0F: NPC hit for > 20% of max HP (and <= 30%)
-  //     0x10: NPC hit for > 1% of max HP (and <= 20%)
-  //     0x11: NPC healed by another player
+  //     0x10: NPC hit for <= 20% of max HP
+  //     0x11: NPC healed for >= 2 HP, except by the NPC themself using a mate or casting Resta
   //     0x12: Room cleared (wave cleared which did not trigger another wave)
-  //     0x13: NPC used a recovery item
-  //     0x14: NPC cannot heal / recover
+  //     0x13: NPC used an HP recovery item or cast Resta
+  //     0x14: NPC cannot recover HP (no recovery items and no TP / doesn't have Resta)
   //     0x15: Wave but not room cleared (wave triggered by another wave)
   //     0x16: NPC casting Resta or Anti
   //     0x17: NPC casting Foie, Zonde, or Barta
-  //     0x18: NPC regained sight of player (not valid on 11/2000)
+  //     0x18: NPC unstuck (end of condition 0x07) (not valid on 11/2000)
   add_opcode(0xC1, {"npc_text"}, {Arg(T::I32, "situation_number"), s_message}, F_V05_V4 | F_ARGS);
 
   // Warps an NPC to a predetermined location. See npc_check_straggle for more details.
@@ -1178,10 +1178,11 @@ std::vector<QuestOpcodeIndex::OpcodeDefinition> QuestOpcodeIndex::create_default
   // entry in the bank. Returns 1 if the item was found and cleared, or 0 if not.
   add_opcode(0xDE, {"delete_bank_item", "unknownDE"}, {Arg(T::R_REG_TUPLE_FIXED, "data1", 6), w_dest_reg}, F_V1_V4);
 
-  // Sets NPC AI behaviors. There are many arguments:
+  // Sets parameters for the NPC template specified by template_index (0x00-0x3F). This affects any NPCs created after
+  // this opcode is executed; it does not affect any already-existing NPCs.
   std::vector<const char*> npc_param_args{
-      // TODO: this doesn't appear to be used anywhere internally; official quests used it for the NPC ID?
-      /* 0 */ "unknown_a0",
+      // This parameter appears to do nothing at all
+      /* 0 */ "unused_a0",
       // The NPC's base level. NPC's actual level depends on difficulty:
       //   Normal: min(base level + 1, 199)
       //   Hard: min(base level + 26, 199)
@@ -1189,29 +1190,48 @@ std::vector<QuestOpcodeIndex::OpcodeDefinition> QuestOpcodeIndex::create_default
       //   Ultimate: min(base level + 151, 199)
       /* 1 */ "base_level",
       // Sets the TNpcPlayer::technique_flags value:
-      //   00 = technique_flags=40 (no techniques)
-      //   01 = technique_flags=04 (has Resta, Anti, Foie, and Gifoie)
-      //   02 = technique_flags=08 (has Resta, Anti, Barta, and Gibarta)
-      //   03, 0A = technique_flags=C0 (no techniques, doesn't back off (see unknown_a13))
-      //   0B = technique_flags=84 (has Resta, Anti, Foie, and Gifoie, doesn't back off (see unknown_a13))
-      //   0C = technique_flags=88 (has Resta, Anti, Barta, and Gibarta, doesn't back off (see unknown_a13))
-      //   0D = technique_flags=90 (has Resta, Anti, Zonde, and Razonde, doesn't back off (see unknown_a13))
-      //   Anything else = uninitialized value written to technique_flags
+      //   0x00 = flags 0x40: no techniques
+      //   0x01 = flags 0x04: Resta, Anti, Foie, and Gifoie
+      //   0x02 = flags 0x08: Resta, Anti, Barta, and Gibarta
+      //   0x03, 0x0A = flags 0xC0: no techniques; enables hostile NPC retreat behavior (see argument 13)
+      //   0x0B = flags 0x84: same techniques as 01; enables hostile NPC retreat behavior
+      //   0x0C = flags 0x88: same techniques as 02; enables hostile NPC retreat behavior
+      //   0x0D = flags 0x90: Resta, Anti, Zonde, and Razonde; enables hostile NPC retreat behavior
+      //   Anything else = uninitialized value written to the flags
       /* 2 */ "tech_flags_type",
+      // Horizontal target hitbox search radius (friendly NPCs look for enemies; hostile NPCs look for their target
+      // player)
       /* 3 */ "lock_on_range",
-      /* 4 */ "unknown_a4",
-      /* 5 */ "max_distance_from_player",
-      /* 6 */ "enemy_unlock_range",
-      /* 7 */ "block_range",
-      /* 8 */ "attack_range", // Not necessarily equal to weapon range
-      /* 9 */ "attack_tech_level", // See tech_flags_type for which techs the NPC has
+      // This parameter appears to do nothing at all
+      /* 4 */ "unused_a4",
+      // THe NPC will run toward its current target when the target is further than this distance away.
+      /* 5 */ "run_distance",
+      // If further than this distance away from the player, the NPC will prioritize moving to the player.
+      /* 6 */ "max_combat_distance",
+      // While moving to the player, the NPC may counterattack nearby enemies inside this range.
+      /* 7 */ "counterattack_range",
+      // Max distance to each attack target (horizontal distance must be less than attack_range + 10 to attack).
+      /* 8 */ "attack_range",
+      // Attack technique level. This applies to all techniques the NPC knows except Resta and Anti. This value has the
+      // usual encoding for levels: 0xFF = no technique, 0x00 = level 1, 0x01 = level 2, ..., 0x1D = level 30. See
+      // parameter 2 to determine which attack techniques the NPC has.
+      /* 9 */ "attack_tech_level",
+      // Support technique level (Resta and Anti), encoded in the same way as attack_technique_level.
       /* 10 */ "support_tech_level",
-      /* 11 */ "attack_percent", // In range [0, 100]
-      /* 12 */ "attack_tech_percent", // In range [0, 100]
-      // TODO: Figure out what this parameter does (see TNpcPlayer_FUN_801514c0). It appears to be a distance range,
-      //   and applies only for NPCs that attack the player and do not have technique_flags & 0x80; could be backoff
-      //   distance when attacked by a player
-      /* 13 */ "unknown_a13",
+      // Attack delay reduction. This is usually treated as a percentage (0-100) but it actually isn't - it's used in
+      // the formula that determines how long the NPC waits when it's ready to attack before attacking, which is:
+      //   delay_frames = max(0, trunc(100.0 * rand() / 32768.0 - attack_frequency * scale))
+      // ...where scale is 2 when counterattacking (with counterattack_range), and 1 otherwise. Higher values for
+      // attack_delay_reduction mean shorter wait times; in practice, 100 means the NPC will never wait.
+      /* 11 */ "attack_delay_reduction",
+      // Percentage chance to choose an attack technique instead of a weapon attack. The value is inclusive, so even if
+      // set to 0, the NPC can still perform an attack technique if rand() returns 0 (this is likely an oversight). If
+      // there are 3 or more target hitboxes nearby (not necessarily 3 or more different enemies) and the NPC has <=
+      // 75% HP, the NPC will use a multi-target attack technique instead.
+      /* 12 */ "attack_tech_percent",
+      // Distance maintained from the target for hostile NPCs (they will retreat to this distance when too close to
+      // their target). Friendly NPCs ignore this value.
+      /* 13 */ "player_target_retreat_distance",
   };
   add_opcode(0xDF, {"npc_param", "npc_param_V1"},
       {Arg(T::REG32_SET_FIXED, npc_param_args), i32_template_index}, F_V1_V2);
@@ -1944,10 +1964,10 @@ std::vector<QuestOpcodeIndex::OpcodeDefinition> QuestOpcodeIndex::create_default
   add_opcode(0xF8B5, {"write4"}, {i32_address, i32_value}, F_V3_V4 | F_ARGS);
 
   // Returns a bitmask of 5 different types of detectable hacking. This opcode only works on DCv2 - it crashes on all
-  // other versions, since it tries to access memory in the  8Cxxxxxx range, which is only valid on DC. The bits are:
+  // other versions, since it tries to access memory in the 8Cxxxxxx range, which is only valid on DC. The bits are:
   //   0x01 = any bit in [8C004000, 8C008000) is nonzero on DCv2 (crashes on non-DC); curiously, on all later versions
   //     (including PCv2), the address range was changed to [8C007220, 8C007520), but that range is not valid on any
-  //     non-DC version of the game
+  //     non-DC version of the game either
   //   0x02 = has cheat device save files on VMU (always zero on non-DC); looks for names: CDX_CODES_00, CDX_SETTINGS,
   //     XT-CHEATS, FCDCHEATS
   //   0x04 = any of the first 3 VMU-like devices (with function_code & 0x0E not equal to zero) on any of the 4 Maple

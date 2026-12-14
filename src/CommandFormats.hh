@@ -474,24 +474,26 @@ struct S_MenuItemT {
 
   pstring<Encoding, 0x10> name;
 
-  // The episode field is only used for the game menu; for Ship Select, Block Select, and Information, it is unused.
-  // The episode field is used differently by different versions:
-  // - On DCv1, PC, and GC Episode 3, the value is ignored.
+  // The extra_flags field is only used for the game menu; for Ship Select, Block Select, and Information, it's unused.
+  // The extra_flags field is used differently by different versions:
+  // - On DCv1, PC, GC, and Xbox, the value is ignored.
   // - On DCv2, 1 means v1 players can't join the game, and 0 means they can.
-  // - On GC Ep1&2, 0x40 means Episode 1, and 0x41 means Episode 2.
-  // - On BB, 0x40/0x41 mean Episodes 1/2 as on GC, and 0x43 means Episode 4.
-  uint8_t episode = 0;
+  // - On BB, the high 4 bits are the maximum player count; the low 4 bits are the episode (1 = Ep1, 2 = EP2, 3 = Ep4).
+  uint8_t extra_flags = 0;
+
   // Flags (01 and 02 are used for all menus; the rest are only used for the game menu):
-  //   01 = Send name? (client sends the name field in the 10 command if this item is chosen, but it's blank)
+  //   01 = Send string (client sends the name field in the 10 command if this item is chosen, but it's blank or has a
+  //        hardcoded string in it, depending on which menu this is)
   //   02 = Locked (lock icon appears in the menu; player is prompted for a password if they choose this game)
   //   04 = In battle (Episode 3 only; a sword icon appears in the menu)
-  //   04 = Disabled (BB only; used for solo games)
+  //   04 = "Disabled" (BB only; used for solo games. Renders thetext in gray but doesn't prevent choosing the game)
   //   10 = Is battle mode
   //   20 = Is challenge mode
   //   40 = Is v2 only (DCv2/PC); game name renders in orange
-  //   40 = Is Episode 1 (V3/BB)
-  //   80 = Is Episode 2 (V3/BB)
-  //   C0 = Is Episode 4 (BB)
+  //   40 = Is Episode 1 (V3; BB ignores this and uses the episode field above)
+  //   80 = Is Episode 2 (V3; BB ignores this and uses the episode field above)
+  // DC NTE and 11/2000 have a bug where they will prompt for a password if any bits in this field are set, but will
+  // only send the password if bit 02 is set.
   uint8_t flags = 0;
 } __attribute__((packed));
 using S_MenuItem_PC_BB_08 = S_MenuItemT<TextEncoding::UTF16>;
@@ -547,7 +549,7 @@ struct SC_MeetUserExtensionT {
     le_uint32_t item_id = 0;
   } __packed_ws__(LobbyReference, 8);
   /* 00 */ parray<LobbyReference, 8> lobby_refs;
-  /* 40 */ le_uint32_t unknown_a2 = 0; // Possibly a server-side token; client appears to treat it as opaque
+  /* 40 */ le_uint32_t server_token = 0; // It seems the client treats this as opaque, but sends it back during login
   /* 44 */ pstring<Encoding, 0x10> player_name1;
   /* 54 */ pstring<Encoding, 0x10> player_name2;
   /* 64 (or 84 on UTF16 versions) */
@@ -558,29 +560,19 @@ check_struct_size(SC_MeetUserExtension_DC_V3, 0x64);
 check_struct_size(SC_MeetUserExtension_PC_BB, 0x84);
 
 struct S_LegacyJoinGame_PC_0E {
-  struct LobbyData {
-    le_uint32_t player_tag = 0;
-    le_uint32_t guild_card_number = 0;
-    pstring<TextEncoding::ASCII, 0x10> name;
-  } __packed_ws__(LobbyData, 0x18);
-
-  parray<LobbyData, 4> lobby_data;
-  parray<uint8_t, 0x20> unknown_a3;
-} __packed_ws__(S_LegacyJoinGame_PC_0E, 0x80);
+  parray<PlayerLobbyDataPC, 4> lobby_data;
+  SC_MeetUserExtension_PC_BB meet_user_extension;
+  parray<uint8_t, 4> unknown_a3; // Assumption (we only know these bytes exist because the GC/Xbox clients copy them)
+} __packed_ws__(S_LegacyJoinGame_PC_0E, 0x148);
 
 struct S_LegacyJoinGame_GC_0E {
   parray<PlayerLobbyDataDCGC, 4> lobby_data;
   SC_MeetUserExtension_DC_V3 meet_user_extension;
-  parray<uint8_t, 4> unknown_a3;
+  parray<uint8_t, 4> unknown_a3; // Possibly options, like leader_id, disable_udp, etc., but the client ignores them
 } __packed_ws__(S_LegacyJoinGame_GC_0E, 0xE8);
 
 struct S_LegacyJoinGame_XB_0E {
-  struct LobbyData {
-    le_uint32_t player_tag = 0;
-    le_uint32_t guild_card_number = 0;
-    pstring<TextEncoding::ASCII, 0x18> name;
-  } __packed_ws__(LobbyData, 0x20);
-  parray<LobbyData, 4> lobby_data;
+  parray<PlayerLobbyDataDCGC, 4> lobby_data; // Type is a guess; it's 4x 0x20-byte structs with player_tag and GC#
   SC_MeetUserExtension_DC_V3 meet_user_extension;
   parray<uint8_t, 4> unknown_a3;
 } __packed_ws__(S_LegacyJoinGame_XB_0E, 0xE8);
@@ -593,10 +585,10 @@ struct S_LegacyJoinGame_XB_0E {
 // header.flag has different meanings depending on which menu is selected. For most menus, header.flag is a bit field
 // containing two flags: 02 specifies if a password is present, and 01 specifies if a name is present. (If both are
 // set, the name comes first, as described below). These two bits directly correspond to the two lowest bits in the
-// flags field of the game menu: 02 specifies that the game is locked, but the function of 01 is unknown. The ability
-// to send a name along with a menu choice is unused in all client versions except Episode 3, where it's used in the
-// tournament entries menu. It's not clear why all other versions have the ability send a name here - it may be a relic
-// from very early development.
+// flags field of the game menu: 02 specifies that the game is locked, but the function of 01 is unknown, since it
+// results in the client sending a constant string, which doesn't seem useful. The ability to send a string along with
+// a menu choice is unused in all versions except Episode 3, where it's used in the tournament entries menu. It's not
+// clear why all other versions have the ability send a name here - it may be a relic from very early development.
 
 // For the quest categories menu, header.flag specifies the player's progression through the story. The values are, in
 // increasing order of priority:
@@ -2620,19 +2612,19 @@ struct C_VerifyAccount_BB_DB {
 // DC: Guild card data (BB)
 
 struct S_GuildCardHeader_BB_01DC {
-  le_uint32_t unknown_a1 = 1;
+  le_uint32_t token = 1;
   le_uint32_t file_size = sizeof(PSOBBGuildCardFile);
   le_uint32_t checksum = 0; // CRC32 of entire guild card file
 } __packed_ws__(S_GuildCardHeader_BB_01DC, 0x0C);
 
 struct S_GuildCardFileChunk_02DC {
-  le_uint32_t unknown_a1 = 0; // Must NOT match unknown_a1 from 01DC
+  le_uint32_t token = 0; // Must NOT match token from 01DC
   le_uint32_t chunk_index = 0;
   parray<uint8_t, 0x6800> data; // Command may be shorter if this is the last chunk
 } __packed_ws__(S_GuildCardFileChunk_02DC, 0x6808);
 
 struct C_GuildCardDataRequest_BB_03DC {
-  le_uint32_t unknown_a1 = 0; // Matches unknown_a1 from 01DC
+  le_uint32_t token = 1; // Matches token from 01DC
   le_uint32_t chunk_index = 0;
   le_uint32_t cont = 0;
 } __packed_ws__(C_GuildCardDataRequest_BB_03DC, 0x0C);
@@ -2882,7 +2874,9 @@ check_struct_size(S_TournamentGameDetails_Ep3_E3, 0x73C);
 
 struct C_PlayerPreviewRequest_BB_E3 {
   le_int32_t character_index = 0;
-  le_uint32_t unknown_a1 = 0;
+  // If set_play_character is 0, the client is requesting a preview for the character selection menu. If it's 1, the
+  // client is choosing a character to play
+  le_uint32_t set_play_character = 0;
 } __packed_ws__(C_PlayerPreviewRequest_BB_E3, 0x08);
 
 // E4: CARD lobby battle table state (Episode 3)
@@ -3149,12 +3143,8 @@ struct C_CreateTeam_BB_01EA {
 // 02EA (S->C): Create team result
 // No arguments except header.flag, which specifies the error code. Values:
 //   0 = success
-//   1 = generic error
 //   2 = name already registered
-//   3 = generic error
-//   4 = generic error
-//   5 = generic error
-//   6 = generic error
+//   1, 3, 4, 5, 6 = generic error
 //   Anything else = command is ignored
 
 // 03EA (C->S): Add team member
@@ -3173,8 +3163,10 @@ struct C_AddOrRemoveTeamMember_BB_03EA_05EA {
 // Same format as 03EA.
 
 // 06EA (S->C): Remove team member result
-// No arguments except header.flag, which specifies the error code. 0 means success, but it's not known what any other
-// values mean. The client expects the error code to be less than 7.
+// No arguments except header.flag, which specifies the error code:
+//   0 = success
+//   1, 2, 3, 4, 5, 6 = generic failure
+//   Anything else = commands is ignored
 
 // 07EA: Team chat
 
@@ -3206,7 +3198,7 @@ struct S_TeamMemberList_BB_09EA {
 // first 0x20 bytes of the command, but then does nothing with the result.
 
 struct S_Unknown_BB_0CEA {
-  parray<uint8_t, 0x20> unknown_a1;
+  parray<uint8_t, 0x20> unused;
   // Text follows here
 } __packed_ws__(S_Unknown_BB_0CEA, 0x20);
 
@@ -3227,12 +3219,22 @@ struct C_SetTeamFlag_BB_0FEA {
   parray<le_uint16_t, 0x20 * 0x20> flag_data;
 } __packed_ws__(C_SetTeamFlag_BB_0FEA, 0x800);
 
-// 10EA: Delete team (C->S) and result (S->C)
-// No arguments (C->S); no arguments except header.flag (S->C).
+// 10EA (C->S): Delete team
+// No arguments,
+
+// 10EA (S->C): Delete result
+// No arguments except header.flag, which specifies the result code:
+//   0 = success
+//   1, 2, 3, 4, 5, 6 = generic failure
+//   Anything else = commands is ignored
 
 // 11EA: Change team member privilege level
 // The format below is used only when the client sends this command; when the server sends it, only header.flag is
-// used. As with various other team commands, header.flag specifies the error code in this case.
+// used. As with various other team commands, header.flag specifies the error code in this case:
+//   0 = success
+//   5 = player is already at the requested privilege level
+//   1, 2, 3, 4, 6 = generic failure
+//   Anything else = command is ignored
 
 // When sent by the client, header.flag specifies the new privilege level for the specified team member.
 // Known values: 0 = normal, 0x30 = leader, 0x40 = master
@@ -3245,12 +3247,11 @@ struct C_ChangeTeamMemberPrivilegeLevel_BB_11EA {
 // This updates the client's view of its system file.
 
 struct S_UpdateTeamMembership_BB_12EA {
-  // If skip_update_system_file is not zero, the client ignores the command. It's not clear why this field exists.
-  le_uint32_t skip_update_system_file = 0;
+  le_uint32_t error_code = 0; // If not zero, the client ignores this command
   PSOBBBaseTeamMembership membership;
 } __packed_ws__(S_UpdateTeamMembership_BB_12EA, 0x38);
 
-// 13EA: Team info for lobby players
+// 13EA: List team info for invitation menu
 // header.flag specifies the number of entries.
 
 struct S_TeamInfoForPlayer_BB_13EA_15EA_Entry {
@@ -3278,7 +3279,7 @@ struct S_TeamInfoForPlayer_BB_13EA_15EA_Entry {
 
 struct S_IntraTeamRanking_BB_18EA {
   /* 0000 */ le_uint32_t ranking_points = 0;
-  /* 0004 */ le_uint32_t unknown_a2 = 0;
+  /* 0004 */ le_uint32_t unused = 0;
   /* 0008 */ le_uint32_t points_remaining = 0;
   /* 000C */ le_uint32_t num_entries = 1;
   struct Entry {
@@ -3312,8 +3313,9 @@ struct S_TeamRewardList_BB_19EA_1AEA {
 // 1AEA: Team rewards available for purchase
 // Same format as 19EA.
 
-// 1BEA (C->S): Buy team reward
-// No arguments except header.flag, which specifies a reward_id from a preceding 1AEA command.
+// 1BEA (C->S): Buy standard team reward
+// No arguments except header.flag, which specifies a reward_id from a preceding 1AEA command. 1BEA is used for all
+// rewards except IDs 0x1A (uses 1EEA), or 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x22, and 0x23 (which all use 20EA).
 
 // 1CEA: Cross-team ranking information
 // No arguments when sent by the client.
@@ -3323,7 +3325,7 @@ struct S_CrossTeamRanking_BB_1CEA {
   struct Entry {
     /* 00 */ pstring<TextEncoding::UTF16_ALWAYS_MARKED, 0x10> team_name;
     /* 20 */ le_uint32_t team_points = 0;
-    /* 24 */ le_uint32_t unknown_a1 = 0;
+    /* 24 */ le_uint32_t unused = 0;
     /* 28 */
   } __packed_ws__(Entry, 0x28);
   // Variable length field:
@@ -3333,8 +3335,8 @@ struct S_CrossTeamRanking_BB_1CEA {
 // 1DEA (S->C): Update team rewards bitmask
 // header.flag specifies the new rewards bitmask.
 
-// 1EEA (C->S): Rename team
-// header.flag is used, but it's unknown what the value means.
+// 1EEA (C->S): Buy team reward with new team name
+// header.flag is the reward ID (0x1A). For other reward IDs, the client uses 1BEA or 20EA instead.
 
 struct C_RenameTeam_BB_1EEA {
   pstring<TextEncoding::UTF16_ALWAYS_MARKED, 0x10> new_team_name;
@@ -3343,9 +3345,15 @@ struct C_RenameTeam_BB_1EEA {
 // 1FEA (S->C): Rename team result
 // This command behaves like 02EA, but is sent in response to 1EEA instead.
 
-// 20EA: Unknown
-// header.flag is used, but no other arguments. When sent by the server, header.flag is an error code, similar to
-// various other result commands in this section.
+// 20EA (C->S): Buy bank item team reward
+// header.flag specifies the reward ID. This command is used for reward with IDs 0x1C-0x20, 0x22, and 0x23.
+
+// 20EA (S->C): Buy bank item team reward result
+// header.flag specifies the result code. The values are:
+//   0 = success
+//   7 = bank is full
+//   1, 2, 3, 4, 5, 6 = generic failure
+//   Anything else = command is ignored
 
 // EB (S->C): Add player to spectator team (Episode 3)
 // Same format and usage as 65 and 68 commands, but sent to spectators in a spectator team.
@@ -3830,8 +3838,8 @@ struct G_ClearNegativeStatusEffects_6x0E {
 
 // 6x0F: Invalid subcommand
 
-// 6x10: Dragon boss actions (not valid on Episode 3)
-// 6x11: Dragon boss actions (not valid on Episode 3)
+// 6x10 (DC NTE & 11/2000: 6x0E): Dragon boss actions (not valid on Episode 3)
+// 6x11 (DC NTE & 11/2000: 6x0F): Dragon boss actions (not valid on Episode 3)
 // It seems that the client never sends these commands.
 
 struct G_DragonBossActions_6x10_6x11 {
@@ -3841,7 +3849,7 @@ struct G_DragonBossActions_6x10_6x11 {
   le_uint32_t target_client_id = 0xFFFF; // 0xFFFF (not 0xFFFFFFFF) means no target
 } __packed_ws__(G_DragonBossActions_6x10_6x11, 0x0C);
 
-// 6x12: Dragon boss actions (not valid on Episode 3)
+// 6x12 (DC NTE & 11/2000: 6x10): Dragon boss actions (not valid on Episode 3)
 
 template <bool BE>
 struct G_DragonBossActionsT_6x12 {
@@ -3855,7 +3863,7 @@ struct G_DragonBossActionsT_6x12 {
 using G_DragonBossActions_DC_PC_XB_BB_6x12 = G_DragonBossActionsT_6x12<false>;
 using G_DragonBossActions_GC_6x12 = G_DragonBossActionsT_6x12<true>;
 
-// 6x13: De Rol Le boss actions (not valid on Episode 3)
+// 6x13 (DC NTE & 11/2000: 6x11): De Rol Le boss actions (not valid on Episode 3)
 
 struct G_DeRolLeBossActions_6x13 {
   G_EntityIDHeader header;
@@ -3863,7 +3871,7 @@ struct G_DeRolLeBossActions_6x13 {
   le_uint16_t attack_seq_index = 0;
 } __packed_ws__(G_DeRolLeBossActions_6x13, 8);
 
-// 6x14: De Rol Le boss actions (not valid on Episode 3)
+// 6x14 (DC NTE & 11/2000: 6x12): De Rol Le boss actions (not valid on Episode 3)
 
 struct G_DeRolLeBossActionsWithTarget_6x14 {
   G_EntityIDHeader header;
@@ -3872,7 +3880,7 @@ struct G_DeRolLeBossActionsWithTarget_6x14 {
   le_uint32_t target_client_id = 0xFFFF; // See 6x12
 } __packed_ws__(G_DeRolLeBossActionsWithTarget_6x14, 0x0C);
 
-// 6x15: Vol Opt boss actions (not valid on Episode 3)
+// 6x15 (DC NTE & 11/2000: 6x13): Vol Opt boss actions (not valid on Episode 3)
 
 struct G_VolOptBossActions_6x15 {
   G_EntityIDHeader header;
@@ -3891,7 +3899,7 @@ struct G_VolOptBossActions_6x15 {
   le_uint16_t monitor_count = 0; // (action == 0) number of monitors to traverse
 } __packed_ws__(G_VolOptBossActions_6x15, 0x0C);
 
-// 6x16: Set Vol Opt entity index table (not valid on Episode 3)
+// 6x16 (DC NTE & 11/2000: 6x14): Set Vol Opt entity index table (not valid on Episode 3)
 // This command is used for shuffling the pillars during the first phase.
 
 struct G_VolOptBossActions_6x16 {
@@ -3900,7 +3908,7 @@ struct G_VolOptBossActions_6x16 {
   le_uint16_t entity_index_count = 0;
 } __packed_ws__(G_VolOptBossActions_6x16, 0x0C);
 
-// 6x17: Set entity position and angle (not valid on Episode 3)
+// 6x17 (DC NTE & 11/2000: 6x15): Set entity position and angle (not valid on Episode 3)
 // This command sets an entity's position and angle without performing any validity checks, even on v3 and later.
 
 struct G_SetEntityPositionAndAngle_6x17 {
@@ -3909,7 +3917,7 @@ struct G_SetEntityPositionAndAngle_6x17 {
   le_uint32_t angle = 0;
 } __packed_ws__(G_SetEntityPositionAndAngle_6x17, 0x14);
 
-// 6x18: Sync Vol Opt phase 2 parts HP (not valid on Episode 3)
+// 6x18 (DC NTE & 11/2000: 6x16): Sync Vol Opt phase 2 parts HP (not valid on Episode 3)
 
 struct G_SyncVolOpt2PartsHP_6x18 {
   G_EntityIDHeader header;
@@ -3919,7 +3927,7 @@ struct G_SyncVolOpt2PartsHP_6x18 {
   le_int16_t missile_part_hp = 0;
 } __packed_ws__(G_SyncVolOpt2PartsHP_6x18, 0x0C);
 
-// 6x19: Dark Falz boss actions (not valid on Episode 3)
+// 6x19 (DC NTE & 11/2000: 6x17): Dark Falz boss actions (not valid on Episode 3)
 
 struct G_DarkFalzActions_6x19 {
   G_EntityIDHeader header;
@@ -3931,19 +3939,19 @@ struct G_DarkFalzActions_6x19 {
 
 // 6x1A: Invalid subcommand
 
-// 6x1B: Enable PK mode for player (not valid on Episode 3) (protected on GC NTE/V3/V4)
+// 6x1B (DC 11/2000: 6x19): Enable PK mode for player (not valid on Episode 3) (protected on GC NTE/V3/V4)
 
 struct G_EnablePKModeForPlayer_6x1B {
   G_ClientIDHeader header;
 } __packed_ws__(G_EnablePKModeForPlayer_6x1B, 4);
 
-// 6x1C: Disable PK mode for player (protected on GC NTE/V3/V4)
+// 6x1C (DC 11/2000: 6x1A): Disable PK mode for player (protected on GC NTE/V3/V4)
 
 struct G_DisablePKModeForPlayer_6x1C {
   G_ClientIDHeader header;
 } __packed_ws__(G_DisablePKModeForPlayer_6x1C, 4);
 
-// 6x1D: Request partial player data (pre-v1 only)
+// 6x1D (DC NTE: 6x19, DC 11/2000: 6x1B): Request partial player data (pre-v1 only)
 // The subcommand number 6x1D is not used in any final version of PSO; this number is assigned based on what the
 // command number would be if it were. On DC NTE, this is subcommand 6x19; on 11/2000, it's 6x1B. This command does not
 // appear to ever be sent by the client; however, it will respond with a 6x1E command if it receives this command.
@@ -3952,7 +3960,7 @@ struct G_RequestPartialPlayerData_DCProtos_6x1D {
   G_UnusedHeader header;
 } __packed_ws__(G_RequestPartialPlayerData_DCProtos_6x1D, 4);
 
-// 6x1E: Partial player data (pre-v1 only)
+// 6x1E (DC NTE: 6x1A, DC 11/2000: 6x1C): Partial player data (pre-v1 only)
 // The subcommand number 6x1E is not used in any final version of PSO; this number is assigned based on what the
 // command number would be if it were. On DC NTE, this is subcommand 6x1A; on 11/2000, it's 6x1C.
 // The command is truncated after the last valid item in the inventory (that is, there will be less than 0x360 bytes if
@@ -3968,7 +3976,7 @@ struct G_PartialPlayerData_DCProtos_6x1E {
   /* 0360 */
 } __packed_ws__(G_PartialPlayerData_DCProtos_6x1E, 0x360);
 
-// 6x1F: Set player floor and request positions
+// 6x1F (DC NTE: 6x1B, DC 11/2000: 6x1D): Set player floor and request positions
 
 struct G_SetPlayerFloor_DCNTE_6x1F {
   G_ClientIDHeader header;
@@ -3979,7 +3987,7 @@ struct G_SetPlayerFloor_6x1F {
   le_int32_t floor = 0;
 } __packed_ws__(G_SetPlayerFloor_6x1F, 8);
 
-// 6x20: Set position (protected on V3/V4)
+// 6x20 (DC NTE: 6x1C, DC 11/2000: 6x1E): Set position (protected on V3/V4)
 // Existing clients send this in response to a 6x1F command when a new client joins a lobby or game, so the new client
 // knows where to place them.
 
@@ -3990,22 +3998,22 @@ struct G_SetPosition_6x20 {
   le_uint32_t angle_y = 0;
 } __packed_ws__(G_SetPosition_6x20, 0x18);
 
-// 6x21: Inter-level warp (protected on V3/V4)
+// 6x21 (DC NTE: 6x1D, DC 11/2000: 6x1F): Inter-level warp (protected on V3/V4)
 
 struct G_InterLevelWarp_6x21 {
   G_ClientIDHeader header;
   le_int32_t floor = 0;
 } __packed_ws__(G_InterLevelWarp_6x21, 8);
 
-// 6x22: Set player invisible (protected on V3/V4)
-// 6x23: Set player visible (protected on V3/V4)
+// 6x22 (DC NTE: 6x1E, DC 11/2000: 6x20): Set player invisible (protected on V3/V4)
+// 6x23 (DC NTE: 6x1F, DC 11/2000: 6x21): Set player visible (protected on V3/V4)
 // These are generally used while a player is in the process of changing floors.
 
 struct G_SetPlayerVisibility_6x22_6x23 {
   G_ClientIDHeader header;
 } __packed_ws__(G_SetPlayerVisibility_6x22_6x23, 4);
 
-// 6x24: Teleport player (protected on V3/V4)
+// 6x24 (DC NTE: 6x20, DC 11/2000: 6x22): Teleport player (protected on V3/V4)
 
 struct G_TeleportPlayer_6x24 {
   G_ClientIDHeader header;
@@ -4013,7 +4021,7 @@ struct G_TeleportPlayer_6x24 {
   VectorXYZF pos;
 } __packed_ws__(G_TeleportPlayer_6x24, 0x14);
 
-// 6x25: Equip item (protected on GC NTE/V3/V4)
+// 6x25 (DC NTE: 6x21, DC 11/2000: 6x23): Equip item (protected on GC NTE/V3/V4)
 
 struct G_EquipItem_6x25 {
   G_ClientIDHeader header;
@@ -4022,7 +4030,7 @@ struct G_EquipItem_6x25 {
   le_uint32_t equip_slot = 0;
 } __packed_ws__(G_EquipItem_6x25, 0x0C);
 
-// 6x26: Unequip item (protected on GC NTE/V3/V4)
+// 6x26 (DC NTE: 6x22, DC 11/2000: 6x24): Unequip item (protected on GC NTE/V3/V4)
 
 struct G_UnequipItem_6x26 {
   G_ClientIDHeader header;
@@ -4030,14 +4038,14 @@ struct G_UnequipItem_6x26 {
   le_uint32_t unused = 0;
 } __packed_ws__(G_UnequipItem_6x26, 0x0C);
 
-// 6x27: Use item (protected on GC NTE/V3/V4)
+// 6x27 (DC NTE: 6x23, DC 11/2000: 6x25): Use item (protected on GC NTE/V3/V4)
 
 struct G_UseItem_6x27 {
   G_ClientIDHeader header;
   le_uint32_t item_id = 0;
 } __packed_ws__(G_UseItem_6x27, 8);
 
-// 6x28: Feed MAG (protected on GC NTE/V3/V4)
+// 6x28 (DC NTE: 6x24, DC 11/2000: 6x26): Feed MAG (protected on GC NTE/V3/V4)
 
 struct G_FeedMag_6x28 {
   G_ClientIDHeader header;
@@ -4045,9 +4053,10 @@ struct G_FeedMag_6x28 {
   le_uint32_t fed_item_id = 0;
 } __packed_ws__(G_FeedMag_6x28, 0x0C);
 
-// 6x29: Delete inventory item (via bank deposit / sale / feeding MAG) (protected on GC NTE/V3 but not on BB)
-// This subcommand is also used for reducing the size of stacks - if amount is less than the stack count, the item is
-// not deleted and its ID remains valid.
+// 6x29 (DC NTE: 6x25, DC 11/2000: 6x27): Delete inventory item (protected on GC NTE/V3 but not on BB)
+// This is used in many situations that destroy items, such as using consumable items, feeding MAGs, and selling items
+// to shops. This subcommand is also used for reducing the size of stacks - if amount is less than the stack count, the
+// item is not deleted and its ID remains valid.
 
 struct G_DeleteInventoryItem_6x29 {
   G_ClientIDHeader header;
@@ -4055,7 +4064,7 @@ struct G_DeleteInventoryItem_6x29 {
   le_uint32_t amount = 0;
 } __packed_ws__(G_DeleteInventoryItem_6x29, 0x0C);
 
-// 6x2A: Drop item (protected on GC NTE/V3/V4)
+// 6x2A (DC NTE: 6x26, DC 11/2000: 6x28): Drop item (protected on GC NTE/V3/V4)
 
 struct G_DropItem_6x2A {
   G_ClientIDHeader header;
@@ -4065,7 +4074,7 @@ struct G_DropItem_6x2A {
   VectorXYZF pos;
 } __packed_ws__(G_DropItem_6x2A, 0x18);
 
-// 6x2B: Create item in inventory (tekker/bank) (protected on GC NTE/V3/V4)
+// 6x2B (DC NTE: 6x27, DC 11/2000: 6x29): Create item in inventory (tekker/bank) (protected on GC NTE/V3/V4)
 // On BB, the 6xBE command is used instead of 6x2B to create inventory items; however, the quest opcodes F85A
 // (equip_item), F862 (give_s_rank_weapon), and F93B (wrap_item) still send 6x2B, even on BB. We only allow 6x2B on BB
 // if it refers to an NPC player, so these quest opcodes cannot be used on actual players on BB. For the latter of
@@ -4083,7 +4092,7 @@ struct G_CreateInventoryItem_PC_V3_BB_6x2B : G_CreateInventoryItem_DC_6x2B {
   parray<uint8_t, 2> unused2 = 0;
 } __packed_ws__(G_CreateInventoryItem_PC_V3_BB_6x2B, 0x1C);
 
-// 6x2C: Impose hold (protected on GC NTE/V3/V4)
+// 6x2C (DC NTE: 6x28, DC 11/2000: 6x2A): Impose hold (protected on GC NTE/V3/V4)
 // This updates PlayerHoldState in the TObjPlayer struct, but the format is not the same. The names here match the
 // fields in PlayerHoldState. A player hold prevents the player from moving further than the trigger radius from the
 // given x/z coordinates.
@@ -4096,13 +4105,13 @@ struct G_ImposeHold_6x2C {
   le_float trigger_radius2 = 0.0f; // "2" here means "squared"
 } __packed_ws__(G_ImposeHold_6x2C, 0x14);
 
-// 6x2D: Release hold (protected on GC NTE/V3/V4)
+// 6x2D (DC NTE: 6x29, DC 11/2000: 6x2B): Release hold (protected on GC NTE/V3/V4)
 
 struct G_ReleaseHold_6x2D {
   G_ClientIDHeader header;
 } __packed_ws__(G_ReleaseHold_6x2D, 4);
 
-// 6x2E: Set and/or clear player flags (protected on GC NTE/V3/V4)
+// 6x2E (DC NTE: 6x2A, DC 11/2000: 6x2C): Set and/or clear player flags (protected on GC NTE/V3/V4)
 
 struct G_SetOrClearPlayerFlags_6x2E {
   G_ClientIDHeader header;
@@ -4110,7 +4119,7 @@ struct G_SetOrClearPlayerFlags_6x2E {
   le_uint32_t or_mask = 0;
 } __packed_ws__(G_SetOrClearPlayerFlags_6x2E, 0x0C);
 
-// 6x2F: Change player HP (protected on GC NTE only)
+// 6x2F (DC NTE: 6x2B, DC 11/2000: 6x2D): Change player HP (protected on GC NTE only)
 
 struct G_ChangePlayerHP_6x2F {
   G_ClientIDHeader header;
@@ -4119,7 +4128,7 @@ struct G_ChangePlayerHP_6x2F {
   le_uint16_t client_id = 0;
 } __packed_ws__(G_ChangePlayerHP_6x2F, 0x0C);
 
-// 6x30: Change player level (protected on GC NTE/V3 but not V4)
+// 6x30 (DC NTE: 6x2C, DC 11/2000: 6x2E): Change player level (protected on GC NTE/V3 but not V4)
 // On DC NTE and 11/2000, the updated stats aren't sent, and the client may only gain a single level at once. On other
 // versions, this is not the case.
 
@@ -4139,7 +4148,7 @@ struct G_ChangePlayerLevel_6x30 {
   le_uint16_t is_level_down = 0; // If == 1, the text "Level Down" appears instead of "Level Up"
 } __packed_ws__(G_ChangePlayerLevel_6x30, 0x14);
 
-// 6x31: Use medical center (protected on V3/V4)
+// 6x31 (DC NTE: 6x2D, DC 11/2000: 6x2F): Use medical center (protected on V3/V4)
 
 struct G_UseMedicalCenter_6x31 {
   G_ClientIDHeader header;
@@ -4151,7 +4160,7 @@ struct G_MedicalCenterReviveAllPlayers_6x32 {
   G_UnusedHeader header;
 } __packed_ws__(G_MedicalCenterReviveAllPlayers_6x32, 4);
 
-// 6x33: Revive player (with Moon Atomizer) (protected on V3/V4)
+// 6x33 (DC NTE: 6x2E, DC 11/2000: 6x30): Revive player (with Moon Atomizer) (protected on V3/V4)
 
 struct G_RevivePlayer_6x33 {
   G_ClientIDHeader header;
@@ -4159,31 +4168,19 @@ struct G_RevivePlayer_6x33 {
   le_uint16_t unused = 0;
 } __packed_ws__(G_RevivePlayer_6x33, 8);
 
-// 6x34: Unknown
+// 6x34 (DC NTE: 6x2F, DC 11/2000: 6x31): Unknown
 // This subcommand is ignored by all versions of PSO.
 
-// 6x35: Unknown (pre-v1 only)
-// This command seems to have a unique history. In DC NTE, it is 6x30, and has a handler that does something related to
-// what 6x36 does (6x31 in DC NTE). In 11/2000, however, it seems to have been entirely deleted, and has no command
-// number at all. But then in DC v1 and later, there is a gap in the subcommand number table, implying that this
-// command was assigned a number, but there is no function to send or handle it.
+// 6x35 (DC NTE: 6x30, DC 11/2000: 6x32): Invalid subcommand
 
-struct G_Unknown_DCNTE_6x35 {
-  G_ClientIDHeader header;
-  parray<uint8_t, 4> unused;
-} __packed_ws__(G_Unknown_DCNTE_6x35, 8);
-
-// 6x36: Unknown (supported; game only)
+// 6x36 (DC NTE: 6x31, DC 11/2000: 6x33): Cancel/end Photon Blast participation
 // This subcommand is completely ignored on V3.
-// TODO: It is not ignored on V2, and presumably earlier versions as well. Figure out what it does. It's something
-// related to PBs.
 
-struct G_Unknown_6x36 {
-  // The parameter seems to be expected to be in the range [0, 12).
-  G_ParameterHeader header;
-} __packed_ws__(G_Unknown_6x36, 4);
+struct G_CancelPhotonBlastParticipation_6x36 {
+  G_ClientIDHeader header;
+} __packed_ws__(G_CancelPhotonBlastParticipation_6x36, 4);
 
-// 6x37: Photon blast (protected on V3/V4)
+// 6x37 (DC NTE: 6x32, DC 11/2000: 6x34): Photon blast (protected on V3/V4)
 
 struct G_PhotonBlast_6x37 {
   G_ClientIDHeader header;
@@ -4191,7 +4188,11 @@ struct G_PhotonBlast_6x37 {
   le_uint16_t unused = 0;
 } __packed_ws__(G_PhotonBlast_6x37, 8);
 
-// 6x38: Donate to photon blast (protected on V3/V4)
+// 6x38 (DC NTE: 6x33, DC 11/2000: 6x35): Donate to photon blast (protected on V3/V4)
+
+struct G_DonateToPhotonBlast_DCProtos_6x38 {
+  G_ClientIDHeader header;
+} __packed_ws__(G_DonateToPhotonBlast_DCProtos_6x38, 4);
 
 struct G_DonateToPhotonBlast_6x38 {
   G_ClientIDHeader header;
@@ -4199,22 +4200,17 @@ struct G_DonateToPhotonBlast_6x38 {
   le_uint16_t unused = 0;
 } __packed_ws__(G_DonateToPhotonBlast_6x38, 8);
 
-// 6x38.5 (nominally) / 6x33 (DC NTE) / 6x35 (11/2000): Unknown (related to level up sequence)
-// This command was deleted after 11/2000 and has no assigned number in any final version of PSO, hence the odd
-// numbering. It is sent during the level up sequence in certain situations (TODO).
-
-struct G_UnknownLevelUpSequence_DCNTE_6x33_112000_6x35 {
-  G_ClientIDHeader header;
-} __packed_ws__(G_UnknownLevelUpSequence_DCNTE_6x33_112000_6x35, 4);
-
-// 6x39: Photon blast ready (protected on V3/V4)
+// 6x39 (DC NTE: 6x30, DC 11/2000: 6x36): Photon blast ready (protected on V3/V4)
 // This is sent when a player's PB meter reaches 100.
+// Curiously, the DC NTE command numbers are out of order here; this is the only case where this occurs. It's not clear
+// why this one subcommand is out of order; the handler implementation is very simple, so it's unlikely that they
+// reimplemented it completely and left the previous subcommand number reserved.
 
 struct G_SetPhotonBlastReadyFlag_6x39 {
   G_ClientIDHeader header;
 } __packed_ws__(G_SetPhotonBlastReadyFlag_6x39, 4);
 
-// 6x3A: Clear photon blast ready flag (protected on V3/V4)
+// 6x3A (DC 11/2000: 6x37): Clear photon blast ready flag (protected on V3/V4)
 // This is sent when a player's PB meter drops below 100. This can happen if a player donates to a PB instead of
 // joining it.
 
@@ -4222,17 +4218,17 @@ struct G_ClearPhotonBlastReadyFlag_6x3A {
   G_ClientIDHeader header;
 } __packed_ws__(G_ClearPhotonBlastReadyFlag_6x3A, 4);
 
-// 6x3B: Clear temporary photon blast state flags (protected on V3/V4)
+// 6x3B (DC 11/2000: 6x38): Clear temporary photon blast state flags (protected on V3/V4)
 // This is usually sent when a player changes floors.
 
 struct G_ClearTemporaryPhotonBlastStateFlags_6x3B {
   G_ClientIDHeader header;
 } __packed_ws__(G_ClearTemporaryPhotonBlastStateFlags_6x3B, 4);
 
-// 6x3C: Unknown (DCv1 and earlier)
+// 6x3C (DC NTE: 6x34, DC 11/2000: 6x39): Unknown (DCv1 and earlier)
 // This command has a handler, but it does nothing, even on DC NTE.
 
-// 6x3D: Target list base
+// 6x3D (DC NTE: 6x35, DC 11/2000: 6x3A): Target list base
 // This appears to be a base class for 6x46, 6x47, and 6x49 (and possibly other subcommands), but it is never sent on
 // the wire. Its likely purpose is to provide the TargetEntry structure and related functions to derived classes, but
 // it does still have a subcommand number and a structure of its own, as described here.
@@ -4257,7 +4253,7 @@ struct G_StopAtPosition_6x3E {
   VectorXYZF pos;
 } __packed_ws__(G_StopAtPosition_6x3E, 0x18);
 
-// 6x3F: Set position (protected on GC NTE/V3/V4)
+// 6x3F (DC NTE: 6x36, DC 11/2000: 6x3B): Set position (protected on GC NTE/V3/V4)
 
 struct G_SetPosition_6x3F {
   G_ClientIDHeader header;
@@ -4268,7 +4264,7 @@ struct G_SetPosition_6x3F {
   VectorXYZF pos;
 } __packed_ws__(G_SetPosition_6x3F, 0x18);
 
-// 6x40: Walk (protected on GC NTE/V3/V4)
+// 6x40 (DC NTE: 6x37, DC 11/2000: 6x3C): Walk (protected on GC NTE/V3/V4)
 // If UDP mode is enabled, this command is sent via UDP.
 
 struct G_WalkToPosition_6x40 {
@@ -4281,8 +4277,8 @@ struct G_WalkToPosition_6x40 {
   le_uint32_t flags = 0;
 } __packed_ws__(G_WalkToPosition_6x40, 0x10);
 
-// 6x41: Move to position (v1)
-// 6x42: Run (protected on GC NTE/V3/V4)
+// 6x41 (DC NTE: 6x38, DC 11/2000: 6x3D): Move to position (v1)
+// 6x42 (DC NTE: 6x39, DC 11/2000: 6x3E): Run (protected on GC NTE/V3/V4)
 // Command 6x41 is completely ignored by v2 and later. If UDP mode is enabled, this command is sent via UDP.
 // TODO: Should newserv translate 6x41 to 6x42? Is there any difference in how v1 and pre-v1 handle 6x42 vs. 6x41?
 
@@ -4291,9 +4287,9 @@ struct G_MoveToPosition_6x41_6x42 {
   VectorXZF pos;
 } __packed_ws__(G_MoveToPosition_6x41_6x42, 0x0C);
 
-// 6x43: First attack (protected on GC NTE/V3/V4)
-// 6x44: Second attack (protected on GC NTE/V3/V4)
-// 6x45: Third attack (protected on GC NTE/V3/V4)
+// 6x43 (DC NTE: 6x3A, DC 11/2000: 6x3F): First attack (protected on GC NTE/V3/V4)
+// 6x44 (DC NTE: 6x3B, DC 11/2000: 6x40): Second attack (protected on GC NTE/V3/V4)
+// 6x45 (DC NTE: 6x3C, DC 11/2000: 6x41): Third attack (protected on GC NTE/V3/V4)
 // If UDP mode is enabled, these commands are sent via UDP.
 
 struct G_Attack_6x43_6x44_6x45 {
@@ -4302,7 +4298,7 @@ struct G_Attack_6x43_6x44_6x45 {
   le_uint16_t attack_type = 0; // 0 = normal attack, 1 = hard attack, 2 = special attack
 } __packed_ws__(G_Attack_6x43_6x44_6x45, 8);
 
-// 6x46: Set attack strike targets (sent after each of 43, 44, and 45) (protected on GC NTE/V3/V4)
+// 6x46 (DC 11/2000: 6x42): Set attack strike targets (sent after each of 43, 44, and 45) (protected on GC NTE/V3/V4)
 // This command sets the targets of each strike of an attack (e.g. each pair of mechgun bullets, or each swing of a
 // pair of daggers). For multi-strike attacks, this is sent multiple times.
 // The number of targets is not bounds-checked during byteswapping on GC clients. The client only expects up to 10
@@ -4315,7 +4311,7 @@ struct G_AttackFinished_Header_6x46 {
   // Up to 10 TargetEntries are sent here
 } __packed_ws__(G_AttackFinished_Header_6x46, 8);
 
-// 6x47: Cast technique (protected on GC NTE/V3/V4)
+// 6x47 (DC NTE: 6x3D, DC 11/2000: 6x43): Cast technique (protected on GC NTE/V3/V4)
 // On GC, this command has the same bounds-check bug as 6x46.
 
 struct G_CastTechnique_Header_6x47 {
@@ -4339,7 +4335,7 @@ struct G_CastTechniqueComplete_6x48 {
   le_uint16_t level = 0;
 } __packed_ws__(G_CastTechniqueComplete_6x48, 8);
 
-// 6x49: Execute Photon Blast (protected on GC NTE/V3/V4)
+// 6x49 (DC NTE: 6x3E, DC 11/2000: 6x44): Execute Photon Blast (protected on GC NTE/V3/V4)
 // On GC, this command has the same bounds-check bug as 6x46.
 
 struct G_ExecutePhotonBlast_Header_6x49 {
@@ -4352,14 +4348,14 @@ struct G_ExecutePhotonBlast_Header_6x49 {
   // Up to 10 TargetEntries are sent here
 } __packed_ws__(G_ExecutePhotonBlast_Header_6x49, 0x0C);
 
-// 6x4A: Fully shield attack (protected on V3/V4)
+// 6x4A (DC NTE: 6x3F, DC 11/2000: 6x45): Fully shield attack (protected on V3/V4)
 
 struct G_ShieldAttack_6x4A {
   G_ClientIDHeader header;
 } __packed_ws__(G_ShieldAttack_6x4A, 4);
 
-// 6x4B: Minor hit by enemy (<= 25% of max HP; protected on GC NTE/V3/V4)
-// 6x4C: Major hit by enemy (> 25% of max HP; protected on GC NTE/V3/V4)
+// 6x4B (DC NTE: 6x40, DC 11/2000: 6x46): Minor hit by enemy (<= 25% of max HP; protected on GC NTE/V3/V4)
+// 6x4C (DC NTE: 6x41, DC 11/2000: 6x47): Major hit by enemy (> 25% of max HP; protected on GC NTE/V3/V4)
 
 struct G_HitByEnemy_6x4B_6x4C {
   G_ClientIDHeader header;
@@ -4368,7 +4364,7 @@ struct G_HitByEnemy_6x4B_6x4C {
   VectorXZF velocity;
 } __packed_ws__(G_HitByEnemy_6x4B_6x4C, 0x10);
 
-// 6x4D: Player died (protected on GC NTE/V3/V4)
+// 6x4D (DC NTE: 6x42, DC 11/2000: 6x48): Player died (protected on GC NTE/V3/V4)
 
 struct G_PlayerDied_6x4D {
   G_ClientIDHeader header;
@@ -4382,13 +4378,13 @@ struct G_PlayerRevivable_6x4E {
   G_ClientIDHeader header;
 } __packed_ws__(G_PlayerRevivable_6x4E, 4);
 
-// 6x4F: Player revived (protected on V3/V4)
+// 6x4F (DC NTE: 6x43, DC 11/2000: 6x49): Player revived (protected on V3/V4)
 
 struct G_PlayerRevived_6x4F {
   G_ClientIDHeader header;
 } __packed_ws__(G_PlayerRevived_6x4F, 4);
 
-// 6x50: Switch interaction (protected on V3/V4)
+// 6x50 (DC NTE: 6x44, DC 11/2000: 6x4A): Switch interaction (protected on V3/V4)
 // If UDP mode is enabled, this command is sent via UDP. This command doesn't actually do anything with the switch; it
 // just sets the player's animation state. 6x05 is used to set the switch flag if needed.
 
@@ -4397,7 +4393,7 @@ struct G_SwitchInteraction_6x50 {
   le_uint32_t angle_y = 0;
 } __packed_ws__(G_SwitchInteraction_6x50, 8);
 
-// 6x51: Set player angle
+// 6x51 (DC NTE: 6x45, DC 11/2000: 6x4B): Set player angle
 // If UDP mode is enabled, this command is sent via UDP. This command appears to be vestigial - no version of the game
 // has a handler for it (it is always ignored), but most versions have a function that sends it. It's not known if this
 // function is ever called, or how to trigger it.
@@ -4407,7 +4403,7 @@ struct G_SetPlayerAngle_6x51 {
   le_uint32_t angle = 0;
 } __packed_ws__(G_SetPlayerAngle_6x51, 8);
 
-// 6x52: Set animation state (protected on GC NTE/V3/V4)
+// 6x52 (DC NTE: 6x46, DC 11/2000: 6x4C): Set animation state (protected on GC NTE/V3/V4)
 
 struct G_SetAnimationState_6x52 {
   G_ClientIDHeader header;
@@ -4416,13 +4412,13 @@ struct G_SetAnimationState_6x52 {
   le_uint32_t angle = 0;
 } __packed_ws__(G_SetAnimationState_6x52, 0x0C);
 
-// 6x53: Hold while frozen or during Photon Blast (protected on GC NTE/V3/V4)
+// 6x53 (DC NTE: 6x47, DC 11/2000: 6x4D): Hold while frozen or during Photon Blast (protected on GC NTE/V3/V4)
 
 struct G_HoldWhileFrozenOrPB_6x53 {
   G_ClientIDHeader header;
 } __packed_ws__(G_HoldWhileFrozenOrPB_6x53, 4);
 
-// 6x54: Unknown
+// 6x54 (DC NTE: 6x48, DC 11/2000: 6x4E): Unknown
 // This subcommand is completely ignored by DCv2 and later. On DC NTE, 11/2000, and DCv1, the handler has some logic in
 // it and it calls a virtual function on TObjPlayer, but that codepath ends up doing nothing.
 
@@ -4430,7 +4426,7 @@ struct G_Unknown_6x54 {
   G_ClientIDHeader header;
 } __packed_ws__(G_Unknown_6x54, 4);
 
-// 6x55: Intra-map warp (protected on GC NTE/V3/V4)
+// 6x55 (DC NTE: 6x49, DC 11/2000: 6x4F): Intra-map warp (protected on GC NTE/V3/V4)
 
 struct G_IntraMapWarp_6x55 {
   G_ClientIDHeader header;
@@ -4439,7 +4435,7 @@ struct G_IntraMapWarp_6x55 {
   VectorXYZF pos;
 } __packed_ws__(G_IntraMapWarp_6x55, 0x20);
 
-// 6x56: Set player position and angle (protected on GC NTE/V3/V4)
+// 6x56 (DC NTE: 6x4A, DC 11/2000: 6x50): Set player position and angle (protected on GC NTE/V3/V4)
 
 struct G_SetPlayerPositionAndAngle_6x56 {
   G_ClientIDHeader header;
@@ -4447,7 +4443,7 @@ struct G_SetPlayerPositionAndAngle_6x56 {
   VectorXYZF pos;
 } __packed_ws__(G_SetPlayerPositionAndAngle_6x56, 0x14);
 
-// 6x57: Leave current floor (supported; lobby & game) (protected on V3/V4)
+// 6x57 (DC 11/2000: 6x51): Leave current floor (supported; lobby & game) (protected on V3/V4)
 
 struct G_LeaveCurrentFloor_6x57 {
   G_ClientIDHeader header;
@@ -4462,7 +4458,7 @@ struct G_LobbyAnimation_6x58 {
   le_uint16_t flags = 0; // 0 = normal, 1 = use opposite gender's animation
 } __packed_ws__(G_LobbyAnimation_6x58, 8);
 
-// 6x59: Pick up item
+// 6x59 (DC NTE: 6x4B, DC 11/2000: 6x52): Pick up item
 
 struct G_PickUpItem_6x59 {
   G_ClientIDHeader header;
@@ -4471,7 +4467,7 @@ struct G_PickUpItem_6x59 {
   le_uint32_t item_id = 0;
 } __packed_ws__(G_PickUpItem_6x59, 0x0C);
 
-// 6x5A: Request to pick up item
+// 6x5A (DC NTE: 6x4C, DC 11/2000: 6x53): Request to pick up item
 
 struct G_PickUpItemRequest_6x5A {
   G_ClientIDHeader header;
@@ -4480,14 +4476,14 @@ struct G_PickUpItemRequest_6x5A {
   le_uint16_t unused = 0;
 } __packed_ws__(G_PickUpItemRequest_6x5A, 0x0C);
 
-// 6x5B: Unused (DCv1 and earlier)
+// 6x5B (DC NTE: 6x4D, DC 11/2000: 6x54): Unused (DCv1 and earlier)
 // This command has a handler, but it does nothing, even on DC NTE.
 
-// 6x5C: Destroy floor item
+// 6x5C (DC NTE: 6x4E, DC 11/2000: 6x55): Destroy floor item
 // Same format as 6x63. It appears this command should not be used because it removes the item from the floor just like
 // 6x63 does, but 6x5C doesn't call the item's destructor.
 
-// 6x5D: Drop meseta or stacked item
+// 6x5D (DC NTE: 6x4F, DC 11/2000: 6x56): Drop meseta or stacked item
 
 struct G_DropStackedItem_DC_6x5D {
   G_ClientIDHeader header;
@@ -4501,14 +4497,14 @@ struct G_DropStackedItem_PC_V3_BB_6x5D : G_DropStackedItem_DC_6x5D {
   le_uint32_t unused3 = 0;
 } __packed_ws__(G_DropStackedItem_PC_V3_BB_6x5D, 0x28);
 
-// 6x5E: Buy item at shop (protected on GC NTE/V3)
+// 6x5E (DC NTE: 6x50, DC 11/2000: 6x57): Buy item at shop (protected on GC NTE/V3)
 
 struct G_BuyShopItem_6x5E {
   G_ClientIDHeader header;
   ItemData item_data;
 } __packed_ws__(G_BuyShopItem_6x5E, 0x18);
 
-// 6x5F: Drop item from box/enemy
+// 6x5F (DC NTE: 6x51, DC 11/2000: 6x58): Drop item from box/enemy
 // Similar to 6x5D, but also marks the relevant enemy or box as having dropped its item.
 
 struct FloorItem {
@@ -4533,7 +4529,7 @@ struct G_DropItem_PC_V3_BB_6x5F : G_DropItem_DC_6x5F {
   le_uint32_t unused3 = 0;
 } __packed_ws__(G_DropItem_PC_V3_BB_6x5F, 0x2C);
 
-// 6x60: Request for item drop (handled by the server on BB)
+// 6x60 (DC NTE: 6x52, DC 11/2000: 6x59): Request for item drop (handled by the server on BB)
 
 struct G_StandardDropItemRequest_DC_6x60 {
   /* 00 */ G_UnusedHeader header;
@@ -4552,7 +4548,7 @@ struct G_StandardDropItemRequest_PC_V3_BB_6x60 : G_StandardDropItemRequest_DC_6x
   /* 18 */
 } __packed_ws__(G_StandardDropItemRequest_PC_V3_BB_6x60, 0x18);
 
-// 6x61: Activate item effect
+// 6x61 (DC NTE: 6x53, DC 11/2000: 6x5A): Activate item effect
 // This is used for MAG effects like invulnerability, but is also used for some specials (e.g. Heaven Punisher).
 
 struct G_ActivateMagEffect_6x61 {
@@ -4561,10 +4557,10 @@ struct G_ActivateMagEffect_6x61 {
   le_uint32_t effect_number = 0;
 } __packed_ws__(G_ActivateMagEffect_6x61, 0x0C);
 
-// 6x62: Unused
+// 6x62 (DC NTE: 6x54, DC 11/2000: 6x5B): Unused
 // This command has a handler, but it does nothing even on DC NTE.
 
-// 6x63: Destroy floor item
+// 6x63 (DC NTE: 6x55, DC 11/2000: 6x5C): Destroy floor item
 // This is sent by the leader to destroy a floor item when there are 50 or more items already on the ground on the
 // current floor.
 
@@ -4574,10 +4570,10 @@ struct G_DestroyFloorItem_6x5C_6x63 {
   le_uint32_t floor = 0;
 } __packed_ws__(G_DestroyFloorItem_6x5C_6x63, 0x0C);
 
-// 6x64: Unused (not valid on Episode 3)
+// 6x64 (DC NTE: 6x56, DC 11/2000: 6x5D): Unused (not valid on Episode 3)
 // This command has a handler, but it does nothing, even on DC NTE.
 
-// 6x65: Unused (not valid on Episode 3)
+// 6x65 (DC NTE: 6x57, DC 11/2000: 6x5E): Unused (not valid on Episode 3)
 // This command has a handler, but it does nothing, even on DC NTE.
 
 // 6x66: Use star atomizer
@@ -4587,7 +4583,7 @@ struct G_UseStarAtomizer_6x66 {
   parray<le_uint16_t, 4> target_client_ids; // FFFF = no target in slot
 } __packed_ws__(G_UseStarAtomizer_6x66, 0x0C);
 
-// 6x67: Trigger set event
+// 6x67 (DC NTE: 6x58, DC 11/2000: 6x5F): Trigger set event
 
 struct G_TriggerSetEvent_6x67 {
   // If this command is sent by a box that triggers a set event, the entity ID in the header is the box's object ID.
@@ -4597,14 +4593,14 @@ struct G_TriggerSetEvent_6x67 {
   le_uint32_t client_id = 0; // Client ID that triggered the event
 } __packed_ws__(G_TriggerSetEvent_6x67, 0x10);
 
-// 6x68: Set telepipe state
+// 6x68 (DC NTE: 6x59, DC 11/2000: 6x60): Set telepipe state
 
 struct G_SetTelepipeState_6x68 {
   G_UnusedHeader header;
   TelepipeState state;
 } __packed_ws__(G_SetTelepipeState_6x68, 0x1C);
 
-// 6x69: NPC control
+// 6x69 (DC NTE: 6x5A, DC 11/2000: 6x61): NPC control
 // Note: NPCs cannot be destroyed with 6x69; 6x1C is used instead for that.
 
 // For commands 0 and 3, the template indexes are:
@@ -4627,7 +4623,7 @@ struct G_NPCControl_6x69 {
   le_uint16_t param3; // Commands 0/3: npc_template_index; commands 1/2: unused
 } __packed_ws__(G_NPCControl_6x69, 0x0C);
 
-// 6x6A: Set boss warp state (not valid on Episode 3)
+// 6x6A (DC NTE: 6x5B, DC 11/2000: 6x62): Set boss warp state (not valid on Episode 3)
 // This is used by TObjWarpBoss and TObjCityMainWarpChallenge (see Map.cc for descriptions of these objects).
 
 struct G_SetBossWarpState_6x6A {
@@ -4642,7 +4638,7 @@ struct G_SetBossWarpState_6x6A {
   le_uint16_t unused;
 } __packed_ws__(G_SetBossWarpState_6x6A, 8);
 
-// 6x6B: Sync enemy state (used while loading into game)
+// 6x6B (DC NTE: 6x5C, DC 11/2000: 6x63): Sync enemy state (used while loading into game)
 
 // Note that DC NTE and 11/2000 don't send the decompressed size in the header here. This is a bug that can cause the
 // client to write more entries than it should when it receives one of these commands. All versions after 11/2000 use
@@ -4663,10 +4659,10 @@ struct G_SyncGameStateHeader_6x6B_6x6C_6x6D_6x6E {
 
 // Decompressed format is a list of SyncEnemyStateEntry (from Map.hh).
 
-// 6x6C: Sync object state (used while loading into game)
+// 6x6C (DC NTE: 6x5D, DC 11/2000: 6x64): Sync object state (used while loading into game)
 // Compressed format is the same as 6x6B; decompressed format is a list of SyncObjectStateEntry (from Map.hh).
 
-// 6x6D: Sync item state (used while loading into game)
+// 6x6D (DC NTE: 6x5E, DC 11/2000: 6x65): Sync item state (used while loading into game)
 // Internal name: RcvItemCondition
 // Compressed format is the same as 6x6B.
 
@@ -4698,7 +4694,7 @@ struct G_SyncItemState_6x6D_Decompressed {
   /* 8C */ // FloorItem items[sum(floor_item_count_per_floor)];
 } __packed_ws__(G_SyncItemState_6x6D_Decompressed, 0x8C);
 
-// 6x6E: Sync set flag state (used while loading into game)
+// 6x6E (DC NTE: 6x5F, DC 11/2000: 6x66): Sync set flag state (used while loading into game)
 // Compressed format is the same as 6x6B.
 
 struct G_SyncSetFlagState_6x6E_Decompressed {
@@ -4749,15 +4745,9 @@ struct G_SetQuestFlags_BB_6x6F {
   le_uint32_t use_apply_mask = 1;
 } __packed_ws__(G_SetQuestFlags_BB_6x6F, 0x208);
 
-// 6x70: Sync player disp data and inventory (used while loading into game)
+// 6x70 (DC NTE: 6x60, DC 11/2000: 6x67): Sync player disp data and inventory (used while loading into game)
 // Annoyingly, they didn't use the same format as the 65/67/68 commands here, and instead rearranged a bunch of things.
 // This is presumably because this structure also includes transient state (e.g. current HP).
-
-struct G_6x70_Sub_Telepipe {
-  /* 00 */ TelepipeState state;
-  /* 18 */ le_uint32_t unknown_a4 = 0x0000FFFF;
-  /* 1C */
-} __packed_ws__(G_6x70_Sub_Telepipe, 0x1C);
 
 struct G_6x70_Base_DCNTE {
   /* 0000 */ le_uint16_t client_id = 0;
@@ -4772,10 +4762,10 @@ struct G_6x70_Base_DCNTE {
 struct G_SyncPlayerDispAndInventory_DCNTE_6x70 {
   /* 0000 */ G_ExtendedHeaderT<G_ClientIDHeader> header = {{0x60, 0x00, 0x0000}, sizeof(G_SyncPlayerDispAndInventory_DCNTE_6x70)};
   /* 0008 */ G_6x70_Base_DCNTE base;
-  // The following two fields appear to contain uninitialized data
-  /* 002C */ le_uint32_t unknown_a5 = 0;
-  /* 0030 */ le_uint32_t unknown_a6 = 0;
-  /* 0034 */ G_6x70_Sub_Telepipe telepipe;
+  /* 002C */ le_uint32_t player_tag = 0;
+  /* 0030 */ le_uint32_t guild_card_number = 0;
+  /* 0034 */ TelepipeState telepipe;
+  /* 004C */ le_uint32_t in_transit_via_telepipe = 0xFFFF; // If not FFFF, client ID whose telepipe is being used
   /* 0050 */ le_uint32_t death_flags = 0;
   /* 0054 */ PlayerHoldState_DCProtos hold_state;
   /* 0064 */ le_uint32_t area = 0;
@@ -4792,8 +4782,12 @@ struct G_SyncPlayerDispAndInventory_DC112000_6x70 {
   /* 0008 */ G_6x70_Base_DCNTE base;
   /* 002C */ le_uint16_t bonus_hp_from_materials = 0;
   /* 002E */ le_uint16_t bonus_tp_from_materials = 0;
-  /* 0030 */ parray<uint8_t, 0x10> unknown_a5;
-  /* 0040 */ G_6x70_Sub_Telepipe telepipe;
+  /* 0030 */ le_uint32_t player_tag = 0;
+  /* 0034 */ le_uint32_t guild_card_number = 0;
+  /* 0038 */ le_uint32_t battle_enabled = 0;
+  /* 003C */ le_uint32_t battle_team_number = 0;
+  /* 0040 */ TelepipeState telepipe;
+  /* 0058 */ le_uint32_t in_transit_via_telepipe = 0x0000FFFF;
   /* 005C */ le_uint32_t death_flags = 0;
   /* 0060 */ PlayerHoldState_DCProtos hold_state;
   /* 0070 */ le_uint32_t area = 0;
@@ -4813,13 +4807,14 @@ struct G_6x70_Base_V1 {
   /* 0034 */ StatusEffectState temporary_status_effect;
   /* 0040 */ StatusEffectState attack_status_effect;
   /* 004C */ StatusEffectState defense_status_effect;
-  /* 0058 */ StatusEffectState unknown_a1_status_effect;
+  /* 0058 */ StatusEffectState suspend_status_effect;
   /* 0064 */ le_uint32_t language32 = 0;
   /* 0068 */ le_uint32_t player_tag = 0;
   /* 006C */ le_uint32_t guild_card_number = 0;
   /* 0070 */ le_uint32_t battle_enabled = 0; // If nonzero, PK mode is on for this player
   /* 0074 */ le_uint32_t battle_team_number = 0;
-  /* 0078 */ G_6x70_Sub_Telepipe telepipe;
+  /* 0078 */ TelepipeState telepipe;
+  /* 0090 */ le_uint32_t in_transit_via_telepipe = 0x0000FFFF;
   // Only a few bits appear to be used in death_flags. Known values:
   //   00000001 = should drop weapon/item on death
   //   00000002 = does not have any automatic revival item (Scape Doll or Ragol Ring)
@@ -4886,7 +4881,7 @@ struct G_UnblockGameJoin_6x71 {
   G_UnusedHeader header;
 } __packed_ws__(G_UnblockGameJoin_6x71, 4);
 
-// 6x72: Player done loading into game
+// 6x72 (DC NTE: 6x61, DC 11/2000: 6x68): Player done loading into game
 
 struct G_DoneLoadingIntoGame_6x72 {
   G_UnusedHeader header;
@@ -4900,7 +4895,7 @@ struct G_ExitQuest_6x73 {
   G_UnusedHeader header;
 } __packed_ws__(G_ExitQuest_6x73, 4);
 
-// 6x74: Word select
+// 6x74 (DC NTE: 6x62, DC 11/2000: 6x69): Word select
 // There is a bug in PSO GC with regard to this command: the client does not byteswap the header, which means the
 // client_id field is big-endian (hence we don't use G_ClientIDHeader here).
 
@@ -5420,7 +5415,8 @@ struct G_ModifyTradeProposal_6xA6 {
 } __packed_ws__(G_ModifyTradeProposal_6xA6, 0x10);
 
 // 6xA7: Unknown (not valid on pre-V3)
-// This subcommand is completely ignored.
+// This subcommand is completely ignored. The (empty) handler's position in the compiled executable implies it could
+// have been used in the trade setup sequence, but it's not used in the final build of the game.
 
 // 6xA8 / 6xA9 / 6xAA: Gol Dragon boss actions (GC NTE)
 // GC NTE has three Gol Dragon command formats, whereas all later versions have only one (6xA8).
@@ -5527,7 +5523,8 @@ struct G_TurnOrMoveLobbyChair_6xAF_6xB0 {
 } __packed_ws__(G_TurnOrMoveLobbyChair_6xAF_6xB0, 8);
 
 // 6xB1: Unknown (not valid on pre-V3 or GC Trial Edition)
-// This subcommand is completely ignored.
+// This subcommand is completely ignored. The (empty) handler's position in the compiled executable implies that it
+// could have been related to lobby chairs or lobby animations, but it's unused in any known build of the game.
 
 // 6xB2: Play sound from player (not valid on pre-V3 or GC Trial Edition)
 // This command is sent when a snapshot is taken on PSO GC, but it can be used to play any sound. The sound is centered
@@ -5542,13 +5539,13 @@ struct G_PlaySoundFromPlayer_6xB2 {
   le_uint32_t sound_id = 0; // 0x00051720 = camera shutter sound
 } __packed_ws__(G_PlaySoundFromPlayer_6xB2, 0x0C);
 
-// 6xB3: Unknown (Xbox; voice chat)
+// 6xB3: Voice chat data (Xbox)
 
-struct G_Unknown_XB_6xB3 {
+struct G_VoiceChatData_XB_6xB3 {
   G_ClientIDHeader header;
-  le_uint32_t num_frames;
-  // (0x0A * num_frames) bytes of data follows here.
-} __packed_ws__(G_Unknown_XB_6xB3, 8);
+  le_uint32_t data_size; // Must be a multiple of 10
+  // (data_size) bytes of data follows here
+} __packed_ws__(G_VoiceChatData_XB_6xB3, 8);
 
 // 6xB3: CARD battle server data request (Episode 3)
 
@@ -5593,12 +5590,13 @@ struct G_CardServerDataCommandHeader {
   /* 10 */
 } __packed_ws__(G_CardServerDataCommandHeader, 0x10);
 
-// 6xB4: Unknown (Xbox; voice chat)
+// 6xB4: Set voice chat availability (Xbox)
+// This command marks a client has capable of voice chat from the perspective of others in the lobby or game.
 
-struct G_Unknown_XB_6xB4 {
+struct G_SetVoiceChatAvailability_XB_6xB4 {
   G_ClientIDHeader header;
-  le_uint32_t unknown_a1;
-} __packed_ws__(G_Unknown_XB_6xB4, 8);
+  le_uint32_t available;
+} __packed_ws__(G_SetVoiceChatAvailability_XB_6xB4, 8);
 
 // 6xB4: CARD battle server response (Episode 3) - see 6xB3 above
 // 6xB5: CARD battle client command (Episode 3) - see 6xB3 above
@@ -5789,7 +5787,7 @@ struct G_BankAction_BB_6xBD {
   G_UnusedHeader header;
   le_uint32_t item_id = 0;
   le_uint32_t meseta_amount = 0;
-  uint8_t action = 0; // 0 = deposit, 1 = take, 2 = unknown (compact contents?), 3 = commit (close bank window)
+  uint8_t action = 0; // 0 = deposit, 1 = take, 2 = compact and sort contents, 3 = close bank
   uint8_t item_amount = 0;
   le_uint16_t item_index = 0; // 0xFFFF = meseta
 } __packed_ws__(G_BankAction_BB_6xBD, 0x10);
@@ -5844,14 +5842,26 @@ struct G_SellItemAtShop_BB_6xC0 {
 } __packed_ws__(G_SellItemAtShop_BB_6xC0, 0x0C);
 
 // 6xC1: Invite to team (BB)
-// 6xC2: Accept invitation to team (BB)
 
-struct G_TeamInvitationAction_BB_6xC1_6xC2_6xCD_6xCE {
+struct G_TeamInvitation_BB_6xC1_6xCD {
+  G_ClientIDHeader header;
+  le_uint32_t lobby_client_id = 0;
+  // 6xC1: 0 = invitiation, 1 = cancel invitation; 6xCD: 0 = propose master transfer
+  le_uint32_t action = 0;
+  pstring<TextEncoding::UTF16, 0x18> player_name;
+  pstring<TextEncoding::UTF16, 0x10> team_name;
+} __packed_ws__(G_TeamInvitation_BB_6xC1_6xCD, 0x5C);
+
+// 6xC2: Accept/decline invitation to team (BB)
+
+struct G_TeamInvitationResponse_BB_6xC2_6xCE {
   G_ClientIDHeader header;
   le_uint32_t guild_card_number = 0;
-  le_uint32_t action = 0; // 0 or 1 for 6xC1, 2 (or not 2) for 6xC2
-  parray<uint8_t, 0x54> unknown_a1; // TODO
-} __packed_ws__(G_TeamInvitationAction_BB_6xC1_6xC2_6xCD_6xCE, 0x60);
+  // 6xC2: 2 = accept, 3 = decline, 4 = error/timeout; 6xCE: 1 = error/timeout, 2 = accept, 3 = decline, 4 = cancel
+  le_uint32_t action = 0;
+  pstring<TextEncoding::UTF16, 0x18> player_name;
+  pstring<TextEncoding::UTF16, 0x10> team_name;
+} __packed_ws__(G_TeamInvitationResponse_BB_6xC2_6xCE, 0x5C);
 
 // 6xC3: Split stacked item (BB; handled by the server)
 // Note: This is not sent if an entire stack is dropped; in that case, a normal item drop subcommand is generated
@@ -5940,8 +5950,10 @@ struct G_ExchangeItemForTeamPoints_BB_6xCC {
 } __packed_ws__(G_ExchangeItemForTeamPoints_BB_6xCC, 0x0C);
 
 // 6xCD: Transfer master (BB)
-// 6xCE: Accept master transfer (BB)
 // Same format as 6xC1.
+
+// 6xCE: Accept/decline master transfer (BB)
+// Same format as 6xC2.
 
 // 6xCF: Start battle (BB)
 
@@ -6092,7 +6104,7 @@ struct G_ExtendedDeleteInventoryItem_BB_6xDB {
 struct G_Episode4BossActions_BB_6xDC {
   G_UnusedHeader header;
   le_uint16_t action = 0; // Must be in range [0, 4]
-  le_uint16_t unknown_a2 = 0;
+  le_uint16_t param = 0; // Meaning depends on action
 } __packed_ws__(G_Episode4BossActions_BB_6xDC, 8);
 
 // 6xDD: Set EXP multiplier (BB)
@@ -6443,13 +6455,17 @@ struct G_HardResetServerState_Ep3_CAx15 {
   // No arguments.
 } __packed_ws__(G_HardResetServerState_Ep3_CAx15, 0x10);
 
-// 6xB5x17: Unknown
-// TODO: Document this from Episode 3 client/server disassembly
+// 6xB5x17: Invalidate battle UI state
+// This command does nothing on Trial Edition, and appears never to be sent by the final game either (but does have an
+// effect there), so it is likely a development remnant. Internally, it sets a flag on TCStatRoot which causes that
+// object to refresh all of the battle state that it contains, which causes the UI to update based on anything that has
+// changed since the last refresh. All other commands that update relevant battle state also set this flag, so it's not
+// needed (and not used) during normal gameplay.
 
-struct G_Unknown_Ep3_6xB5x17 {
-  G_CardBattleCommandHeader header = {0xB5, sizeof(G_Unknown_Ep3_6xB5x17) / 4, 0, 0x17, 0, 0, 0};
+struct G_InvalidateBattleUIState_Ep3_6xB5x17 {
+  G_CardBattleCommandHeader header = {0xB5, sizeof(G_InvalidateBattleUIState_Ep3_6xB5x17) / 4, 0, 0x17, 0, 0, 0};
   // No arguments.
-} __packed_ws__(G_Unknown_Ep3_6xB5x17, 8);
+} __packed_ws__(G_InvalidateBattleUIState_Ep3_6xB5x17, 8);
 
 // 6xB5x1A: Force disconnect
 // This command seems to cause the client to unconditionally disconnect. The player is returned to the main menu (the
@@ -6507,16 +6523,18 @@ struct G_SetContextToken_Ep3_6xB4x1F {
   le_uint32_t context_token = 0;
 } __packed_ws__(G_SetContextToken_Ep3_6xB4x1F, 0x0C);
 
-// 6xB5x20: Unknown
-// TODO: Document this from Episode 3 client/server disassembly
+// 6xB5x20: Legacy update player identity
+// This appears to be a vestigial command; it updates the player's identity in a 12-entry array (maybe used in the
+// lobby at some point?) which nothing reads from. It also causes the same invalidation as 6xB5x17, but that
+// essentially does nothing for the same reason described in the 6xB5x17 comments above.
 
-struct G_Unknown_Ep3_6xB5x20 {
-  G_CardBattleCommandHeader header = {0xB5, sizeof(G_Unknown_Ep3_6xB5x20) / 4, 0, 0x20, 0, 0, 0};
+struct G_LegacyUpdatePlayerIdentity_Ep3_6xB5x20 {
+  G_CardBattleCommandHeader header = {0xB5, sizeof(G_LegacyUpdatePlayerIdentity_Ep3_6xB5x20) / 4, 0, 0x20, 0, 0, 0};
   le_uint32_t player_tag = 0x00010000;
   le_uint32_t guild_card_number = 0;
   uint8_t client_id = 0; // Not bounds checked! Should be < 0x0C
   parray<uint8_t, 3> unused;
-} __packed_ws__(G_Unknown_Ep3_6xB5x20, 0x14);
+} __packed_ws__(G_LegacyUpdatePlayerIdentity_Ep3_6xB5x20, 0x14);
 
 // 6xB3x21 / CAx21: End battle
 
@@ -6539,7 +6557,7 @@ struct G_Unknown_Ep3_6xB4x22 {
 
 struct G_Unknown_Ep3_6xB4x23 {
   G_CardBattleCommandHeader header = {0xB4, sizeof(G_Unknown_Ep3_6xB4x23) / 4, 0, 0x23, 0, 0, 0};
-  uint8_t present = 0; // Handler expects this to be equal to 1
+  uint8_t present = 1; // Handler expects this to be equal to 1 (but the function it calls in that case does nothing)
   uint8_t client_id = 0;
   parray<uint8_t, 2> unused;
 } __packed_ws__(G_Unknown_Ep3_6xB4x23, 0x0C);
@@ -6636,8 +6654,8 @@ struct G_RecreateMultiplePlayers_Ep3_6xB5x2D {
 struct G_BattleEndNotification_Ep3_6xB5x2E {
   G_CardBattleCommandHeader header = {0xB5, sizeof(G_BattleEndNotification_Ep3_6xB5x2E) / 4, 0, 0x2E, 0, 0, 0};
   // Values for end_type:
-  //   0 = Battle results screen
-  //   1 = Go directly to Morgue? (TODO: test this)
+  //   0 = Go to battle results screen
+  //   1 = Go directly to Morgue
   //   Anything else = command is ignored
   uint8_t end_type = 0;
   parray<uint8_t, 3> unused;
@@ -6658,7 +6676,7 @@ struct Ep3CounterPlayerEntryTrial {
   /* 18 */ pstring<TextEncoding::MARKED, 25> deck_name;
   /* 31 */ uint8_t deck_type; // 0 = Hunters, 1 = Arkz, FF = unspecified
   /* 32 */ uint8_t controller_port;
-  /* 33 */ uint8_t deck_id; // From DeckDefinition::unknown_a1
+  /* 33 */ uint8_t deck_id; // From DeckDefinition::deck_id
   /* 34 */ be_int16_t ai_params_index; // Only used for COMs
   /* 36 */ le_int16_t player_level; // Player's CARD level (must be >= 0)
   /* 38 */ parray<le_uint16_t, 0x1F> card_ids; // Must be all zeroes if entry_state != 2; otherwise must be all nonzero
@@ -6887,7 +6905,7 @@ struct G_MakeCardAuctionBid_Ep3_6xB5x3E {
 struct G_OpenBlockingMenu_Ep3_6xB5x3F {
   G_CardBattleCommandHeader header = {0xB5, sizeof(G_OpenBlockingMenu_Ep3_6xB5x3F) / 4, 0, 0x3F, 0, 0, 0};
   // Menu type should be one of these values:
-  //   0xFF = close all menus? (TODO: verify this)
+  //   0xFF = end shared menu sequence (closes all menus)
   //   0x01/0x02 = battle prep menu
   //   0x11 = card auction counter menu (join or cancel)
   //   0x12 = go directly to card auction state (client sends EF command)
@@ -6895,8 +6913,8 @@ struct G_OpenBlockingMenu_Ep3_6xB5x3F {
   uint8_t client_id = 0;
   parray<uint8_t, 2> unused1;
   // The random_seed field is only used for the battle prep menu (01/02); for other menu types, it contains
-  // uninitialized data. This is used as the seed for a PSOV2Encryption instance, but it's not clear what that instance
-  // is used for (if anything).
+  // uninitialized data. This is used as the seed for a PSOV2Encryption instance (pseudorandom generator), but it seems
+  // that that PRNG instance isn't used for anything.
   le_uint32_t random_seed = 0;
   parray<uint8_t, 4> unused2;
 } __packed_ws__(G_OpenBlockingMenu_Ep3_6xB5x3F, 0x14);

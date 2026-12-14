@@ -805,25 +805,20 @@ static void transcode_inventory_items(
   }
 }
 
-Parsed6x70Data::Parsed6x70Data(
-    const G_SyncPlayerDispAndInventory_DCNTE_6x70& cmd,
-    uint32_t guild_card_number,
-    Version from_version,
-    bool from_client_customization)
-    : from_version(from_version),
-      from_client_customization(from_client_customization),
-      item_version(from_version),
+Parsed6x70Data::Parsed6x70Data(std::shared_ptr<Client> from_c, const G_SyncPlayerDispAndInventory_DCNTE_6x70& cmd)
+    : from_version(from_c->version()),
+      is_client_customization(from_c->check_flag(Client::Flag::IS_CLIENT_CUSTOMIZATION)),
+      item_version(from_c->version()),
       base(cmd.base),
-      unknown_a5_nte(cmd.unknown_a5),
-      unknown_a6_nte(cmd.unknown_a6),
       bonus_hp_from_materials(0),
       bonus_tp_from_materials(0),
-      language(Language::JAPANESE),
-      player_tag(0x00010000),
-      guild_card_number(guild_card_number),
+      language(from_c->language()),
+      player_tag(cmd.player_tag),
+      guild_card_number(from_c->login->account->account_id),
       battle_enabled(0),
       battle_team_number(0),
       telepipe(cmd.telepipe),
+      in_transit_via_telepipe(cmd.in_transit_via_telepipe),
       death_flags(cmd.death_flags),
       hold_state(cmd.hold_state),
       area(cmd.area),
@@ -839,27 +834,20 @@ Parsed6x70Data::Parsed6x70Data(
   this->name = cmd.visual.name.decode(this->language);
 }
 
-Parsed6x70Data::Parsed6x70Data(
-    const G_SyncPlayerDispAndInventory_DC112000_6x70& cmd,
-    uint32_t guild_card_number,
-    Language language,
-    Version from_version,
-    bool from_client_customization)
-    : from_version(from_version),
-      from_client_customization(from_client_customization),
-      item_version(from_version),
+Parsed6x70Data::Parsed6x70Data(std::shared_ptr<Client> from_c, const G_SyncPlayerDispAndInventory_DC112000_6x70& cmd)
+    : from_version(from_c->version()),
+      is_client_customization(from_c->check_flag(Client::Flag::IS_CLIENT_CUSTOMIZATION)),
+      item_version(from_c->version()),
       base(cmd.base),
-      unknown_a5_nte(0),
-      unknown_a6_nte(0),
       bonus_hp_from_materials(cmd.bonus_hp_from_materials),
       bonus_tp_from_materials(cmd.bonus_tp_from_materials),
-      unknown_a5_112000(cmd.unknown_a5),
-      language(language),
-      player_tag(0x00010000),
-      guild_card_number(guild_card_number),
-      battle_enabled(0),
-      battle_team_number(0),
+      language(from_c->language()),
+      player_tag(cmd.player_tag),
+      guild_card_number(from_c->login->account->account_id),
+      battle_enabled(cmd.battle_enabled),
+      battle_team_number(cmd.battle_team_number),
       telepipe(cmd.telepipe),
+      in_transit_via_telepipe(cmd.in_transit_via_telepipe),
       death_flags(cmd.death_flags),
       hold_state(cmd.hold_state),
       area(cmd.area),
@@ -875,12 +863,35 @@ Parsed6x70Data::Parsed6x70Data(
   this->name = cmd.visual.name.decode(this->language);
 }
 
-Parsed6x70Data::Parsed6x70Data(
-    const G_SyncPlayerDispAndInventory_DC_PC_6x70& cmd,
-    uint32_t guild_card_number,
-    Version from_version,
-    bool from_client_customization)
-    : Parsed6x70Data(cmd.base, guild_card_number, from_version, from_client_customization) {
+// NOTE: This one is protected, not public
+Parsed6x70Data::Parsed6x70Data(std::shared_ptr<Client> from_c, const G_6x70_Base_V1& base)
+    : from_version(from_c->version()),
+      is_client_customization(from_c->check_flag(Client::Flag::IS_CLIENT_CUSTOMIZATION)),
+      item_version(from_c->version()),
+      base(base.base),
+      bonus_hp_from_materials(base.bonus_hp_from_materials),
+      bonus_tp_from_materials(base.bonus_tp_from_materials),
+      permanent_status_effect(base.permanent_status_effect),
+      temporary_status_effect(base.temporary_status_effect),
+      attack_status_effect(base.attack_status_effect),
+      defense_status_effect(base.defense_status_effect),
+      suspend_status_effect(base.suspend_status_effect),
+      language(from_c->language()),
+      player_tag(base.player_tag),
+      guild_card_number(from_c->login->account->account_id),
+      battle_enabled(base.battle_enabled),
+      battle_team_number(base.battle_team_number),
+      telepipe(base.telepipe),
+      in_transit_via_telepipe(base.in_transit_via_telepipe),
+      death_flags(base.death_flags),
+      hold_state(base.hold_state),
+      area(base.area),
+      player_flags(base.player_flags),
+      player_flags_is_v3(!is_v1_or_v2(from_version)),
+      technique_levels_v1(base.technique_levels_v1) {}
+
+Parsed6x70Data::Parsed6x70Data(std::shared_ptr<Client> from_c, const G_SyncPlayerDispAndInventory_DC_PC_6x70& cmd)
+    : Parsed6x70Data(from_c, cmd.base) {
   this->stats = cmd.stats;
   this->num_items = cmd.num_items;
   this->items = cmd.items;
@@ -891,12 +902,8 @@ Parsed6x70Data::Parsed6x70Data(
   this->name = cmd.visual.name.decode(this->language);
 }
 
-Parsed6x70Data::Parsed6x70Data(
-    const G_SyncPlayerDispAndInventory_GC_6x70& cmd,
-    uint32_t guild_card_number,
-    Version from_version,
-    bool from_client_customization)
-    : Parsed6x70Data(cmd.base, guild_card_number, from_version, from_client_customization) {
+Parsed6x70Data::Parsed6x70Data(std::shared_ptr<Client> from_c, const G_SyncPlayerDispAndInventory_GC_6x70& cmd)
+    : Parsed6x70Data(from_c, cmd.base) {
   this->player_flags_is_v3 = true;
   this->stats = cmd.stats;
   this->num_items = cmd.num_items;
@@ -908,12 +915,8 @@ Parsed6x70Data::Parsed6x70Data(
   this->name = cmd.visual.name.decode(this->language);
 }
 
-Parsed6x70Data::Parsed6x70Data(
-    const G_SyncPlayerDispAndInventory_XB_6x70& cmd,
-    uint32_t guild_card_number,
-    Version from_version,
-    bool from_client_customization)
-    : Parsed6x70Data(cmd.base, guild_card_number, from_version, from_client_customization) {
+Parsed6x70Data::Parsed6x70Data(std::shared_ptr<Client> from_c, const G_SyncPlayerDispAndInventory_XB_6x70& cmd)
+    : Parsed6x70Data(from_c, cmd.base) {
   this->player_flags_is_v3 = true;
   this->stats = cmd.stats;
   this->num_items = cmd.num_items;
@@ -925,12 +928,8 @@ Parsed6x70Data::Parsed6x70Data(
   this->name = cmd.visual.name.decode(this->language);
 }
 
-Parsed6x70Data::Parsed6x70Data(
-    const G_SyncPlayerDispAndInventory_BB_6x70& cmd,
-    uint32_t guild_card_number,
-    Version from_version,
-    bool from_client_customization)
-    : Parsed6x70Data(cmd.base, guild_card_number, from_version, from_client_customization) {
+Parsed6x70Data::Parsed6x70Data(std::shared_ptr<Client> from_c, const G_SyncPlayerDispAndInventory_BB_6x70& cmd)
+    : Parsed6x70Data(from_c, cmd.base) {
   this->player_flags_is_v3 = true;
   this->stats = cmd.stats;
   this->num_items = cmd.num_items;
@@ -945,9 +944,10 @@ Parsed6x70Data::Parsed6x70Data(
 G_SyncPlayerDispAndInventory_DCNTE_6x70 Parsed6x70Data::as_dc_nte(ServerState* s) const {
   G_SyncPlayerDispAndInventory_DCNTE_6x70 ret;
   ret.base = this->base;
-  ret.unknown_a5 = this->unknown_a5_nte;
-  ret.unknown_a6 = this->unknown_a6_nte;
+  ret.player_tag = this->player_tag;
+  ret.guild_card_number = this->guild_card_number;
   ret.telepipe = this->telepipe;
+  ret.in_transit_via_telepipe = this->in_transit_via_telepipe;
   ret.death_flags = this->death_flags;
   ret.hold_state = this->hold_state;
   ret.area = this->area;
@@ -955,7 +955,7 @@ G_SyncPlayerDispAndInventory_DCNTE_6x70 Parsed6x70Data::as_dc_nte(ServerState* s
   ret.visual.name.encode(this->name, this->language);
   ret.visual.sh = this->visual_sh;
   ret.visual.enforce_lobby_join_limits_for_version(Version::DC_NTE);
-  uint32_t name_color = s->data->name_color_for_client(this->from_version, this->from_client_customization);
+  uint32_t name_color = s->data->name_color_for_client(this->from_version, this->is_client_customization);
   if (name_color) {
     ret.visual.sh.name_color = name_color;
     ret.visual.sh.compute_name_color_checksum();
@@ -977,15 +977,19 @@ G_SyncPlayerDispAndInventory_DC112000_6x70 Parsed6x70Data::as_dc_112000(ServerSt
   ret.base = this->base;
   ret.bonus_hp_from_materials = this->bonus_hp_from_materials;
   ret.bonus_tp_from_materials = this->bonus_tp_from_materials;
-  ret.unknown_a5 = this->unknown_a5_112000;
+  ret.player_tag = this->player_tag;
+  ret.guild_card_number = this->guild_card_number;
+  ret.battle_enabled = this->battle_enabled;
+  ret.battle_team_number = this->battle_team_number;
   ret.telepipe = this->telepipe;
+  ret.in_transit_via_telepipe = this->in_transit_via_telepipe;
   ret.death_flags = this->death_flags;
   ret.hold_state = this->hold_state;
   ret.area = this->area;
   ret.player_flags = this->get_player_flags(false);
   ret.visual.name.encode(this->name, this->language);
   ret.visual.sh = this->visual_sh;
-  uint32_t name_color = s->data->name_color_for_client(this->from_version, this->from_client_customization);
+  uint32_t name_color = s->data->name_color_for_client(this->from_version, this->is_client_customization);
   if (name_color) {
     ret.visual.sh.name_color = name_color;
     ret.visual.sh.compute_name_color_checksum();
@@ -1008,7 +1012,7 @@ G_SyncPlayerDispAndInventory_DC_PC_6x70 Parsed6x70Data::as_dc_pc(ServerState* s,
   ret.base = this->base_v1(false);
   ret.visual.name.encode(this->name, this->language);
   ret.visual.sh = this->visual_sh;
-  uint32_t name_color = s->data->name_color_for_client(this->from_version, this->from_client_customization);
+  uint32_t name_color = s->data->name_color_for_client(this->from_version, this->is_client_customization);
   if (name_color) {
     ret.visual.sh.name_color = name_color;
     ret.visual.sh.compute_name_color_checksum();
@@ -1028,7 +1032,7 @@ G_SyncPlayerDispAndInventory_GC_6x70 Parsed6x70Data::as_gc_gcnte(ServerState* s,
   ret.visual.name.encode(this->name, this->language);
   ret.visual.sh = this->visual_sh;
   ret.visual.enforce_lobby_join_limits_for_version(to_version);
-  uint32_t name_color = s->data->name_color_for_client(this->from_version, this->from_client_customization);
+  uint32_t name_color = s->data->name_color_for_client(this->from_version, this->is_client_customization);
   if (name_color) {
     ret.visual.sh.name_color = name_color;
     if (is_v1_or_v2(to_version)) {
@@ -1051,7 +1055,7 @@ G_SyncPlayerDispAndInventory_XB_6x70 Parsed6x70Data::as_xb(ServerState* s) const
   ret.base = this->base_v1(true);
   ret.visual.name.encode(this->name, this->language);
   ret.visual.sh = this->visual_sh;
-  uint32_t name_color = s->data->name_color_for_client(this->from_version, this->from_client_customization);
+  uint32_t name_color = s->data->name_color_for_client(this->from_version, this->is_client_customization);
   if (name_color) {
     ret.visual.sh.name_color = name_color;
     ret.visual.sh.name_color_checksum = 0;
@@ -1075,7 +1079,7 @@ G_SyncPlayerDispAndInventory_BB_6x70 Parsed6x70Data::as_bb(ServerState* s, Langu
   ret.visual.sh = this->visual_sh;
   ret.visual.name.encode(this->name, this->language);
   ret.visual.enforce_lobby_join_limits_for_version(Version::BB_V4);
-  uint32_t name_color = s->data->name_color_for_client(this->from_version, this->from_client_customization);
+  uint32_t name_color = s->data->name_color_for_client(this->from_version, this->is_client_customization);
   if (name_color) {
     ret.visual.sh.name_color = name_color;
     ret.visual.sh.name_color_checksum = 0;
@@ -1110,35 +1114,6 @@ void Parsed6x70Data::clear_dc_protos_unused_item_fields() {
   }
 }
 
-Parsed6x70Data::Parsed6x70Data(
-    const G_6x70_Base_V1& base,
-    uint32_t guild_card_number,
-    Version from_version,
-    bool from_client_customization)
-    : from_version(from_version),
-      from_client_customization(from_client_customization),
-      item_version(this->from_version),
-      base(base.base),
-      bonus_hp_from_materials(base.bonus_hp_from_materials),
-      bonus_tp_from_materials(base.bonus_tp_from_materials),
-      permanent_status_effect(base.permanent_status_effect),
-      temporary_status_effect(base.temporary_status_effect),
-      attack_status_effect(base.attack_status_effect),
-      defense_status_effect(base.defense_status_effect),
-      unknown_a1_status_effect(base.unknown_a1_status_effect),
-      language(static_cast<Language>(base.language32.load())),
-      player_tag(base.player_tag),
-      guild_card_number(guild_card_number), // Ignore the client's GC#
-      battle_enabled(base.battle_enabled),
-      battle_team_number(base.battle_team_number),
-      telepipe(base.telepipe),
-      death_flags(base.death_flags),
-      hold_state(base.hold_state),
-      area(base.area),
-      player_flags(base.player_flags),
-      player_flags_is_v3(!is_v1_or_v2(from_version)),
-      technique_levels_v1(base.technique_levels_v1) {}
-
 G_6x70_Base_V1 Parsed6x70Data::base_v1(bool is_v3) const {
   G_6x70_Base_V1 ret;
   ret.base = this->base;
@@ -1148,13 +1123,14 @@ G_6x70_Base_V1 Parsed6x70Data::base_v1(bool is_v3) const {
   ret.temporary_status_effect = this->temporary_status_effect;
   ret.attack_status_effect = this->attack_status_effect;
   ret.defense_status_effect = this->defense_status_effect;
-  ret.unknown_a1_status_effect = this->unknown_a1_status_effect;
+  ret.suspend_status_effect = this->suspend_status_effect;
   ret.language32 = static_cast<size_t>(this->language);
   ret.player_tag = this->player_tag;
   ret.guild_card_number = this->guild_card_number;
   ret.battle_enabled = this->battle_enabled;
   ret.battle_team_number = this->battle_team_number;
   ret.telepipe = this->telepipe;
+  ret.in_transit_via_telepipe = this->in_transit_via_telepipe;
   ret.death_flags = this->death_flags;
   ret.hold_state = this->hold_state;
   ret.area = this->area;
@@ -1236,27 +1212,20 @@ static void on_sync_joining_player_disp_and_inventory(std::shared_ptr<Client> c,
     return;
   }
 
-  bool is_client_customisation = c->check_flag(Client::Flag::IS_CLIENT_CUSTOMIZATION);
   switch (c->version()) {
     case Version::DC_NTE:
-      c->last_reported_6x70.reset(new Parsed6x70Data(
-          msg.check_size_t<G_SyncPlayerDispAndInventory_DCNTE_6x70>(),
-          c->login->account->account_id, c->version(), is_client_customisation));
+      c->last_reported_6x70.reset(new Parsed6x70Data(c, msg.check_size_t<G_SyncPlayerDispAndInventory_DCNTE_6x70>()));
       c->last_reported_6x70->clear_dc_protos_unused_item_fields();
       break;
     case Version::DC_11_2000:
-      c->last_reported_6x70.reset(new Parsed6x70Data(
-          msg.check_size_t<G_SyncPlayerDispAndInventory_DC112000_6x70>(),
-          c->login->account->account_id, c->language(), c->version(), is_client_customisation));
+      c->last_reported_6x70.reset(new Parsed6x70Data(c, msg.check_size_t<G_SyncPlayerDispAndInventory_DC112000_6x70>()));
       c->last_reported_6x70->clear_dc_protos_unused_item_fields();
       break;
     case Version::DC_V1:
     case Version::DC_V2:
     case Version::PC_NTE:
     case Version::PC_V2:
-      c->last_reported_6x70.reset(new Parsed6x70Data(
-          msg.check_size_t<G_SyncPlayerDispAndInventory_DC_PC_6x70>(),
-          c->login->account->account_id, c->version(), is_client_customisation));
+      c->last_reported_6x70.reset(new Parsed6x70Data(c, msg.check_size_t<G_SyncPlayerDispAndInventory_DC_PC_6x70>()));
       if (c->version() == Version::DC_V1) {
         c->last_reported_6x70->clear_v1_unused_item_fields();
       }
@@ -1265,19 +1234,13 @@ static void on_sync_joining_player_disp_and_inventory(std::shared_ptr<Client> c,
     case Version::GC_V3:
     case Version::GC_EP3_NTE:
     case Version::GC_EP3:
-      c->last_reported_6x70.reset(new Parsed6x70Data(
-          msg.check_size_t<G_SyncPlayerDispAndInventory_GC_6x70>(),
-          c->login->account->account_id, c->version(), is_client_customisation));
+      c->last_reported_6x70.reset(new Parsed6x70Data(c, msg.check_size_t<G_SyncPlayerDispAndInventory_GC_6x70>()));
       break;
     case Version::XB_V3:
-      c->last_reported_6x70.reset(new Parsed6x70Data(
-          msg.check_size_t<G_SyncPlayerDispAndInventory_XB_6x70>(),
-          c->login->account->account_id, c->version(), is_client_customisation));
+      c->last_reported_6x70.reset(new Parsed6x70Data(c, msg.check_size_t<G_SyncPlayerDispAndInventory_XB_6x70>()));
       break;
     case Version::BB_V4:
-      c->last_reported_6x70.reset(new Parsed6x70Data(
-          msg.check_size_t<G_SyncPlayerDispAndInventory_BB_6x70>(),
-          c->login->account->account_id, c->version(), is_client_customisation));
+      c->last_reported_6x70.reset(new Parsed6x70Data(c, msg.check_size_t<G_SyncPlayerDispAndInventory_BB_6x70>()));
       break;
     default:
       throw std::logic_error("6x70 command from unknown game version");
@@ -1370,7 +1333,7 @@ static void on_ep3_battle_subs(std::shared_ptr<Client> c, SubcommandMessage& msg
   if (header.subsubcommand == 0x1A) {
     return;
   } else if (header.subsubcommand == 0x20) {
-    const auto& cmd = msg.check_size_t<G_Unknown_Ep3_6xB5x20>();
+    const auto& cmd = msg.check_size_t<G_LegacyUpdatePlayerIdentity_Ep3_6xB5x20>();
     if (cmd.client_id >= 12) {
       return;
     }
@@ -2601,71 +2564,72 @@ static void on_open_bank_bb_or_card_trade_counter_ep3(std::shared_ptr<Client> c,
   }
 }
 
-static void on_ep3_private_word_select_bb_bank_action(std::shared_ptr<Client> c, SubcommandMessage& msg) {
+static void on_ep3_private_word_select(std::shared_ptr<Client> c, SubcommandMessage& msg) {
   auto l = c->require_lobby();
   if (!l->is_game()) {
     throw std::runtime_error("6xBD command sent in non-game lobby");
   }
 
-  if (is_ep3(c->version())) {
-    const auto& cmd = msg.check_size_t<G_PrivateWordSelect_Ep3_6xBD>();
-    c->s->data->word_select_table->validate(cmd.message, c->version());
+  const auto& cmd = msg.check_size_t<G_PrivateWordSelect_Ep3_6xBD>();
+  c->s->data->word_select_table->validate(cmd.message, c->version());
 
-    std::string from_name = c->character_file()->disp.visual.name.decode(c->language());
-    static const std::string whisper_text = "(whisper)";
-    auto send_to_client = [&](std::shared_ptr<Client> lc) -> void {
-      if (cmd.private_flags & (1 << lc->lobby_client_id)) {
-        try {
-          send_chat_message(lc, c->login->account->account_id, from_name, whisper_text, cmd.private_flags);
-        } catch (const std::runtime_error& e) {
-          lc->log.warning_f("Failed to encode chat message: {}", e.what());
-        }
-      } else {
-        send_command_t(lc, msg.command, msg.flag, cmd);
-      }
-    };
-
-    if (command_is_private(msg.command)) {
-      if (msg.flag >= l->max_clients) {
-        return;
-      }
-      const auto& target = l->clients[msg.flag];
-      if (target) {
-        send_to_client(target);
+  std::string from_name = c->character_file()->disp.visual.name.decode(c->language());
+  static const std::string whisper_text = "(whisper)";
+  auto send_to_client = [&](std::shared_ptr<Client> lc) -> void {
+    if (cmd.private_flags & (1 << lc->lobby_client_id)) {
+      try {
+        send_chat_message(lc, c->login->account->account_id, from_name, whisper_text, cmd.private_flags);
+      } catch (const std::runtime_error& e) {
+        lc->log.warning_f("Failed to encode chat message: {}", e.what());
       }
     } else {
-      for (const auto& lc : l->iter_clients_except(c)) {
-        if (is_ep3(lc->version())) {
-          send_to_client(lc);
-        }
-      }
+      send_command_t(lc, msg.command, msg.flag, cmd);
     }
+  };
 
-    for (const auto& watcher_lobby : l->watcher_lobbies) {
-      for (const auto& target : watcher_lobby->iter_clients()) {
-        if (is_ep3(target->version())) {
-          send_command(target, msg.command, msg.flag, msg.data, msg.size);
-        }
-      }
-    }
-
-    if (l->battle_record && l->battle_record->battle_in_progress()) {
-      auto type = ((msg.command & 0xF0) == 0xC0)
-          ? Episode3::BattleRecord::Event::Type::EP3_GAME_COMMAND
-          : Episode3::BattleRecord::Event::Type::GAME_COMMAND;
-      l->battle_record->add_command(type, msg.data, msg.size);
-    }
-
-  } else if (c->version() == Version::BB_V4) {
-    const auto& cmd = msg.check_size_t<G_BankAction_BB_6xBD>();
-
-    if (!l->is_game()) {
+  if (command_is_private(msg.command)) {
+    if (msg.flag >= l->max_clients) {
       return;
     }
+    const auto& target = l->clients[msg.flag];
+    if (target) {
+      send_to_client(target);
+    }
+  } else {
+    for (const auto& lc : l->iter_clients_except(c)) {
+      if (is_ep3(lc->version())) {
+        send_to_client(lc);
+      }
+    }
+  }
 
-    auto p = c->character_file();
-    auto bank = c->bank_file();
-    if (cmd.action == 0) { // Deposit
+  for (const auto& watcher_lobby : l->watcher_lobbies) {
+    for (const auto& target : watcher_lobby->iter_clients()) {
+      if (is_ep3(target->version())) {
+        send_command(target, msg.command, msg.flag, msg.data, msg.size);
+      }
+    }
+  }
+
+  if (l->battle_record && l->battle_record->battle_in_progress()) {
+    auto type = ((msg.command & 0xF0) == 0xC0)
+        ? Episode3::BattleRecord::Event::Type::EP3_GAME_COMMAND
+        : Episode3::BattleRecord::Event::Type::GAME_COMMAND;
+    l->battle_record->add_command(type, msg.data, msg.size);
+  }
+}
+
+static void on_bb_bank_action(std::shared_ptr<Client> c, SubcommandMessage& msg) {
+  auto l = c->require_lobby();
+  if (!l->is_game()) {
+    throw std::runtime_error("6xBD command sent in non-game lobby");
+  }
+
+  const auto& cmd = msg.check_size_t<G_BankAction_BB_6xBD>();
+  auto p = c->character_file();
+  auto bank = c->bank_file();
+  switch (cmd.action) {
+    case 0: // Deposit
       if (cmd.item_id == 0xFFFFFFFF) { // Deposit Meseta
         if (cmd.meseta_amount > p->disp.stats.meseta) {
           l->log.info_f("Player {} attempted to deposit {} Meseta in the bank, but has only {} Meseta on hand",
@@ -2707,8 +2671,9 @@ static void on_ep3_private_word_select_bb_bank_action(std::shared_ptr<Client> c,
           c->print_inventory();
         }
       }
+      break;
 
-    } else if (cmd.action == 1) { // Take
+    case 1: // Withdraw
       if (cmd.item_index == 0xFFFF) { // Take Meseta
         if (cmd.meseta_amount > bank->meseta) {
           l->log.info_f("Player {} attempted to withdraw {} Meseta from the bank, but has only {} Meseta in the bank",
@@ -2742,10 +2707,29 @@ static void on_ep3_private_word_select_bb_bank_action(std::shared_ptr<Client> c,
           c->print_inventory();
         }
       }
+      break;
 
-    } else if (cmd.action == 3) { // Leave bank counter
+    case 2: // Compact and sort contents
+      // We don't need to do anything here:
+      // 1. We don't need to compact because we use a variable-size array (vector) which never has empty spaces.
+      // 2. We don't need to sort because we ignore the array index that the client sends in the other actions and
+      //    always look up items by item ID instead (and we sort when sending the bank to the client anyway).
+      break;
+
+    case 3: // Close bank
       c->clear_flag(Client::Flag::AT_BANK_COUNTER);
-    }
+      break;
+
+    default:
+      throw std::runtime_error("Unknown bank action");
+  }
+}
+
+static void on_ep3_private_word_select_bb_bank_action(std::shared_ptr<Client> c, SubcommandMessage& msg) {
+  if (is_ep3(c->version())) {
+    on_ep3_private_word_select(c, msg);
+  } else if (c->version() == Version::BB_V4) {
+    on_bb_bank_action(c, msg);
   }
 }
 
@@ -5775,12 +5759,11 @@ const std::vector<SubcommandDefinition> subcommand_definitions{
     /* 6x32 */ {NONE, NONE, 0x32, 0x32, on_forward_check_game},
     /* 6x33 */ {0x2E, 0x30, 0x33, 0x33, on_forward_check_game},
     /* 6x34 */ {0x2F, 0x31, 0x34, 0x34, on_forward_check_game},
-    /* 6x35 */ {0x30, NONE, 0x35, 0x35, on_invalid},
-    /* 6x36 */ {0x31, 0x32, 0x36, 0x36, on_forward_check_game},
-    /* 6x37 */ {0x32, 0x33, 0x37, 0x37, on_forward_check_game},
-    /* 6x38 */ {NONE, 0x34, 0x38, 0x38, on_forward_check_game},
-    /* NONE */ {0x33, 0x35, NONE, NONE, on_forward_check_game},
-    /* 6x39 */ {NONE, 0x36, 0x39, 0x39, on_forward_check_game},
+    /* 6x35 */ {NONE, 0x32, 0x35, 0x35, on_invalid},
+    /* 6x36 */ {0x31, 0x33, 0x36, 0x36, on_forward_check_game},
+    /* 6x37 */ {0x32, 0x34, 0x37, 0x37, on_forward_check_game},
+    /* 6x38 */ {0x33, 0x35, 0x38, 0x38, on_forward_check_game},
+    /* 6x39 */ {0x30, 0x36, 0x39, 0x39, on_forward_check_game},
     /* 6x3A */ {NONE, 0x37, 0x3A, 0x3A, on_forward_check_game},
     /* 6x3B */ {NONE, 0x38, 0x3B, 0x3B, forward_subcommand},
     /* 6x3C */ {0x34, 0x39, 0x3C, 0x3C, forward_subcommand},

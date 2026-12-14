@@ -1173,7 +1173,7 @@ static HandlerResult S_6x(std::shared_ptr<Client> c, Channel::Message& msg) {
         if (msg.data[4] == 0x1A) {
           return HandlerResult::SUPPRESS;
         } else if (msg.data[4] == 0x20) {
-          auto& cmd = msg.check_size_t<G_Unknown_Ep3_6xB5x20>();
+          auto& cmd = msg.check_size_t<G_LegacyUpdatePlayerIdentity_Ep3_6xB5x20>();
           if (cmd.client_id >= 12) {
             c->log.warning_f("Blocking 6xB5x20 from server with invalid client ID");
             return HandlerResult::SUPPRESS;

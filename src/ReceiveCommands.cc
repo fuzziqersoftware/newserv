@@ -3629,7 +3629,7 @@ static void on_E0_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
 static void on_E3_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
   const auto& cmd = check_size_t<C_PlayerPreviewRequest_BB_E3>(msg.data);
 
-  if (c->bb_connection_phase != 0x00) {
+  if (cmd.set_play_character) {
     c->unload_character(false);
     c->bb_character_index = cmd.character_index;
     c->bb_bank_character_index = cmd.character_index;
@@ -5310,6 +5310,7 @@ static void on_EA_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
       }
       break;
     }
+
     case 0x03EA: { // Add team member
       auto team = c->team();
       if (team && team->members.at(c->login->account->account_id).privilege_level() >= 0x30) {
@@ -5349,6 +5350,7 @@ static void on_EA_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
       }
       break;
     }
+
     case 0x05EA: { // Remove team member
       auto team = c->team();
       if (team) {
@@ -5385,6 +5387,7 @@ static void on_EA_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
       }
       break;
     }
+
     case 0x07EA: { // Team chat
       auto team = c->team();
       if (team) {
@@ -5402,10 +5405,12 @@ static void on_EA_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
       }
       break;
     }
-    case 0x08EA:
+
+    case 0x08EA: // Get team member list
       send_team_member_list(c);
       break;
-    case 0x0DEA: {
+
+    case 0x0DEA: { // Get team name
       auto team = c->team();
       if (team) {
         S_TeamName_BB_0EEA cmd;
@@ -5416,6 +5421,7 @@ static void on_EA_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
       }
       break;
     }
+
     case 0x0FEA: { // Set team flag
       auto team = c->team();
       if (team && team->members.at(c->login->account->account_id).check_flag(TeamIndex::Team::Member::Flag::IS_MASTER)) {
@@ -5425,6 +5431,7 @@ static void on_EA_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
       }
       break;
     }
+
     case 0x10EA: { // Disband team
       auto team = c->team();
       if (team && team->members.at(c->login->account->account_id).check_flag(TeamIndex::Team::Member::Flag::IS_MASTER)) {
@@ -5436,6 +5443,7 @@ static void on_EA_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
       }
       break;
     }
+
     case 0x11EA: { // Change member privilege level
       auto team = c->team();
       if (team) {
@@ -5474,65 +5482,95 @@ static void on_EA_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
       }
       break;
     }
-    case 0x13EA:
+
+    case 0x13EA: // List player memberships for invitation menu
       send_all_nearby_team_metadatas_to_client(c, true);
       break;
-    case 0x14EA:
+
+    case 0x14EA: // List player memberships for lobby metadata
       send_all_nearby_team_metadatas_to_client(c, false);
       break;
+
     case 0x18EA: // Ranking information
       send_intra_team_ranking(c);
       break;
+
     case 0x19EA: // List purchased team rewards
     case 0x1AEA: // List team rewards available for purchase
       send_team_reward_list(c, (msg.command == 0x19EA));
       break;
-    case 0x1BEA: { // Buy team reward
+
+    case 0x1BEA: // Buy generic team reward
+    case 0x1EEA: // Buy rename-team reward
+    case 0x20EA: { // Buy bank item team reward
+      uint32_t error_code = 0xFFFFFFFF;
       auto team = c->team();
       if (team) {
-        check_size_v(msg.data.size(), 0); // No data should be sent
-        const auto& reward = c->s->team_index->reward_definitions().at(msg.flag);
+        std::string new_team_name;
+        if (msg.command == 0x1EEA) {
+          const auto& cmd = check_size_t<C_RenameTeam_BB_1EEA>(msg.data);
+          new_team_name = cmd.new_team_name.decode(c->language());
+        } else {
+          check_size_v(msg.data.size(), 0); // No data should be sent in 1BEA or 20EA
+        }
+
+        const auto& reward = c->s->team_index->get_reward_def(msg.flag);
 
         for (const auto& key : reward.prerequisite_keys) {
           if (!team->has_reward(key)) {
-            throw std::runtime_error("not all prerequisite rewards have been purchased");
+            throw std::runtime_error("Not all prerequisite rewards have been purchased");
           }
         }
         if (reward.is_unique && team->has_reward(reward.key)) {
-          throw std::runtime_error("team reward already purchased");
+          throw std::runtime_error("Team reward already purchased");
+        }
+        if (!c->s->team_index->can_buy_reward(team->team_id, reward)) {
+          throw std::runtime_error("Not enough team points available");
         }
 
-        c->s->team_index->buy_reward(team->team_id, reward.key, reward.team_points, reward.reward_flag);
-
-        if (reward.reward_flag != TeamIndex::Team::RewardFlag::NONE) {
-          send_team_metadata_change_notifications(c->s, team, 0, TeamMetadataChange::REWARD_FLAGS);
-        }
         if (!reward.reward_item.empty()) {
-          c->bank_file()->add_item(reward.reward_item, *c->s->data->item_stack_limits(c->version()));
-          c->print_bank();
+          auto bank = c->bank_file();
+          if (bank->can_add_item()) {
+            bank->add_item(reward.reward_item, *c->s->data->item_stack_limits(c->version()));
+            c->print_bank();
+            error_code = 0; // Bank item created
+          } else {
+            error_code = 7; // Bank is full
+          }
+        } else if (!new_team_name.empty()) {
+          if (c->s->team_index->get_by_name(new_team_name)) {
+            error_code = 2; // Team name already in use
+          } else {
+            c->s->team_index->rename(team->team_id, new_team_name);
+            send_team_metadata_change_notifications(c->s, team, 0, TeamMetadataChange::TEAM_NAME);
+            error_code = 0; // Team name changed
+          }
+        } else {
+          error_code = 0; // No error
         }
+
+        if (error_code == 0) {
+          c->s->team_index->buy_reward(team->team_id, reward);
+          if (reward.reward_flag != TeamIndex::Team::RewardFlag::NONE) {
+            send_team_metadata_change_notifications(c->s, team, 0, TeamMetadataChange::REWARD_FLAGS);
+          }
+        }
+      } else {
+        error_code = 1; // Not in a team (TODO: What's the right error code for this?)
+      }
+
+      if (msg.command == 0x1EEA) {
+        send_command(c, 0x1FEA, error_code);
+      } else if (msg.command == 0x20EA) {
+        send_command(c, 0x20EA, error_code);
       }
       break;
     }
+
     case 0x1CEA:
       send_cross_team_ranking(c);
       break;
-    case 0x1EEA: {
-      const auto& cmd = check_size_t<C_RenameTeam_BB_1EEA>(msg.data);
-      auto team = c->team();
-      std::string new_team_name = cmd.new_team_name.decode(c->language());
-      if (!team) {
-        // TODO: What's the right error code to use here?
-        send_command(c, 0x1FEA, 0x00000001);
-      } else if (c->s->team_index->get_by_name(new_team_name)) {
-        send_command(c, 0x1FEA, 0x00000002);
-      } else {
-        c->s->team_index->rename(team->team_id, new_team_name);
-        send_command(c, 0x1FEA, 0x00000000);
-        send_team_metadata_change_notifications(c->s, team, 0, TeamMetadataChange::TEAM_NAME);
-      }
-      break;
-    }
+
     default:
       throw std::runtime_error("invalid team command");
   }

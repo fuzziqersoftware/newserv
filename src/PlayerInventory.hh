@@ -391,6 +391,10 @@ struct PlayerBank {
 
   uint32_t bb_checksum() const;
 
+  inline bool can_add_item() const {
+    return this->items.size() < this->max_items;
+  }
+
   void add_item(const ItemData& item, const ItemData::StackLimits& limits);
   // Returns (removed_item, stack_was_split)
   std::pair<ItemData, bool> remove_item(uint32_t item_id, uint32_t amount, const ItemData::StackLimits& limits);

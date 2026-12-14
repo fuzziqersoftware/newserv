@@ -217,8 +217,8 @@ bool TeamIndex::Team::can_promote_leader() const {
   return this->num_leaders() < this->max_leaders();
 }
 
-TeamIndex::Reward::Reward(uint32_t menu_item_id, const phosg::JSON& def_json)
-    : menu_item_id(menu_item_id),
+TeamIndex::Reward::Reward(const phosg::JSON& def_json)
+    : reward_id(def_json.get_int("RewardID", 0)),
       key(def_json.get_string("Key")),
       name(def_json.get_string("Name")),
       description(def_json.get_string("Description")),
@@ -242,9 +242,15 @@ TeamIndex::Reward::Reward(uint32_t menu_item_id, const phosg::JSON& def_json)
 
 TeamIndex::TeamIndex(const std::string& directory, const phosg::JSON& reward_defs_json)
     : directory(directory), next_team_id(1) {
-  uint32_t reward_menu_item_id = 0;
   for (const auto& it : reward_defs_json.as_list()) {
-    this->reward_defs.emplace_back(reward_menu_item_id++, *it);
+    Reward rw(*it);
+    if (rw.reward_id == 0) {
+      rw.reward_id = this->reward_defs.empty() ? 1 : this->reward_defs.rbegin()->second.reward_id + 1;
+      static_game_data_log.warning_f("Team reward {} does not have a RewardID in the configuration; using 0x{:X}",
+          rw.key, rw.reward_id);
+    }
+    uint32_t reward_id = rw.reward_id;
+    this->reward_defs.emplace(reward_id, std::move(rw));
   }
 
   if (!std::filesystem::is_directory(this->directory)) {
@@ -452,15 +458,17 @@ void TeamIndex::change_master(uint32_t master_account_id, uint32_t new_master_ac
   team->save_config();
 }
 
-void TeamIndex::buy_reward(uint32_t team_id, const std::string& key, uint32_t points, Team::RewardFlag reward_flag) {
+bool TeamIndex::can_buy_reward(uint32_t team_id, const Reward& reward) const {
+  const auto& team = this->id_to_team.at(team_id);
+  return (team->spent_points + reward.team_points <= team->points);
+}
+
+void TeamIndex::buy_reward(uint32_t team_id, const Reward& reward) {
   auto team = this->id_to_team.at(team_id);
-  if (team->spent_points + points > team->points) {
-    throw std::runtime_error("not enough points available");
-  }
-  team->reward_keys.emplace(key);
-  team->spent_points += points;
-  if (reward_flag != Team::RewardFlag::NONE) {
-    team->set_reward_flag(reward_flag);
+  team->reward_keys.emplace(reward.key);
+  team->spent_points += reward.team_points;
+  if (reward.reward_flag != Team::RewardFlag::NONE) {
+    team->set_reward_flag(reward.reward_flag);
   }
   team->save_config();
 }

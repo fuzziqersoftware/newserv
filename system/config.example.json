@@ -1022,6 +1022,9 @@
 
   // BB team reward definitions. Team rewards have the following fields:
   //   Key: Internal name of the reward. Must be unique across all rewards.
+  //   RewardID: Client-side ID for the reward. Note that there are som special reward IDs: 0x1A allows the team master
+  //     to rename the team, and 0x1C-0x20, 0x22, and 0x23 use a different sequence designed for delivering bank items.
+  //     Rewards with other IDs can still create bank items on newserv, however.
   //   Name: Reward name shown to the player.
   //   Description: Reward description shown to the player.
   //   Points: Cost in team points.
@@ -1034,24 +1037,28 @@
   //     If true or omitted, the reward can only be purchased once.
   "TeamRewards": [
     {
+      "RewardID": 1,
       "Key": "TeamFlag",
       "Name": "Team flag",
       "Description": "Show a custom banner\nabove your team's\nplayers in the lobby",
       "Points": 2500,
       "RewardFlag": 0x00000001,
     }, {
+      "RewardID": 2,
       "Key": "DressingRoom",
       "Name": "Dressing room",
       "Description": "Unlock the ability to\nchange your character's\nappearance",
       "Points": 3000,
       "RewardFlag": 0x00000002,
     }, {
+      "RewardID": 3,
       "Key": "Members20Leaders3",
       "Name": "20 team members",
       "Description": "Increase your team's\nsize limit to 30 members\nand 3 leaders",
       "Points": 1500,
       "RewardFlag": 0x00000004,
     }, {
+      "RewardID": 4,
       "Key": "Members40Leaders5",
       "Name": "40 team members",
       "Description": "Increase your team's\nsize limit to 40 members\nand 5 leaders",
@@ -1059,6 +1066,7 @@
       "PrerequisiteKeys": ["Members20Leaders3"],
       "RewardFlag": 0x00000008,
     }, {
+      "RewardID": 5,
       "Key": "Members70Leaders8",
       "Name": "70 team members",
       "Description": "Increase your team's\nsize limit to 70 members\nand 8 leaders",
@@ -1066,6 +1074,7 @@
       "PrerequisiteKeys": ["Members40Leaders5"],
       "RewardFlag": 0x00000010,
     }, {
+      "RewardID": 6,
       "Key": "Members100Leaders10",
       "Name": "100 team members",
       "Description": "Increase your team's\nsize limit to 100 members\nand 10 leaders",
@@ -1073,16 +1082,26 @@
       "PrerequisiteKeys": ["Members70Leaders8"],
       "RewardFlag": 0x00000020,
     }, {
+      "RewardID": 7,
       "Key": "PointOfDisasterQuest",
       "Name": "Quest: Point of Disaster",
       "Description": "Unlock the quest\nPoint of Disaster\nfor your team",
       "Points": 1000,
     }, {
+      "RewardID": 8,
       "Key": "TheRobotsReckoningQuest",
       "Name": "Quest: The Robots' Reckoning",
       "Description": "Unlock the quest\nThe Robots' Reckoning\nfor your team",
       "Points": 1000,
     }, {
+      "RewardID": 0x1A,
+      "Key": "RenameTeam",
+      "Name": "Rename team",
+      "Description": "Change the team's\nname",
+      "IsUnique": false,
+      "Points": 10000,
+    }, {
+      "RewardID": 0x1C,
       "Key": "CommanderBlade",
       "Name": "Commander Blade",
       "Description": "Create a Commander\nBlade weapon",
@@ -1090,6 +1109,7 @@
       "Points": 8000,
       "RewardItem": "00B200",
     }, {
+      "RewardID": 0x1D,
       "Key": "UnionField",
       "Name": "Union Field",
       "Description": "Create a Union Field\narmor",
@@ -1097,6 +1117,7 @@
       "Points": 100,
       "RewardItem": "010155",
     }, {
+      "RewardID": 0x1E,
       "Key": "UnionGuard",
       "Name": "Union Guard",
       "Description": "Create a Union Guard\nshield",
@@ -1104,6 +1125,7 @@
       "Points": 100,
       "RewardItem": "010295",
     }, {
+      "RewardID": 0x1F,
       "Key": "Ticket500",
       "Name": "Team Points Ticket 500",
       "Description": "Create a 500-point ticket",
@@ -1111,6 +1133,7 @@
       "Points": 500,
       "RewardItem": "031900",
     }, {
+      "RewardID": 0x20,
       "Key": "Ticket1000",
       "Name": "Team Points Ticket 1000",
       "Description": "Create a 1000-point ticket",
@@ -1118,6 +1141,7 @@
       "Points": 1000,
       "RewardItem": "031901",
     }, {
+      "RewardID": 0x22,
       "Key": "Ticket5000",
       "Name": "Team Points Ticket 5000",
       "Description": "Create a 5000-point ticket",
@@ -1125,6 +1149,7 @@
       "Points": 5000,
       "RewardItem": "031902",
     }, {
+      "RewardID": 0x23,
       "Key": "Ticket10000",
       "Name": "Team Points Ticket 10000",
       "Description": "Create a 10000-point ticket",
