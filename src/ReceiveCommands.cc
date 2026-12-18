@@ -336,30 +336,15 @@ static asio::awaitable<void> on_login_complete(std::shared_ptr<Client> c) {
     if (!q) {
       c->log.info_f("There is no quest to enable server function calls for specific version {:08X}", c->specific_version);
     } else {
-      auto vq = q->version(c->version(), Language::ENGLISH);
-      if (!vq) {
-        c->log.info_f("Quest {} to enable server function calls for specific version {:08X} does not have an appropriate language version", q->meta.quest_number, c->specific_version);
+      const auto* var = q->find_variant(c->version(), Language::ENGLISH);
+      if (!var) {
+        c->log.info_f("Quest {} to enable server function calls for specific version {:08X} does not have an appropriate language version", q->gmeta.quest_number, c->specific_version);
       } else {
         c->set_flag(Client::Flag::HAS_SEND_FUNCTION_CALL);
         c->set_flag(Client::Flag::SEND_FUNCTION_CALL_ACTUALLY_RUNS_CODE);
         c->set_flag(Client::Flag::SEND_FUNCTION_CALL_NO_CACHE_PATCH);
         c->set_flag(Client::Flag::AWAITING_ENABLE_B2_QUEST);
-
-        if (!q->meta.preamble.empty()) {
-          c->channel->send(q->meta.preamble);
-        }
-
-        c->log.info_f("Sending {} version of quest \"{}\"", phosg::name_for_enum(vq->meta.language), vq->meta.name);
-        std::string bin_filename = vq->bin_filename();
-        std::string dat_filename = vq->dat_filename();
-        std::string xb_filename = vq->xb_filename();
-        send_open_quest_file(
-            c, bin_filename, bin_filename, xb_filename, vq->meta.quest_number, QuestFileType::ONLINE, vq->bin_contents);
-        send_open_quest_file(
-            c, dat_filename, dat_filename, xb_filename, vq->meta.quest_number, QuestFileType::ONLINE, vq->dat_contents);
-        if (!is_v1_or_v2(c->version())) {
-          send_command(c, 0xAC, 0x00);
-        }
+        send_quest_variant(c, q, *var);
       }
     }
   }
@@ -2095,11 +2080,11 @@ static void on_09(std::shared_ptr<Client> c, Channel::Message& msg) {
         if (!q) {
           send_quest_info(c, "$C4Quest does not\nexist.", 0x00, is_download_quest);
         } else {
-          auto vq = q->version(c->version(), c->language());
-          if (!vq) {
+          auto var = q->find_variant(c->version(), c->language());
+          if (!var) {
             send_quest_info(c, "$C4Quest does not\nexist for this game\nversion.", 0x00, is_download_quest);
           } else {
-            send_quest_info(c, vq->meta.long_description, vq->meta.description_flag, is_download_quest);
+            send_quest_info(c, var->vmeta.long_description, q->gmeta.description_flag, is_download_quest);
           }
         }
       }
@@ -2203,7 +2188,13 @@ static void on_09(std::shared_ptr<Client> c, Channel::Message& msg) {
 
           if (game->quest) {
             info += (game->check_flag(Lobby::Flag::JOINABLE_QUEST_IN_PROGRESS)) ? "$C6Quest: " : "$C4Quest: ";
-            info += remove_color(game->quest->name_in_language(c->language()));
+            if (const auto* var = game->quest->find_variant(Version::UNKNOWN, c->language(), false); var) {
+              info += remove_color(var->vmeta.name);
+            } else if (const auto* var = game->quest->find_variant(Version::UNKNOWN, Language::UNKNOWN); var) {
+              info += remove_color(var->vmeta.name);
+            } else {
+              info += std::format("$C5<{}>", game->quest->gmeta.quest_number);
+            }
             info += "\n";
           } else if (game->check_flag(Lobby::Flag::JOINABLE_QUEST_IN_PROGRESS)) {
             info += "$C6Quest in progress\n";
@@ -2346,22 +2337,22 @@ static void on_quest_loaded(std::shared_ptr<Lobby> l) {
 
     lc->delete_overlay();
 
-    if ((l->quest->meta.challenge_template_index >= 0) && !is_v4(leader_c->version())) {
+    if ((l->quest->gmeta.challenge_template_index >= 0) && !is_v4(leader_c->version())) {
       // If the leader is BB, they will send an 02DF command that will create the overlays later; on other versions, we
       // do it at quest start time (now) instead, hence the version check above.
       if (is_v4(lc->version())) {
         lc->change_bank(lc->bb_character_index);
       }
       lc->create_challenge_overlay(
-          lc->version(), l->quest->meta.challenge_template_index, lc->s->data->level_table(lc->version()));
+          lc->version(), l->quest->gmeta.challenge_template_index, lc->s->data->level_table(lc->version()));
       lc->log.info_f("Created challenge overlay");
       l->assign_inventory_and_bank_item_ids(lc, true);
 
-    } else if (l->quest->meta.battle_rules) {
+    } else if (l->quest->gmeta.battle_rules) {
       if (is_v4(lc->version())) {
         lc->change_bank(lc->bb_character_index);
       }
-      lc->create_battle_overlay(l->quest->meta.battle_rules, lc->s->data->level_table(lc->version()));
+      lc->create_battle_overlay(l->quest->gmeta.battle_rules, lc->s->data->level_table(lc->version()));
       lc->log.info_f("Created battle overlay");
     }
   }
@@ -2371,7 +2362,7 @@ static void on_quest_loaded(std::shared_ptr<Lobby> l) {
   for (size_t client_id = 0; client_id < l->max_clients; client_id++) {
     const auto& lc = l->clients[client_id];
     if (lc) {
-      lc->s->events.on_load_quest(lc->ev_source(), l->quest->meta.quest_number, should_populate_shared);
+      lc->s->events.on_load_quest(lc->ev_source(), l->quest->gmeta.quest_number, should_populate_shared);
       should_populate_shared = false;
     }
   }
@@ -2386,14 +2377,14 @@ void set_lobby_quest(std::shared_ptr<Lobby> l, std::shared_ptr<const Quest> q, b
   }
 
   // Only allow loading battle/challenge quests if the game mode is correct
-  if ((q->meta.challenge_template_index >= 0) != (l->mode == GameMode::CHALLENGE)) {
+  if ((q->gmeta.challenge_template_index >= 0) != (l->mode == GameMode::CHALLENGE)) {
     throw std::runtime_error("incorrect game mode");
   }
-  if ((q->meta.battle_rules != nullptr) != (l->mode == GameMode::BATTLE)) {
+  if ((q->gmeta.battle_rules != nullptr) != (l->mode == GameMode::BATTLE)) {
     throw std::runtime_error("incorrect game mode");
   }
 
-  if (q->meta.joinable) {
+  if (q->gmeta.joinable) {
     l->set_flag(Lobby::Flag::JOINABLE_QUEST_IN_PROGRESS);
   } else {
     l->set_flag(Lobby::Flag::QUEST_IN_PROGRESS);
@@ -2403,14 +2394,14 @@ void set_lobby_quest(std::shared_ptr<Lobby> l, std::shared_ptr<const Quest> q, b
 
   l->quest = q;
   if (l->episode != Episode::EP3) {
-    l->episode = q->meta.episode;
+    l->episode = q->gmeta.episode;
   }
-  if (l->quest->meta.allowed_drop_modes) {
-    l->allowed_drop_modes = l->quest->meta.allowed_drop_modes;
-    l->drop_mode = l->quest->meta.default_drop_mode;
+  if (l->quest->gmeta.allowed_drop_modes) {
+    l->allowed_drop_modes = l->quest->gmeta.allowed_drop_modes;
+    l->drop_mode = l->quest->gmeta.default_drop_mode;
   }
-  if (l->quest->meta.challenge_difficulty != Difficulty::UNKNOWN) {
-    l->difficulty = l->quest->meta.challenge_difficulty;
+  if (l->quest->gmeta.challenge_difficulty != Difficulty::UNKNOWN) {
+    l->difficulty = l->quest->gmeta.challenge_difficulty;
   }
   l->create_item_creator();
 
@@ -2423,21 +2414,13 @@ void set_lobby_quest(std::shared_ptr<Lobby> l, std::shared_ptr<const Quest> q, b
 
     Version effective_version = (substitute_v3_for_ep3 && is_ep3(lc->version())) ? Version::GC_V3 : lc->version();
 
-    auto vq = q->version(effective_version, lc->language());
-    if (!vq) {
+    auto var = q->find_variant(effective_version, lc->language());
+    if (!var) {
       send_lobby_message_box(lc, "$C6Quest does not exist\nfor this game version.");
       lc->channel->disconnect();
       break;
     }
-    lc->log.info_f("Sending {} version of quest \"{}\"", phosg::name_for_enum(vq->meta.language), vq->meta.name);
-
-    std::string bin_filename = vq->bin_filename();
-    std::string dat_filename = vq->dat_filename();
-    std::string xb_filename = vq->xb_filename();
-    send_open_quest_file(
-        lc, bin_filename, bin_filename, xb_filename, vq->meta.quest_number, QuestFileType::ONLINE, vq->bin_contents);
-    send_open_quest_file(
-        lc, dat_filename, dat_filename, xb_filename, vq->meta.quest_number, QuestFileType::ONLINE, vq->dat_contents);
+    send_quest_variant(lc, q, *var);
 
     // There is no such thing as command AC (quest barrier) on PSO V1 and V2; quests just start immediately when
     // they're done downloading. (This is also the case on GC Trial Edition.) There are also no chunk acknowledgements
@@ -2784,7 +2767,7 @@ static void on_10_quest_menu(std::shared_ptr<Client> c, uint32_t item_id) {
   }
 
   if (l) {
-    if (q->meta.episode == Episode::EP3) {
+    if (q->gmeta.episode == Episode::EP3) {
       send_lobby_message_box(c, "$C7Episode 3 quests\ncannot be loaded\nvia this interface.");
       return;
     }
@@ -2799,24 +2782,22 @@ static void on_10_quest_menu(std::shared_ptr<Client> c, uint32_t item_id) {
     set_lobby_quest(l, q);
 
   } else {
-    auto vq = q->version(c->version(), c->language());
-    if (!vq) {
+    const auto* var = q->find_variant(c->version(), c->language());
+    if (!var) {
       send_lobby_message_box(c, "$C7Quest does not exist\nfor this game version.");
       return;
     }
     // On BB, Sega apparently removed the pr2 encoding for download quests, but the rest of the flow seems like a relic
     // from the Xbox implementation - if you send a download quest to a BB client, you get a message saying the Xbox
     // doesn't have enough free blocks to save the quest data. We implement the format BB apparently expects anyway.
-    if (c->version() != Version::BB_V4) {
-      vq = vq->create_download_quest(c->language());
+    Quest::Variant dl_var;
+    if (is_v4(c->version())) {
+      dl_var = *var;
+      dl_var.is_dlq_encoded = true;
+    } else {
+      dl_var = create_download_quest_variant(*var, c->language());
     }
-    std::string xb_filename = vq->xb_filename();
-    QuestFileType type = vq->pvr_contents ? QuestFileType::DOWNLOAD_WITH_PVR : QuestFileType::DOWNLOAD_WITHOUT_PVR;
-    send_open_quest_file(c, q->meta.name, vq->bin_filename(), xb_filename, vq->meta.quest_number, type, vq->bin_contents);
-    send_open_quest_file(c, q->meta.name, vq->dat_filename(), xb_filename, vq->meta.quest_number, type, vq->dat_contents);
-    if (vq->pvr_contents) {
-      send_open_quest_file(c, q->meta.name, vq->pvr_filename(), xb_filename, vq->meta.quest_number, type, vq->pvr_contents);
-    }
+    send_quest_variant(c, q, dl_var);
   }
 }
 
@@ -3205,6 +3186,9 @@ static void on_AC_V3_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
     if (l->quest && send_quest_barrier_if_all_clients_ready(l)) {
       on_quest_loaded(l);
     }
+
+  } else if (c->check_flag(Client::Flag::AWAITING_ENABLE_B2_QUEST) && !c->lobby.lock()) {
+    send_command(c, 0xAC, 0x00);
   }
 }
 
@@ -3964,11 +3948,17 @@ static void on_DF_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
   if (l->mode != GameMode::CHALLENGE) {
     throw std::runtime_error("challenge mode config command sent in non-challenge game");
   }
+  if (!l->quest) {
+    throw std::runtime_error("challenge mode config command sent with no quest loaded");
+  }
   auto cp = l->require_challenge_params();
 
   switch (msg.command) {
     case 0x01DF: {
       const auto& cmd = check_size_t<C_SetChallengeModeStageNumber_BB_01DF>(msg.data);
+      if (l->quest->gmeta.challenge_stage_number != static_cast<ssize_t>(cmd.stage)) {
+        throw std::runtime_error("challenge stage number in quest metadata does not match index sent by client");
+      }
       cp->stage_number = cmd.stage;
       l->log.info_f("(Challenge mode) Stage number set to {:02X}", cp->stage_number);
       break;
@@ -3976,9 +3966,6 @@ static void on_DF_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
 
     case 0x02DF: {
       const auto& cmd = check_size_t<C_SetChallengeModeCharacterTemplate_BB_02DF>(msg.data);
-      if (!l->quest) {
-        throw std::runtime_error("challenge mode character template config command sent in non-challenge game");
-      }
       auto leader_c = l->clients.at(l->leader_id);
       if (!leader_c) {
         throw std::logic_error("lobby has no leader");
@@ -3986,8 +3973,7 @@ static void on_DF_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
       if (leader_c != c) {
         throw std::runtime_error("non-leader sent 02DF command");
       }
-      auto vq = l->quest->version(Version::BB_V4, c->language());
-      if (vq->meta.challenge_template_index != static_cast<ssize_t>(cmd.template_index)) {
+      if (l->quest->gmeta.challenge_template_index != static_cast<ssize_t>(cmd.template_index)) {
         throw std::runtime_error("challenge template index in quest metadata does not match index sent by client");
       }
 
@@ -4002,7 +3988,7 @@ static void on_DF_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
           lc->change_bank(lc->bb_character_index);
         }
         lc->create_challenge_overlay(
-            lc->version(), l->quest->meta.challenge_template_index, lc->s->data->level_table(lc->version()));
+            lc->version(), l->quest->gmeta.challenge_template_index, lc->s->data->level_table(lc->version()));
         lc->log.info_f("Created challenge overlay");
         l->assign_inventory_and_bank_item_ids(lc, true);
       }
@@ -4013,12 +3999,9 @@ static void on_DF_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
 
     case 0x03DF: {
       const auto& cmd = check_size_t<C_SetChallengeModeDifficulty_BB_03DF>(msg.data);
-      if (!l->quest) {
-        throw std::runtime_error("challenge mode difficulty config command sent in non-challenge game");
-      }
       Difficulty cmd_difficulty = static_cast<Difficulty>(cmd.difficulty32.load());
-      if (l->quest->meta.challenge_difficulty != cmd_difficulty) {
-        throw std::runtime_error("incorrect difficulty level");
+      if (l->quest->gmeta.challenge_difficulty != cmd_difficulty) {
+        throw std::runtime_error("challenge difficulty level in quest metadata does not match difficulty level sent by client");
       }
       if (l->difficulty != cmd_difficulty) {
         l->difficulty = cmd_difficulty;
@@ -4028,17 +4011,15 @@ static void on_DF_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
       break;
     }
 
-    case 0x04DF: {
+    case 0x04DF:
+      // We ignore the value sent by the client (rather than checking it against the quest metadata) in case of
+      // floating-point imprecision
       check_size_t<C_SetChallengeModeEXPMultiplier_BB_04DF>(msg.data);
-      if (!l->quest) {
-        throw std::runtime_error("challenge mode difficulty config command sent in non-challenge game");
-      }
-      l->challenge_exp_multiplier = (l->quest->meta.challenge_exp_multiplier < 0)
+      l->challenge_exp_multiplier = (l->quest->gmeta.challenge_exp_multiplier < 0)
           ? 1.0
-          : l->quest->meta.challenge_exp_multiplier;
+          : l->quest->gmeta.challenge_exp_multiplier;
       l->log.info_f("(Challenge mode) EXP multiplier set to {:g}", l->challenge_exp_multiplier);
       break;
-    }
 
     case 0x05DF: {
       const auto& cmd = check_size_t<C_SetChallengeRankText_BB_05DF>(msg.data);
@@ -4067,12 +4048,12 @@ static void on_DF_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
           ? p->challenge_records.ep2_online_award_state
           : p->challenge_records.ep1_online_award_state;
       award_state.rank_award_flags |= cmd.rank_bitmask;
+      // TODO: We should validate the item here somehow before allowing the client to create it
       p->add_item(cmd.item, *c->s->data->item_stack_limits(c->version()));
       l->on_item_id_generated_externally(cmd.item.id);
 
       std::string item_desc = c->s->data->describe_item(Version::BB_V4, cmd.item);
-      c->s->events.on_challenge_prize(
-          c->ev_source(), l->episode, cmd.prize_rank, cmd.item, item_desc);
+      c->s->events.on_challenge_prize(c->ev_source(), l->episode, cmd.prize_rank, cmd.item, item_desc);
       l->log.info_f("(Challenge mode) Item awarded to player {}: {}", c->lobby_client_id, item_desc);
       break;
     }
@@ -4827,18 +4808,11 @@ static void on_6F(std::shared_ptr<Client> c, Channel::Message& msg) {
     } catch (const std::out_of_range&) {
       throw std::logic_error("cannot find patch enable quest after it was previously found during login");
     }
-    auto vq = q->version(is_ep3(c->version()) ? Version::GC_V3 : c->version(), Language::ENGLISH);
-    if (!vq) {
+    auto var = q->find_variant(c->version(), Language::ENGLISH);
+    if (!var) {
       throw std::logic_error("cannot find patch enable quest version after it was previously found during login");
     }
-    c->log.info_f("Sending {} version of quest \"{}\"", phosg::name_for_enum(vq->meta.language), vq->meta.name);
-    std::string bin_filename = vq->bin_filename();
-    std::string dat_filename = vq->dat_filename();
-    std::string xb_filename = vq->xb_filename();
-    send_open_quest_file(
-        c, bin_filename, bin_filename, xb_filename, vq->meta.quest_number, QuestFileType::ONLINE, vq->bin_contents);
-    send_open_quest_file(
-        c, dat_filename, dat_filename, xb_filename, vq->meta.quest_number, QuestFileType::ONLINE, vq->dat_contents);
+    send_quest_variant(c, q, *var);
   }
   // Now l is not null
 
@@ -4908,15 +4882,11 @@ static void on_6F(std::shared_ptr<Client> c, Channel::Message& msg) {
       if (!l->quest) {
         throw std::runtime_error("JOINABLE_QUEST_IN_PROGRESS is set, but lobby has no quest");
       }
-      auto vq = l->quest->version(c->version(), c->language());
-      if (!vq) {
+      const auto* var = l->quest->find_variant(c->version(), c->language());
+      if (!var) {
         throw std::runtime_error("JOINABLE_QUEST_IN_PROGRESS is set, but lobby has no quest for client version");
       }
-      std::string bin_filename = vq->bin_filename();
-      std::string dat_filename = vq->dat_filename();
-
-      send_open_quest_file(c, bin_filename, bin_filename, "", vq->meta.quest_number, QuestFileType::ONLINE, vq->bin_contents);
-      send_open_quest_file(c, dat_filename, dat_filename, "", vq->meta.quest_number, QuestFileType::ONLINE, vq->dat_contents);
+      send_quest_variant(c, l->quest, *var);
       c->set_flag(Client::Flag::LOADING_RUNNING_JOINABLE_QUEST);
       c->log.info_f("LOADING_RUNNING_JOINABLE_QUEST flag set");
 
@@ -4965,15 +4935,11 @@ static void on_99(std::shared_ptr<Client> c, Channel::Message& msg) {
     if (!l->quest) {
       throw std::runtime_error("JOINABLE_QUEST_IN_PROGRESS is set, but lobby has no quest");
     }
-    auto vq = l->quest->version(c->version(), c->language());
-    if (!vq) {
+    const auto* var = l->quest->find_variant(c->version(), c->language());
+    if (!var) {
       throw std::runtime_error("JOINABLE_QUEST_IN_PROGRESS is set, but lobby has no quest for client version");
     }
-    std::string bin_filename = vq->bin_filename();
-    std::string dat_filename = vq->dat_filename();
-
-    send_open_quest_file(c, bin_filename, bin_filename, "", vq->meta.quest_number, QuestFileType::ONLINE, vq->bin_contents);
-    send_open_quest_file(c, dat_filename, dat_filename, "", vq->meta.quest_number, QuestFileType::ONLINE, vq->dat_contents);
+    send_quest_variant(c, l->quest, *var);
     c->set_flag(Client::Flag::LOADING_RUNNING_JOINABLE_QUEST);
     c->log.info_f("LOADING_RUNNING_JOINABLE_QUEST flag set");
 

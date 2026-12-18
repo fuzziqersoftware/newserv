@@ -70,8 +70,8 @@ I 53853 2026-10-21 15:26:02 - [Commands] Sending to C-3 @ ipss:N-3:127.0.0.1:624
 0020 | FF FF FF FF FF FF FF FF FF FF FF FF             |
 I 53853 2026-10-21 15:26:02 - [C-3] Sending English version of quest "GC Ep3 USA patch enabler"
 I 53853 2026-10-21 15:26:02 - [Commands] Sending to C-3 @ ipss:N-3:127.0.0.1:62498 (version=GC_EP3 command=44 flag=00)
-0000 | 44 00 3C 00 50 53 4F 2F 71 75 65 73 74 38 38 35 | D < PSO/quest885
-0010 | 33 32 2E 62 69 6E 00 00 00 00 00 00 00 00 00 00 | 32.bin
+0000 | 44 00 3C 00 50 53 4F 2F 47 43 20 45 70 33 20 55 | D < PSO/GC Ep3 U
+0010 | 53 41 20 70 61 74 63 68 20 65 6E 61 62 6C 65 72 | SA patch enabler
 0020 | 00 00 00 00 00 00 00 00 71 75 65 73 74 38 38 35 |         quest885
 0030 | 33 32 2E 62 69 6E 00 00 95 02 00 00             | 32.bin
 I 53853 2026-10-21 15:26:02 - [C-3] Sending quest file chunk quest88532.bin:0
@@ -143,8 +143,8 @@ I 53853 2026-10-21 15:26:02 - [Commands] Sending to C-3 @ ipss:N-3:127.0.0.1:624
 0400 | 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 |
 0410 | 00 00 00 00 95 02 00 00                         |
 I 53853 2026-10-21 15:26:02 - [Commands] Sending to C-3 @ ipss:N-3:127.0.0.1:62498 (version=GC_EP3 command=44 flag=00)
-0000 | 44 00 3C 00 50 53 4F 2F 71 75 65 73 74 38 38 35 | D < PSO/quest885
-0010 | 33 32 2E 64 61 74 00 00 00 00 00 00 00 00 00 00 | 32.dat
+0000 | 44 00 3C 00 50 53 4F 2F 47 43 20 45 70 33 20 55 | D < PSO/GC Ep3 U
+0010 | 53 41 20 70 61 74 63 68 20 65 6E 61 62 6C 65 72 | SA patch enabler
 0020 | 00 00 00 00 00 00 00 00 71 75 65 73 74 38 38 35 |         quest885
 0030 | 33 32 2E 64 61 74 00 00 07 00 00 00             | 32.dat
 I 53853 2026-10-21 15:26:02 - [C-3] Sending quest file chunk quest88532.dat:0
@@ -215,8 +215,6 @@ I 53853 2026-10-21 15:26:02 - [Commands] Sending to C-3 @ ipss:N-3:127.0.0.1:624
 03F0 | 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 |
 0400 | 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 |
 0410 | 00 00 00 00 07 00 00 00                         |
-I 53853 2026-10-21 15:26:02 - [Commands] Sending to C-3 @ ipss:N-3:127.0.0.1:62498 (version=GC_EP3 command=AC flag=00)
-0000 | AC 00 04 00                                     |
 I 53853 2026-10-21 15:26:02 - [Commands] Received from C-3 @ ipss:N-3:127.0.0.1:62498 (version=GC_EP3 command=96 flag=00)
 0000 | 96 00 0C 00 65 06 AF 2D 35 02 00 00             |     e  -5
 I 53853 2026-10-21 15:26:02 - [Commands] Received from C-3 @ ipss:N-3:127.0.0.1:62498 (version=GC_EP3 command=44 flag=00)
@@ -229,6 +227,8 @@ I 53853 2026-10-21 15:26:02 - [Commands] Received from C-3 @ ipss:N-3:127.0.0.1:
 0000 | 44 00 14 00 71 75 65 73 74 38 38 35 33 32 2E 64 | D   quest88532.d
 0010 | 61 74 00 00                                     | at
 I 53853 2026-10-21 15:26:02 - [Commands] Received from C-3 @ ipss:N-3:127.0.0.1:62498 (version=GC_EP3 command=AC flag=00)
+0000 | AC 00 04 00                                     |
+I 53853 2026-10-21 15:26:02 - [Commands] Sending to C-3 @ ipss:N-3:127.0.0.1:62498 (version=GC_EP3 command=AC flag=00)
 0000 | AC 00 04 00                                     |
 I 53853 2026-10-21 15:26:02 - [Commands] Received from C-3 @ ipss:N-3:127.0.0.1:62498 (version=GC_EP3 command=13 flag=00)
 0000 | 13 00 14 00 71 75 65 73 74 38 38 35 33 32 2E 64 |     quest88532.d
@@ -303,8 +303,8 @@ I 53853 2026-10-21 15:26:07 - [Commands] Sending to C-4 @ ipss:N-4:127.0.0.1:625
 0020 | FF FF FF FF FF FF FF FF FF FF FF FF             |
 I 53853 2026-10-21 15:26:07 - [C-4] Sending English version of quest "GC Ep3 EU patch enabler"
 I 53853 2026-10-21 15:26:07 - [Commands] Sending to C-4 @ ipss:N-4:127.0.0.1:62504 (version=GC_EP3 command=44 flag=00)
-0000 | 44 00 3C 00 50 53 4F 2F 71 75 65 73 74 38 38 35 | D < PSO/quest885
-0010 | 33 33 2E 62 69 6E 00 00 00 00 00 00 00 00 00 00 | 33.bin
+0000 | 44 00 3C 00 50 53 4F 2F 47 43 20 45 70 33 20 45 | D < PSO/GC Ep3 E
+0010 | 55 20 70 61 74 63 68 20 65 6E 61 62 6C 65 72 00 | U patch enabler
 0020 | 00 00 00 00 00 00 00 00 71 75 65 73 74 38 38 35 |         quest885
 0030 | 33 33 2E 62 69 6E 00 00 94 02 00 00             | 33.bin
 I 53853 2026-10-21 15:26:07 - [C-4] Sending quest file chunk quest88533.bin:0
@@ -376,8 +376,8 @@ I 53853 2026-10-21 15:26:07 - [Commands] Sending to C-4 @ ipss:N-4:127.0.0.1:625
 0400 | 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 |
 0410 | 00 00 00 00 94 02 00 00                         |
 I 53853 2026-10-21 15:26:07 - [Commands] Sending to C-4 @ ipss:N-4:127.0.0.1:62504 (version=GC_EP3 command=44 flag=00)
-0000 | 44 00 3C 00 50 53 4F 2F 71 75 65 73 74 38 38 35 | D < PSO/quest885
-0010 | 33 33 2E 64 61 74 00 00 00 00 00 00 00 00 00 00 | 33.dat
+0000 | 44 00 3C 00 50 53 4F 2F 47 43 20 45 70 33 20 45 | D < PSO/GC Ep3 E
+0010 | 55 20 70 61 74 63 68 20 65 6E 61 62 6C 65 72 00 | U patch enabler
 0020 | 00 00 00 00 00 00 00 00 71 75 65 73 74 38 38 35 |         quest885
 0030 | 33 33 2E 64 61 74 00 00 07 00 00 00             | 33.dat
 I 53853 2026-10-21 15:26:07 - [C-4] Sending quest file chunk quest88533.dat:0
@@ -448,8 +448,6 @@ I 53853 2026-10-21 15:26:07 - [Commands] Sending to C-4 @ ipss:N-4:127.0.0.1:625
 03F0 | 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 |
 0400 | 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 |
 0410 | 00 00 00 00 07 00 00 00                         |
-I 53853 2026-10-21 15:26:07 - [Commands] Sending to C-4 @ ipss:N-4:127.0.0.1:62504 (version=GC_EP3 command=AC flag=00)
-0000 | AC 00 04 00                                     |
 I 53853 2026-10-21 15:26:07 - [Commands] Received from C-4 @ ipss:N-4:127.0.0.1:62504 (version=GC_EP3 command=96 flag=00)
 0000 | 96 00 0C 00 D5 2A DD 2D 2B 00 00 00             |      * -+
 I 53853 2026-10-21 15:26:07 - [Commands] Received from C-4 @ ipss:N-4:127.0.0.1:62504 (version=GC_EP3 command=44 flag=00)
@@ -462,6 +460,8 @@ I 53853 2026-10-21 15:26:07 - [Commands] Received from C-4 @ ipss:N-4:127.0.0.1:
 0000 | 44 00 14 00 71 75 65 73 74 38 38 35 33 33 2E 64 | D   quest88533.d
 0010 | 61 74 00 00                                     | at
 I 53853 2026-10-21 15:26:07 - [Commands] Received from C-4 @ ipss:N-4:127.0.0.1:62504 (version=GC_EP3 command=AC flag=00)
+0000 | AC 00 04 00                                     |
+I 53853 2026-10-21 15:26:07 - [Commands] Sending to C-4 @ ipss:N-4:127.0.0.1:62504 (version=GC_EP3 command=AC flag=00)
 0000 | AC 00 04 00                                     |
 I 53853 2026-10-21 15:26:07 - [Commands] Received from C-4 @ ipss:N-4:127.0.0.1:62504 (version=GC_EP3 command=13 flag=00)
 0000 | 13 00 14 00 71 75 65 73 74 38 38 35 33 33 2E 64 |     quest88533.d

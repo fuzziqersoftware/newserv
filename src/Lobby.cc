@@ -178,7 +178,7 @@ void Lobby::reset_next_item_ids() {
 
 uint8_t Lobby::area_for_floor(Version version, uint8_t floor) const {
   if (this->quest) {
-    return this->quest->meta.floor_assignments.at(floor).area;
+    return this->quest->gmeta.floor_assignments.at(floor).area;
   }
   auto sdt = this->s->data->set_data_table(version, this->episode, this->mode, this->difficulty);
   return sdt->default_floor_to_area(this->episode).at(floor);
@@ -225,7 +225,7 @@ void Lobby::create_item_creator(Version logic_version) {
       this->difficulty,
       effective_section_id,
       rand_crypt,
-      this->quest ? this->quest->meta.battle_rules : nullptr);
+      this->quest ? this->quest->gmeta.battle_rules : nullptr);
   if (this->s->use_legacy_item_random_behavior) {
     this->item_creator->set_legacy_replay();
   }
@@ -508,7 +508,7 @@ void Lobby::remove_client(std::shared_ptr<Client> c) {
   if (this->quest && (this->battle_phase == BattlePhase::IN_PROGRESS)) {
     auto ev_source = c->ev_source();
     ev_source.lobby_id = this->lobby_id;
-    this->s->events.on_battle_result(ev_source, this->quest->meta.quest_number, 0);
+    this->s->events.on_battle_result(ev_source, this->quest->gmeta.quest_number, 0);
 
     uint8_t battle_teams_present = 0;
     for (const auto& lc : this->iter_clients()) {

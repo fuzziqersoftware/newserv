@@ -29,7 +29,7 @@
 #include "Lobby.hh"
 #include "MagMetadataTable.hh"
 #include "Menu.hh"
-#include "Quest.hh"
+#include "QuestIndex.hh"
 #include "ShopRandomSets.hh"
 #include "TeamIndex.hh"
 #include "TekkerAdjustmentSet.hh"

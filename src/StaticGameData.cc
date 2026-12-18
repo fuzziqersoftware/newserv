@@ -43,13 +43,13 @@ const char* token_name_for_episode(Episode ep) {
 
 template <>
 Episode phosg::enum_for_name<Episode>(const std::string& name) {
-  if ((name == "Episode1") || (name == "Episode 1") || (name == "Ep1") || (name == "ep1")) {
+  if ((name == "Episode1") || (name == "Episode 1") || (name == "Ep1") || (name == "ep1") || (name == "1")) {
     return Episode::EP1;
-  } else if ((name == "Episode2") || (name == "Episode 2") || (name == "Ep2") || (name == "ep2")) {
+  } else if ((name == "Episode2") || (name == "Episode 2") || (name == "Ep2") || (name == "ep2") || (name == "2")) {
     return Episode::EP2;
-  } else if ((name == "Episode3") || (name == "Episode 3") || (name == "Ep3") || (name == "ep3")) {
+  } else if ((name == "Episode3") || (name == "Episode 3") || (name == "Ep3") || (name == "ep3") || (name == "3")) {
     return Episode::EP3;
-  } else if ((name == "Episode4") || (name == "Episode 4") || (name == "Ep4") || (name == "ep4")) {
+  } else if ((name == "Episode4") || (name == "Episode 4") || (name == "Ep4") || (name == "ep4") || (name == "4")) {
     return Episode::EP4;
   }
   throw std::runtime_error("unknown episode");
@@ -97,6 +97,22 @@ const char* phosg::name_for_enum<GameMode>(GameMode mode) {
       return "Solo";
     default:
       return "Unknown mode";
+  }
+}
+
+template <>
+GameMode phosg::enum_for_name<GameMode>(const std::string& name) {
+  std::string lower_name = phosg::tolower(name);
+  if ((lower_name == "n") || (lower_name == "nml") || (lower_name == "normal")) {
+    return GameMode::NORMAL;
+  } else if ((lower_name == "b") || (lower_name == "btl") || (lower_name == "battle")) {
+    return GameMode::BATTLE;
+  } else if ((lower_name == "c") || (lower_name == "chl") || (lower_name == "challenge")) {
+    return GameMode::CHALLENGE;
+  } else if ((lower_name == "s") || (lower_name == "solo")) {
+    return GameMode::SOLO;
+  } else {
+    throw std::runtime_error("Invalid game mode name");
   }
 }
 
@@ -395,7 +411,7 @@ Difficulty phosg::enum_for_name<Difficulty>(const std::string& name) {
     return Difficulty::NORMAL;
   } else if ((lower_name == "h") || (lower_name == "hard")) {
     return Difficulty::HARD;
-  } else if ((lower_name == "vh") || (lower_name == "vhard") || (lower_name == "veryhard") || (lower_name == "very hard") || (lower_name == "very-hard")) {
+  } else if ((lower_name == "v") || (lower_name == "vh") || (lower_name == "vhard") || (lower_name == "veryhard") || (lower_name == "very hard") || (lower_name == "very-hard")) {
     return Difficulty::VERY_HARD;
   } else if ((lower_name == "u") || (lower_name == "ult") || (lower_name == "ultimate")) {
     return Difficulty::ULTIMATE;

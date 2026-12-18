@@ -1238,11 +1238,11 @@ std::vector<QuestOpcodeIndex::OpcodeDefinition> QuestOpcodeIndex::create_default
   add_opcode(0xDF, {"npc_param", "npc_param_V3"},
       {Arg(T::REG_SET_FIXED, npc_param_args), i32_template_index}, F_V3_V4 | F_ARGS);
 
-  // TODO(DX): Document this. It enables a flag that affects some logic in TBoss1Dragon::update. The flag is disabled
-  // when the Dragon's boss arena unloads, but not when it loads, so it can be set when the player is in a different
-  // area. It appears the flag is not cleared if the player never enters the Dragon arena, so it seems the only
-  // advisable place to use this would be immediately after the player enters the Dragon arena.
-  add_opcode(0xE0, {"pad_dragon"}, {}, F_V1_V4);
+  // Enables manual control of the Dragon, but not in the same way the control_dragon opcode does. This opcode only
+  // enables controller 2 (on DC), or controller 3 (on GC/Xbox) to control the Dragon without affecting the player's
+  // control of their character. Notably, release_dragon does not disable this mode; the only way this can be disabled
+  // is by unloading the Dragon arena and warping to a different area.
+  add_opcode(0xE0, {"control_dragon_static", "pad_dragon"}, {}, F_V1_V4);
 
   // Disables access to a floor via the Pioneer 2 Ragol warp. This is the logical opposite of set_mainwarp.
   add_opcode(0xE1, {"clear_mainwarp"}, {i32_floor}, F_V1_V4 | F_ARGS);
@@ -1433,7 +1433,7 @@ std::vector<QuestOpcodeIndex::OpcodeDefinition> QuestOpcodeIndex::create_default
   add_opcode(0xF81E, {"ba_set_meseta_drop_mode", "ba_set_meseta"}, {Arg(T::I32, "meseta_mode")}, F_V2_V4 | F_ARGS);
 
   // Sets the challenge mode stage number
-  add_opcode(0xF820, {"cmode_stage"}, {Arg(T::I32, "stage_numbe")}, F_V2_V4 | F_ARGS);
+  add_opcode(0xF820, {"cmode_stage"}, {Arg(T::I32, "stage_number")}, F_V2_V4 | F_ARGS);
 
   // Registers [3] through [8] specify first 6 bytes of an ItemData. This opcode consumes an item ID, but does nothing
   // else.
@@ -1921,7 +1921,7 @@ std::vector<QuestOpcodeIndex::OpcodeDefinition> QuestOpcodeIndex::create_default
   // Returns the local player's battle mode records. The values returned are the first 7 fields of the
   // PlayerRecordsBattle structure (see PlayerSubordinates.hh).
   std::vector<const char*> get_ba_record_args{
-      "times_first", "times_second", "times_third", "times_fourth", "disconnects", "unknown_a5", "unknown_a6"};
+      "times_first", "times_second", "times_third", "times_fourth", "disconnects", "unknown_a1_0", "unknown_a1_1"};
   add_opcode(0xF8AB, {"get_ba_record"}, {Arg(T::REG_SET_FIXED, get_ba_record_args)}, F_V2_V4);
 
   // Returns the current player's challenge mode rank. Reads from the state corresponding to the current game mode
@@ -2539,9 +2539,10 @@ std::vector<QuestOpcodeIndex::OpcodeDefinition> QuestOpcodeIndex::create_default
   add_opcode(0xF94D, {"give_or_take_card", "is_there_cardbattle?"},
       {Arg(T::REG_SET_FIXED, {"card_id", "action"})}, F_GC_EP3);
 
-  // TODO(DX): Related to voice chat, but functionality is unknown. A value is read from the specified player's
-  // TVoiceChatClient object and (!!value) is placed in dest_reg. This value is set by the 6xB3 command.
-  add_opcode(0xF94D, {"unknown_F94D"}, {i32_client_id, w_dest_reg}, F_XB_V3 | F_ARGS);
+  // Returns 1 if the specified player is speaking recently. More specifically:
+  // - For remote players, returns 1 if any audio data has been received from that player via 6xB3 within 30 frames
+  // - For the local player, returns 1 if any audio has been sent within the past second
+  add_opcode(0xF94D, {"player_is_speaking"}, {i32_client_id, w_dest_reg}, F_XB_V3 | F_ARGS);
 
   // These opcodes all do nothing on BB. F94D is presumably the voice chat opcode from Xbox, which was removed, but
   // it's not clear what the other two might have originally been.
@@ -2656,7 +2657,7 @@ std::vector<QuestOpcodeIndex::OpcodeDefinition> QuestOpcodeIndex::create_default
   // see the 6xDE description in CommandFormats.hh for more information.
   std::vector<Arg> bb_exchange_slt_args{
       Arg(T::I32, "index"),
-      Arg(T::I32, "unknown_a1"),
+      Arg(T::I32, "start_reg_num"),
       l16_success_fn, // Label to call on success
       l16_failure_fn}; // Label to call on failure
   add_opcode(0xF95C, {"bb_exchange_slt", "BB_exchange_SLT"}, bb_exchange_slt_args, F_V4 | F_ARGS);
@@ -2710,7 +2711,7 @@ void check_default_quest_opcode_definitions() {
   }
 }
 
-CreateItemMaskEntry::CreateItemMaskEntry(const QuestMetadata::CreateItemMask& mask) {
+CreateItemMaskEntry::CreateItemMaskEntry(const QuestGlobalMetadata::CreateItemMask& mask) {
   for (size_t z = 0; z < 12; z++) {
     auto& r = mask.data1_ranges[z];
     if (r.min == r.max) {
@@ -2724,10 +2725,10 @@ CreateItemMaskEntry::CreateItemMaskEntry(const QuestMetadata::CreateItemMask& ma
   this->present = this->is_valid();
 }
 
-CreateItemMaskEntry::operator QuestMetadata::CreateItemMask() const {
-  using Range = QuestMetadata::CreateItemMask::Range;
+CreateItemMaskEntry::operator QuestGlobalMetadata::CreateItemMask() const {
+  using Range = QuestGlobalMetadata::CreateItemMask::Range;
 
-  QuestMetadata::CreateItemMask ret;
+  QuestGlobalMetadata::CreateItemMask ret;
   for (size_t z = 0; z < 12; z++) {
     int32_t v = this->data1_fields[z];
 
@@ -2772,67 +2773,61 @@ std::string disassemble_quest_script(
 
   // Phase 0: Parse the header and generate the metadata section
 
-  QuestMetadata meta;
-  populate_quest_metadata_from_script(opcode_index, meta, bin_data, bin_size, version, language);
+  QuestGlobalMetadata gmeta;
+  QuestVariantMetadata vmeta;
+  populate_quest_metadata_from_script(opcode_index, gmeta, vmeta, bin_data, bin_size, -1, version, language);
   if (version != Version::DC_NTE) {
-    lines.emplace_back(std::format(".quest_num {}", meta.quest_number));
+    lines.emplace_back(std::format(".quest_num {}", gmeta.quest_number));
   }
-  lines.emplace_back(".name " + escape_string(meta.name));
+  lines.emplace_back(".name " + escape_string(vmeta.name));
   if (version != Version::DC_NTE) {
-    lines.emplace_back(std::format(".short_desc {}", escape_string(meta.short_description)));
-    lines.emplace_back(std::format(".long_desc {}", escape_string(meta.long_description)));
+    lines.emplace_back(std::format(".short_desc {}", escape_string(vmeta.short_description)));
+    lines.emplace_back(std::format(".long_desc {}", escape_string(vmeta.long_description)));
   }
   if (!is_v1_or_v2(version) || (version == Version::GC_NTE)) {
-    lines.emplace_back(std::format(".episode {}", token_name_for_episode(meta.episode)));
-    if (meta.header_episode >= 0) {
-      lines.emplace_back(std::format(".header_episode 0x{:02X}", meta.header_episode));
-    }
+    lines.emplace_back(std::format(".episode {}", token_name_for_episode(gmeta.episode)));
   }
-  lines.emplace_back(std::format(".language {}", char_for_language(meta.language)));
-  if (!is_pre_v1(version) && !is_v4(version) && (meta.header_language >= 0) && (static_cast<uint8_t>(meta.language) != meta.header_language)) {
-    lines.emplace_back(std::format(".header_language 0x{:02X}", meta.header_language));
+  lines.emplace_back(std::format(".language {}", char_for_language(vmeta.language)));
+  if (!is_pre_v1(version)) {
+    lines.emplace_back(std::format(".download_type 0x{:02X}", gmeta.download_type));
   }
   if (is_v4(version)) {
-    lines.emplace_back(std::format(".max_players {}", meta.max_players));
-    if (meta.joinable) {
+    lines.emplace_back(std::format(".max_players {}", gmeta.max_players));
+    if (gmeta.joinable) {
       lines.emplace_back(".joinable");
     }
-    for (uint16_t flag : meta.solo_unlock_flags) {
+    for (uint16_t flag : gmeta.solo_unlock_flags) {
       lines.emplace_back(std::format(".solo_unlock_flag 0x{:04X}", flag));
     }
-    for (const auto& mask : meta.create_item_mask_entries) {
+    for (const auto& mask : gmeta.create_item_mask_entries) {
       lines.emplace_back(std::format(".allow_create_item {}", mask.str()));
     }
   }
-  lines.emplace_back(std::format(".header_unknown_a1 0x{:04X}", meta.header_unknown_a1));
-  lines.emplace_back(std::format(".header_unknown_a2 0x{:04X}", meta.header_unknown_a2));
-  if (!is_pre_v1(version) && !is_v4(version)) {
-    lines.emplace_back(std::format(".header_unknown_a3 0x{:02X}", meta.header_unknown_a3));
-  }
+  lines.emplace_back(std::format(".header_unknown_a1 0x{:04X}", vmeta.header_unknown_a1));
+  lines.emplace_back(std::format(".header_unknown_a2 0x{:04X}", vmeta.header_unknown_a2));
   if (is_v4(version)) {
-    lines.emplace_back(std::format(".header_unknown_a4 0x{:02X}", meta.header_unknown_a4));
-    lines.emplace_back(std::format(".header_unknown_a5 0x{:08X}", meta.header_unknown_a5));
-    lines.emplace_back(std::format(".header_unknown_a6 0x{:04X}", meta.header_unknown_a6));
+    lines.emplace_back(std::format(".header_unknown_a4 0x{:02X}", vmeta.header_unknown_a4));
+    lines.emplace_back(std::format(".header_unknown_a5 0x{:08X}", vmeta.header_unknown_a5));
   }
   lines.emplace_back();
 
   // Phase 1: Parse label table
 
   phosg::StringReader text_r, label_table_r, extra_r;
-  if (meta.label_table_offset >= meta.total_size) {
+  if (vmeta.label_table_offset >= vmeta.total_size) {
     throw std::runtime_error("label table is beyond end of file");
   }
-  if (meta.text_offset >= meta.total_size) {
+  if (vmeta.text_offset >= vmeta.total_size) {
     throw std::runtime_error("text is beyond end of file");
   }
-  if (meta.text_offset < meta.label_table_offset) {
-    text_r = r.sub(meta.text_offset, meta.label_table_offset - meta.text_offset);
-    label_table_r = r.sub(meta.label_table_offset, meta.total_size - meta.label_table_offset);
+  if (vmeta.text_offset < vmeta.label_table_offset) {
+    text_r = r.sub(vmeta.text_offset, vmeta.label_table_offset - vmeta.text_offset);
+    label_table_r = r.sub(vmeta.label_table_offset, vmeta.total_size - vmeta.label_table_offset);
   } else {
-    label_table_r = r.sub(meta.label_table_offset, meta.text_offset - meta.label_table_offset);
-    text_r = r.sub(meta.text_offset, meta.total_size - meta.text_offset);
+    label_table_r = r.sub(vmeta.label_table_offset, vmeta.text_offset - vmeta.label_table_offset);
+    text_r = r.sub(vmeta.text_offset, vmeta.total_size - vmeta.text_offset);
   }
-  extra_r = r.sub(meta.total_size);
+  extra_r = r.sub(vmeta.total_size);
 
   struct Label {
     struct ObjectSetRef {
@@ -2954,7 +2949,7 @@ std::string disassemble_quest_script(
         }
       }
       if (fs.enemy_sets) {
-        uint8_t area = meta.floor_assignments.at(floor).area;
+        uint8_t area = gmeta.floor_assignments.at(floor).area;
         for (size_t z = 0; z < fs.enemy_set_count; z++) {
           // Only NPCs use script labels; no other enemies do
           const auto& ene_set = fs.enemy_sets[z];
@@ -3752,7 +3747,7 @@ std::string disassemble_quest_script(
           "// Warning: 0x{:X} bytes of extra data after quest contents; ignoring it", extra_r.size()));
     } else {
       lines.emplace_back("// Warning: Extra data after quest contents");
-      lines.emplace_back(format_and_indent_data(extra_r.getv(extra_r.size()), extra_r.size(), meta.total_size));
+      lines.emplace_back(format_and_indent_data(extra_r.getv(extra_r.size()), extra_r.size(), vmeta.total_size));
     }
     lines.emplace_back();
   }
@@ -4063,9 +4058,8 @@ AssembledQuestScript assemble_quest_script(
 
   static const std::unordered_set<std::string> metadata_directive_names{
       ".include", ".version", ".name", ".short_desc", ".long_desc", ".allow_create_item", ".solo_unlock_flag",
-      ".quest_num", ".language", ".episode", ".max_players", ".joinable", ".header_language", ".header_episode",
-      ".header_unknown_a1", ".header_unknown_a2", ".header_unknown_a3", ".header_unknown_a4", ".header_unknown_a5",
-      ".header_unknown_a6"};
+      ".quest_num", ".language", ".download_type", ".episode", ".max_players", ".joinable", ".header_unknown_a1",
+      ".header_unknown_a2", ".header_unknown_a4", ".header_unknown_a5"};
 
   AssembledQuestScript ret;
   for (const auto& line : lines) {
@@ -4079,67 +4073,64 @@ AssembledQuestScript assemble_quest_script(
         } else if (line.text.starts_with(".version ")) {
           std::string name = line.text.substr(9);
           phosg::strip_leading_whitespace(name);
-          ret.meta.version = phosg::enum_for_name<Version>(name);
-          if ((ret.meta.episode == Episode::NONE) && is_v1_or_v2(ret.meta.version) && (ret.meta.version != Version::GC_NTE)) {
-            ret.meta.episode = Episode::EP1;
+          ret.vmeta.version = phosg::enum_for_name<Version>(name);
+          if ((ret.gmeta.episode == Episode::NONE) &&
+              is_v1_or_v2(ret.vmeta.version) && (ret.vmeta.version != Version::GC_NTE)) {
+            ret.gmeta.episode = Episode::EP1;
           }
         } else if (line.text.starts_with(".name ")) {
-          ret.meta.name = phosg::parse_data_string(line.text.substr(6));
+          ret.vmeta.name = phosg::parse_data_string(line.text.substr(6));
         } else if (line.text.starts_with(".short_desc ")) {
-          ret.meta.short_description = phosg::parse_data_string(line.text.substr(12));
+          ret.vmeta.short_description = phosg::parse_data_string(line.text.substr(12));
         } else if (line.text.starts_with(".long_desc ")) {
-          ret.meta.long_description = phosg::parse_data_string(line.text.substr(11));
+          ret.vmeta.long_description = phosg::parse_data_string(line.text.substr(11));
         } else if (line.text.starts_with(".allow_create_item ")) {
-          if (ret.meta.create_item_mask_entries.size() >= 0x40) {
+          if (ret.gmeta.create_item_mask_entries.size() >= 0x40) {
             throw std::runtime_error("too many .allow_create_item directives; at most 64 are allowed");
           }
-          ret.meta.create_item_mask_entries.emplace_back(line.text.substr(19));
+          ret.gmeta.create_item_mask_entries.emplace_back(line.text.substr(19));
         } else if (line.text.starts_with(".solo_unlock_flag ")) {
-          if (ret.meta.solo_unlock_flags.size() >= 8) {
+          if (ret.gmeta.solo_unlock_flags.size() >= 8) {
             throw std::runtime_error("too many .solo_unlock_flag directives; at most 8 are allowed");
           }
-          ret.meta.solo_unlock_flags.emplace_back(stoul(line.text.substr(18), nullptr, 0));
+          ret.gmeta.solo_unlock_flags.emplace_back(stoul(line.text.substr(18), nullptr, 0));
         } else if (line.text.starts_with(".quest_num ")) {
-          ret.meta.quest_number = stoul(line.text.substr(11), nullptr, 0);
+          ret.gmeta.quest_number = stoul(line.text.substr(11), nullptr, 0);
         } else if (line.text.starts_with(".language ")) {
           auto code = line.text.substr(10);
           if (code.size() != 1) {
             throw std::runtime_error(".language directive argument is invalid");
           }
-          ret.meta.language = language_for_char(code[0]);
+          ret.vmeta.language = language_for_char(code[0]);
+        } else if (line.text.starts_with(".download_type ")) {
+          ret.gmeta.download_type = stoul(line.text.substr(15), nullptr, 0);
         } else if (line.text.starts_with(".episode ")) {
-          ret.meta.episode = phosg::enum_for_name<Episode>(line.text.substr(9));
+          ret.gmeta.episode = phosg::enum_for_name<Episode>(line.text.substr(9));
         } else if (line.text.starts_with(".max_players ")) {
-          ret.meta.max_players = stoul(line.text.substr(12), nullptr, 0);
+          ret.gmeta.max_players = stoul(line.text.substr(12), nullptr, 0);
         } else if (line.text.starts_with(".joinable")) {
-          ret.meta.joinable = true;
-        } else if (line.text.starts_with(".header_language ")) {
-          ret.meta.header_language = stoul(line.text.substr(17), nullptr, 0);
-        } else if (line.text.starts_with(".header_episode ")) {
-          ret.meta.header_episode = stoul(line.text.substr(16), nullptr, 0);
+          ret.gmeta.joinable = true;
         } else if (line.text.starts_with(".header_unknown_a1 ")) {
-          ret.meta.header_unknown_a1 = stoul(line.text.substr(19), nullptr, 0);
+          ret.vmeta.header_unknown_a1 = stoul(line.text.substr(19), nullptr, 0);
         } else if (line.text.starts_with(".header_unknown_a2 ")) {
-          ret.meta.header_unknown_a2 = stoul(line.text.substr(19), nullptr, 0);
-        } else if (line.text.starts_with(".header_unknown_a3 ")) {
-          ret.meta.header_unknown_a3 = stoul(line.text.substr(19), nullptr, 0);
+          ret.vmeta.header_unknown_a2 = stoul(line.text.substr(19), nullptr, 0);
         } else if (line.text.starts_with(".header_unknown_a4 ")) {
-          ret.meta.header_unknown_a4 = stoul(line.text.substr(19), nullptr, 0);
+          ret.vmeta.header_unknown_a4 = stoul(line.text.substr(19), nullptr, 0);
         } else if (line.text.starts_with(".header_unknown_a5 ")) {
-          ret.meta.header_unknown_a5 = stoul(line.text.substr(19), nullptr, 0);
-        } else if (line.text.starts_with(".header_unknown_a6 ")) {
-          ret.meta.header_unknown_a6 = stoul(line.text.substr(19), nullptr, 0);
+          ret.vmeta.header_unknown_a5 = stoul(line.text.substr(19), nullptr, 0);
         }
       }
     });
   }
-  if (ret.meta.version == Version::PC_PATCH || ret.meta.version == Version::BB_PATCH || ret.meta.version == Version::UNKNOWN) {
+  if ((ret.vmeta.version == Version::PC_PATCH) ||
+      (ret.vmeta.version == Version::BB_PATCH) ||
+      (ret.vmeta.version == Version::UNKNOWN)) {
     throw std::runtime_error(".version directive is missing or invalid");
   }
-  if (ret.meta.quest_number == 0xFFFFFFFF) {
+  if (ret.gmeta.quest_number < 0) {
     throw std::runtime_error(".quest_num directive is missing or invalid");
   }
-  if (ret.meta.name.empty()) {
+  if (ret.vmeta.name.empty()) {
     throw std::runtime_error(".name directive is missing or invalid");
   }
 
@@ -4297,8 +4288,8 @@ AssembledQuestScript assemble_quest_script(
     throw std::runtime_error(std::format("data not found for native include: ", filename));
   };
 
-  bool version_has_args = F_HAS_ARGS & v_flag(ret.meta.version);
-  const auto& opcodes = opcode_index.by_name_for_version(ret.meta.version);
+  bool version_has_args = F_HAS_ARGS & v_flag(ret.vmeta.version);
+  const auto& opcodes = opcode_index.by_name_for_version(ret.vmeta.version);
   phosg::StringWriter code_w;
   std::vector<size_t> bb_map_designate_args_offsets;
   for (const auto& line : lines) {
@@ -4330,11 +4321,11 @@ AssembledQuestScript assemble_quest_script(
           code_w.write(phosg::parse_data_string(args));
         } else if (directive == ".cstr") {
           std::string data = phosg::parse_data_string(args);
-          if (uses_utf16(ret.meta.version)) {
+          if (uses_utf16(ret.vmeta.version)) {
             code_w.write(tt_utf8_to_utf16(data));
             code_w.put_u16l(0);
           } else {
-            code_w.write((ret.meta.language == Language::JAPANESE) ? tt_utf8_to_sega_sjis(data) : tt_utf8_to_8859(data));
+            code_w.write((ret.vmeta.language == Language::JAPANESE) ? tt_utf8_to_sega_sjis(data) : tt_utf8_to_8859(data));
             code_w.put_u8(0);
           }
         } else if (directive == ".zero") {
@@ -4372,11 +4363,11 @@ AssembledQuestScript assemble_quest_script(
             }
           }
           std::string code;
-          if (is_ppc(ret.meta.version)) {
+          if (is_ppc(ret.vmeta.version)) {
             code = std::move(ResourceDASM::PPC32Emulator::assemble(*effective_text).code);
-          } else if (is_x86(ret.meta.version)) {
+          } else if (is_x86(ret.vmeta.version)) {
             code = std::move(ResourceDASM::X86Emulator::assemble(*effective_text).code);
-          } else if (is_sh4(ret.meta.version)) {
+          } else if (is_sh4(ret.vmeta.version)) {
             code = std::move(ResourceDASM::SH4Emulator::assemble(*effective_text).code);
           } else {
             throw std::runtime_error("Unknown architecture");
@@ -4447,7 +4438,7 @@ AssembledQuestScript assemble_quest_script(
 
           try {
             auto add_cstr = [&](std::string_view text, bool bin) -> void {
-              switch (ret.meta.version) {
+              switch (ret.vmeta.version) {
                 case Version::DC_NTE:
                   code_w.write(bin ? text : tt_utf8_to_sega_sjis(text));
                   code_w.put_u8(0);
@@ -4460,7 +4451,7 @@ AssembledQuestScript assemble_quest_script(
                 case Version::GC_EP3_NTE:
                 case Version::GC_EP3:
                 case Version::XB_V3:
-                  code_w.write(bin ? text : ((ret.meta.language == Language::JAPANESE) ? tt_utf8_to_sega_sjis(text) : tt_utf8_to_8859(text)));
+                  code_w.write(bin ? text : ((ret.vmeta.language == Language::JAPANESE) ? tt_utf8_to_sega_sjis(text) : tt_utf8_to_8859(text)));
                   code_w.put_u8(0);
                   break;
                 case Version::PC_NTE:
@@ -4690,7 +4681,7 @@ AssembledQuestScript assemble_quest_script(
   }
 
   // Allow label table to be misaligned on x86 architectures in non-strict mode (some official quests do this)
-  if (strict || !is_x86(ret.meta.version)) {
+  if (strict || !is_x86(ret.vmeta.version)) {
     while (code_w.size() & 3) {
       code_w.put_u8(0);
     }
@@ -4733,42 +4724,42 @@ AssembledQuestScript assemble_quest_script(
 
   // Generate header
   auto set_basic_header_fields = [&]<typename HeaderT>(HeaderT& header) -> void {
-    ret.meta.text_offset = sizeof(header);
-    ret.meta.label_table_offset = ret.meta.text_offset + code_w.size();
-    ret.meta.total_size = ret.meta.label_table_offset + label_table.size() * sizeof(label_table[0]);
-    header.text_offset = ret.meta.text_offset;
-    header.label_table_offset = ret.meta.label_table_offset;
-    header.size = ret.meta.total_size;
-    header.unknown_a1 = ret.meta.header_unknown_a1;
-    header.unknown_a2 = ret.meta.header_unknown_a2;
+    ret.vmeta.text_offset = sizeof(header);
+    ret.vmeta.label_table_offset = ret.vmeta.text_offset + code_w.size();
+    ret.vmeta.total_size = ret.vmeta.label_table_offset + label_table.size() * sizeof(label_table[0]);
+    header.text_offset = ret.vmeta.text_offset;
+    header.label_table_offset = ret.vmeta.label_table_offset;
+    header.size = ret.vmeta.total_size;
+    header.unknown_a1 = ret.vmeta.header_unknown_a1;
+    header.unknown_a2 = ret.vmeta.header_unknown_a2;
   };
   phosg::StringWriter w;
-  switch (ret.meta.version) {
+  switch (ret.vmeta.version) {
     case Version::DC_NTE: {
       PSOQuestHeaderDCNTE header;
       set_basic_header_fields(header);
-      header.name.encode(ret.meta.name, Language::JAPANESE);
+      header.name.encode(ret.vmeta.name, Language::JAPANESE);
       w.put(header);
       break;
     }
     case Version::DC_11_2000: {
       PSOQuestHeaderDC112000 header;
       set_basic_header_fields(header);
-      header.name.encode(ret.meta.name, ret.meta.language);
-      header.short_description.encode(ret.meta.short_description, ret.meta.language);
-      header.long_description.encode(ret.meta.long_description, ret.meta.language);
+      header.name.encode(ret.vmeta.name, ret.vmeta.language);
+      header.short_description.encode(ret.vmeta.short_description, ret.vmeta.language);
+      header.long_description.encode(ret.vmeta.long_description, ret.vmeta.language);
       break;
     }
     case Version::DC_V1:
     case Version::DC_V2: {
       PSOQuestHeaderDC header;
       set_basic_header_fields(header);
-      header.language = (ret.meta.header_language >= 0) ? static_cast<Language>(ret.meta.header_language) : ret.meta.language;
-      header.unknown_a3 = ret.meta.header_unknown_a3;
-      header.quest_number = ret.meta.quest_number;
-      header.name.encode(ret.meta.name, ret.meta.language);
-      header.short_description.encode(ret.meta.short_description, ret.meta.language);
-      header.long_description.encode(ret.meta.long_description, ret.meta.language);
+      header.language = ret.vmeta.language;
+      header.download_type = ret.gmeta.download_type;
+      header.quest_number = ret.gmeta.quest_number;
+      header.name.encode(ret.vmeta.name, ret.vmeta.language);
+      header.short_description.encode(ret.vmeta.short_description, ret.vmeta.language);
+      header.long_description.encode(ret.vmeta.long_description, ret.vmeta.language);
       w.put(header);
       break;
     }
@@ -4776,12 +4767,12 @@ AssembledQuestScript assemble_quest_script(
     case Version::PC_V2: {
       PSOQuestHeaderPC header;
       set_basic_header_fields(header);
-      header.language = (ret.meta.header_language >= 0) ? static_cast<Language>(ret.meta.header_language) : ret.meta.language;
-      header.unknown_a3 = ret.meta.header_unknown_a3;
-      header.quest_number = ret.meta.quest_number;
-      header.name.encode(ret.meta.name, ret.meta.language);
-      header.short_description.encode(ret.meta.short_description, ret.meta.language);
-      header.long_description.encode(ret.meta.long_description, ret.meta.language);
+      header.language = ret.vmeta.language;
+      header.download_type = ret.gmeta.download_type;
+      header.quest_number = ret.gmeta.quest_number;
+      header.name.encode(ret.vmeta.name, ret.vmeta.language);
+      header.short_description.encode(ret.vmeta.short_description, ret.vmeta.language);
+      header.long_description.encode(ret.vmeta.long_description, ret.vmeta.language);
       w.put(header);
       break;
     }
@@ -4792,39 +4783,38 @@ AssembledQuestScript assemble_quest_script(
     case Version::XB_V3: {
       PSOQuestHeaderV3 header;
       set_basic_header_fields(header);
-      header.language = (ret.meta.header_language >= 0) ? static_cast<Language>(ret.meta.header_language) : ret.meta.language;
-      header.unknown_a3 = ret.meta.header_unknown_a3;
-      header.quest_number = ret.meta.quest_number;
-      header.name.encode(ret.meta.name, ret.meta.language);
-      header.short_description.encode(ret.meta.short_description, ret.meta.language);
-      header.long_description.encode(ret.meta.long_description, ret.meta.language);
+      header.language = ret.vmeta.language;
+      header.download_type = ret.gmeta.download_type;
+      header.quest_number = ret.gmeta.quest_number;
+      header.name.encode(ret.vmeta.name, ret.vmeta.language);
+      header.short_description.encode(ret.vmeta.short_description, ret.vmeta.language);
+      header.long_description.encode(ret.vmeta.long_description, ret.vmeta.language);
       w.put(header);
       break;
     }
     case Version::BB_V4: {
       PSOQuestHeaderBB header;
       set_basic_header_fields(header);
-      header.quest_number = ret.meta.quest_number;
-      header.unknown_a6 = ret.meta.header_unknown_a6;
-      if (ret.meta.header_episode >= 0) {
-        header.episode = ret.meta.header_episode;
-      } else if (ret.meta.episode == Episode::EP4) {
+      header.quest_number = ret.gmeta.quest_number;
+      header.language = ret.vmeta.language;
+      header.download_type = ret.gmeta.download_type;
+      if (ret.gmeta.episode == Episode::EP4) {
         header.episode = 2;
-      } else if (ret.meta.episode == Episode::EP2) {
+      } else if (ret.gmeta.episode == Episode::EP2) {
         header.episode = 1;
       } else {
         header.episode = 0;
       }
-      header.max_players = ret.meta.max_players;
-      header.joinable = ret.meta.joinable ? 1 : 0;
-      header.unknown_a4 = ret.meta.header_unknown_a4;
-      header.name.encode(ret.meta.name, ret.meta.language);
-      header.short_description.encode(ret.meta.short_description, ret.meta.language);
-      header.long_description.encode(ret.meta.long_description, ret.meta.language);
-      header.unknown_a5 = ret.meta.header_unknown_a5;
+      header.max_players = ret.gmeta.max_players;
+      header.joinable = ret.gmeta.joinable ? 1 : 0;
+      header.unknown_a4 = ret.vmeta.header_unknown_a4;
+      header.name.encode(ret.vmeta.name, ret.vmeta.language);
+      header.short_description.encode(ret.vmeta.short_description, ret.vmeta.language);
+      header.long_description.encode(ret.vmeta.long_description, ret.vmeta.language);
+      header.unknown_a5 = ret.vmeta.header_unknown_a5;
       header.solo_unlock_flags.clear(0xFFFF);
-      for (size_t z = 0; z < ret.meta.solo_unlock_flags.size(); z++) {
-        header.solo_unlock_flags[z] = ret.meta.solo_unlock_flags[z];
+      for (size_t z = 0; z < ret.gmeta.solo_unlock_flags.size(); z++) {
+        header.solo_unlock_flags[z] = ret.gmeta.solo_unlock_flags[z];
       }
       phosg::StringReader code_r(code_w.str());
       for (size_t z = 0; z < bb_map_designate_args_offsets.size(); z++) {
@@ -4837,8 +4827,8 @@ AssembledQuestScript assemble_quest_script(
         fa.entities_var = code_r.get_u8();
         fa.unused.clear(0);
       }
-      for (size_t z = 0; z < ret.meta.create_item_mask_entries.size(); z++) {
-        header.create_item_mask_entries[z] = ret.meta.create_item_mask_entries[z];
+      for (size_t z = 0; z < ret.gmeta.create_item_mask_entries.size(); z++) {
+        header.create_item_mask_entries[z] = ret.gmeta.create_item_mask_entries[z];
       }
       w.put(header);
       break;
@@ -4850,95 +4840,107 @@ AssembledQuestScript assemble_quest_script(
   w.write(label_table.data(), label_table.size() * sizeof(label_table[0]));
   ret.data = std::move(w.str());
 
+  // Populate any metadata that wasn't populated during assembly from the compiled script
+  populate_quest_metadata_from_script(
+      opcode_index,
+      ret.gmeta,
+      ret.vmeta,
+      ret.data.data(),
+      ret.data.size(),
+      ret.gmeta.quest_number,
+      ret.vmeta.version,
+      ret.vmeta.language);
+
   return ret;
 }
 
 void populate_quest_metadata_from_script(
     const QuestOpcodeIndex& opcode_index,
-    QuestMetadata& meta,
+    QuestGlobalMetadata& gmeta,
+    QuestVariantMetadata& vmeta,
     const void* data,
     size_t size,
+    int64_t quest_number,
     Version version,
     Language language) {
-  meta.version = version;
-  meta.language = language;
+  gmeta.quest_number = quest_number;
+  vmeta.version = version;
+  vmeta.language = language;
 
   phosg::StringReader r(data, size);
-  switch (meta.version) {
+  switch (vmeta.version) {
     case Version::DC_NTE: {
       const auto& header = r.get<PSOQuestHeaderDCNTE>();
-      meta.header_unknown_a1 = header.unknown_a1;
-      meta.header_unknown_a2 = header.unknown_a2;
-      meta.episode = Episode::EP1;
-      meta.max_players = 4;
-      meta.name = header.name.decode(language);
-      if (meta.quest_number == 0) {
-        meta.quest_number = phosg::fnv1a32(meta.name);
+      vmeta.header_unknown_a1 = header.unknown_a1;
+      vmeta.header_unknown_a2 = header.unknown_a2;
+      gmeta.episode = Episode::EP1;
+      gmeta.max_players = 4;
+      vmeta.name = header.name.decode(language);
+      if (gmeta.quest_number < 0) {
+        gmeta.quest_number = phosg::fnv1a32(vmeta.name);
       }
-      meta.text_offset = header.text_offset;
-      meta.label_table_offset = header.label_table_offset;
-      meta.total_size = header.size;
-      meta.language = Language::JAPANESE;
+      vmeta.text_offset = header.text_offset;
+      vmeta.label_table_offset = header.label_table_offset;
+      vmeta.total_size = header.size;
+      vmeta.language = Language::JAPANESE;
       break;
     }
     case Version::DC_11_2000: {
       const auto& header = r.get<PSOQuestHeaderDC112000>();
-      meta.header_unknown_a1 = header.unknown_a1;
-      meta.header_unknown_a2 = header.unknown_a2;
-      meta.episode = Episode::EP1;
-      meta.max_players = 4;
-      meta.language = (language == Language::UNKNOWN) ? Language::JAPANESE : language;
-      meta.name = header.name.decode(meta.language);
-      meta.short_description = header.short_description.decode(meta.language);
-      meta.long_description = header.long_description.decode(meta.language);
-      if (meta.quest_number == 0) {
-        meta.quest_number = phosg::fnv1a32(meta.name);
+      vmeta.header_unknown_a1 = header.unknown_a1;
+      vmeta.header_unknown_a2 = header.unknown_a2;
+      gmeta.episode = Episode::EP1;
+      gmeta.max_players = 4;
+      vmeta.language = (language == Language::UNKNOWN) ? Language::JAPANESE : language;
+      vmeta.name = header.name.decode(vmeta.language);
+      vmeta.short_description = header.short_description.decode(vmeta.language);
+      vmeta.long_description = header.long_description.decode(vmeta.language);
+      if (gmeta.quest_number < 0) {
+        gmeta.quest_number = phosg::fnv1a32(vmeta.name);
       }
-      meta.text_offset = header.text_offset;
-      meta.label_table_offset = header.label_table_offset;
-      meta.total_size = header.size;
+      vmeta.text_offset = header.text_offset;
+      vmeta.label_table_offset = header.label_table_offset;
+      vmeta.total_size = header.size;
       break;
     }
     case Version::DC_V1:
     case Version::DC_V2: {
       const auto& header = r.get<PSOQuestHeaderDC>();
-      meta.header_language = static_cast<uint8_t>(header.language);
-      meta.header_unknown_a1 = header.unknown_a1;
-      meta.header_unknown_a2 = header.unknown_a2;
-      meta.header_unknown_a3 = header.unknown_a3;
-      meta.episode = Episode::EP1;
-      meta.max_players = 4;
-      meta.language = (language != Language::UNKNOWN) ? language : ((static_cast<size_t>(header.language) < 5) ? header.language : Language::ENGLISH);
-      meta.name = header.name.decode(meta.language);
-      meta.short_description = header.short_description.decode(meta.language);
-      meta.long_description = header.long_description.decode(meta.language);
-      if (meta.quest_number == 0) {
-        meta.quest_number = header.quest_number;
+      vmeta.header_unknown_a1 = header.unknown_a1;
+      vmeta.header_unknown_a2 = header.unknown_a2;
+      gmeta.episode = Episode::EP1;
+      gmeta.max_players = 4;
+      vmeta.language = (language != Language::UNKNOWN) ? language : ((static_cast<size_t>(header.language) < 5) ? header.language : Language::ENGLISH);
+      gmeta.download_type = header.download_type;
+      vmeta.name = header.name.decode(vmeta.language);
+      vmeta.short_description = header.short_description.decode(vmeta.language);
+      vmeta.long_description = header.long_description.decode(vmeta.language);
+      if (gmeta.quest_number < 0) {
+        gmeta.quest_number = header.quest_number;
       }
-      meta.text_offset = header.text_offset;
-      meta.label_table_offset = header.label_table_offset;
-      meta.total_size = header.size;
+      vmeta.text_offset = header.text_offset;
+      vmeta.label_table_offset = header.label_table_offset;
+      vmeta.total_size = header.size;
       break;
     }
     case Version::PC_NTE:
     case Version::PC_V2: {
       const auto& header = r.get<PSOQuestHeaderPC>();
-      meta.header_language = static_cast<uint8_t>(header.language);
-      meta.header_unknown_a1 = header.unknown_a1;
-      meta.header_unknown_a2 = header.unknown_a2;
-      meta.header_unknown_a3 = header.unknown_a3;
-      meta.episode = Episode::EP1;
-      meta.max_players = 4;
-      if (meta.quest_number == 0) {
-        meta.quest_number = header.quest_number;
+      vmeta.header_unknown_a1 = header.unknown_a1;
+      vmeta.header_unknown_a2 = header.unknown_a2;
+      gmeta.episode = Episode::EP1;
+      gmeta.max_players = 4;
+      if (gmeta.quest_number < 0) {
+        gmeta.quest_number = header.quest_number;
       }
-      meta.language = (language != Language::UNKNOWN) ? language : ((static_cast<size_t>(header.language) < 8) ? header.language : Language::ENGLISH);
-      meta.name = header.name.decode(meta.language);
-      meta.short_description = header.short_description.decode(meta.language);
-      meta.long_description = header.long_description.decode(meta.language);
-      meta.text_offset = header.text_offset;
-      meta.label_table_offset = header.label_table_offset;
-      meta.total_size = header.size;
+      vmeta.language = (language != Language::UNKNOWN) ? language : ((static_cast<size_t>(header.language) < 8) ? header.language : Language::ENGLISH);
+      gmeta.download_type = header.download_type;
+      vmeta.name = header.name.decode(vmeta.language);
+      vmeta.short_description = header.short_description.decode(vmeta.language);
+      vmeta.long_description = header.long_description.decode(vmeta.language);
+      vmeta.text_offset = header.text_offset;
+      vmeta.label_table_offset = header.label_table_offset;
+      vmeta.total_size = header.size;
       break;
     }
     case Version::GC_NTE:
@@ -4950,72 +4952,77 @@ void populate_quest_metadata_from_script(
       // quests. Quest scripts (handled here) are only used offline in story mode, but can be disassembled with
       // disassemble_quest_script, hence we need to be able to parse them.
       const auto& header = r.get<PSOQuestHeaderV3>();
-      meta.header_language = static_cast<uint8_t>(header.language);
-      meta.header_unknown_a1 = header.unknown_a1;
-      meta.header_unknown_a2 = header.unknown_a2;
-      meta.header_unknown_a3 = header.unknown_a3;
-      meta.episode = Episode::EP1;
-      meta.max_players = 4;
-      if (meta.quest_number == 0) {
-        meta.quest_number = header.quest_number;
+      vmeta.header_unknown_a1 = header.unknown_a1;
+      vmeta.header_unknown_a2 = header.unknown_a2;
+      gmeta.episode = Episode::EP1;
+      gmeta.max_players = 4;
+      if (gmeta.quest_number < 0) {
+        gmeta.quest_number = header.quest_number;
       }
-      meta.language = (language != Language::UNKNOWN) ? language : ((static_cast<size_t>(header.language) < 5) ? header.language : Language::ENGLISH);
-      meta.name = header.name.decode(meta.language);
-      meta.short_description = header.short_description.decode(meta.language);
-      meta.long_description = header.long_description.decode(meta.language);
-      meta.text_offset = header.text_offset;
-      meta.label_table_offset = header.label_table_offset;
-      meta.total_size = header.size;
+      vmeta.language = (language != Language::UNKNOWN) ? language : ((static_cast<size_t>(header.language) < 5) ? header.language : Language::ENGLISH);
+      gmeta.download_type = header.download_type;
+      vmeta.name = header.name.decode(vmeta.language);
+      vmeta.short_description = header.short_description.decode(vmeta.language);
+      vmeta.long_description = header.long_description.decode(vmeta.language);
+      vmeta.text_offset = header.text_offset;
+      vmeta.label_table_offset = header.label_table_offset;
+      vmeta.total_size = header.size;
       break;
     }
     case Version::BB_V4: {
       const auto& header = r.get<PSOQuestHeaderBBBase>();
-      meta.header_episode = header.episode;
-      meta.header_unknown_a1 = header.unknown_a1;
-      meta.header_unknown_a2 = header.unknown_a2;
-      meta.header_unknown_a4 = header.unknown_a4;
-      meta.header_unknown_a6 = header.unknown_a6;
-      meta.episode = episode_for_quest_episode_number(header.episode);
-      meta.joinable |= header.joinable;
-      meta.max_players = header.max_players;
-      if (meta.quest_number == 0) {
-        meta.quest_number = header.quest_number;
+      vmeta.header_unknown_a1 = header.unknown_a1;
+      vmeta.header_unknown_a2 = header.unknown_a2;
+      vmeta.header_unknown_a4 = header.unknown_a4;
+      vmeta.language = (language != Language::UNKNOWN) ? language : ((static_cast<size_t>(header.language) < 8) ? header.language : Language::ENGLISH);
+      gmeta.download_type = header.download_type;
+      gmeta.episode = episode_for_quest_episode_number(header.episode);
+      gmeta.joinable |= header.joinable;
+      gmeta.max_players = header.max_players ? header.max_players : 4;
+      if (gmeta.quest_number < 0) {
+        gmeta.quest_number = header.quest_number;
       }
-      meta.language = (language != Language::UNKNOWN) ? language : Language::ENGLISH;
-      meta.name = header.name.decode(meta.language);
-      meta.short_description = header.short_description.decode(meta.language);
-      meta.long_description = header.long_description.decode(meta.language);
+      vmeta.name = header.name.decode(vmeta.language);
+      vmeta.short_description = header.short_description.decode(vmeta.language);
+      vmeta.long_description = header.long_description.decode(vmeta.language);
       // Quests saved with Qedit may not have the full header, so only parse the full header if the code and function
       // table offsets don't point to space within it
-      if ((header.text_offset >= sizeof(PSOQuestHeaderBB)) && (header.label_table_offset >= sizeof(PSOQuestHeaderBB))) {
+      if ((header.text_offset >= sizeof(PSOQuestHeaderBB)) &&
+          (header.label_table_offset >= sizeof(PSOQuestHeaderBB))) {
         r.go(0);
         const auto& header = r.get<PSOQuestHeaderBB>();
-        meta.header_unknown_a5 = header.unknown_a5;
-        for (size_t z = 0; z < header.solo_unlock_flags.size(); z++) {
-          uint16_t flag = header.solo_unlock_flags[z];
-          if (flag != 0xFFFF) {
-            meta.solo_unlock_flags.emplace_back(flag);
+        vmeta.header_unknown_a5 = header.unknown_a5;
+        // Only populate solo_unlock_flags and create_iutem_mask_entries if they aren't already populated (they may be
+        // if we just assembled a .bin.txt file to produce this script, for example)
+        if (gmeta.solo_unlock_flags.empty()) {
+          for (size_t z = 0; z < header.solo_unlock_flags.size(); z++) {
+            uint16_t flag = header.solo_unlock_flags[z];
+            if (flag != 0xFFFF) {
+              gmeta.solo_unlock_flags.emplace_back(flag);
+            }
           }
         }
-        for (size_t z = 0; z < header.create_item_mask_entries.size(); z++) {
-          const auto& item = header.create_item_mask_entries[z];
-          if (!item.is_valid()) {
-            break;
+        if (gmeta.create_item_mask_entries.empty()) {
+          for (size_t z = 0; z < header.create_item_mask_entries.size(); z++) {
+            const auto& item = header.create_item_mask_entries[z];
+            if (!item.is_valid()) {
+              break;
+            }
+            gmeta.create_item_mask_entries.emplace_back(item);
           }
-          meta.create_item_mask_entries.emplace_back(item);
         }
       }
-      meta.text_offset = header.text_offset;
-      meta.label_table_offset = header.label_table_offset;
-      meta.total_size = header.size;
+      vmeta.text_offset = header.text_offset;
+      vmeta.label_table_offset = header.label_table_offset;
+      vmeta.total_size = header.size;
       break;
     }
     default:
       throw std::logic_error("invalid quest version");
   }
 
-  const auto& opcodes = opcode_index.by_opcode_for_version(meta.version);
-  bool version_has_args = F_HAS_ARGS & v_flag(meta.version);
+  const auto& opcodes = opcode_index.by_opcode_for_version(vmeta.version);
+  bool version_has_args = F_HAS_ARGS & v_flag(vmeta.version);
 
   struct RegisterFile {
     // All registers are initially zero
@@ -5074,7 +5081,15 @@ void populate_quest_metadata_from_script(
   };
 
   auto get_label_offset = [&](size_t label) -> uint32_t {
-    return meta.text_offset + r.pget_u32l(meta.label_table_offset + 4 * label);
+    return vmeta.text_offset + r.pget_u32l(vmeta.label_table_offset + 4 * label);
+  };
+
+  std::shared_ptr<BattleRules> battle_rules;
+  auto get_battle_rules = [&]() -> BattleRules* {
+    if (!battle_rules) {
+      throw std::runtime_error("battle rule setup opcode executes before clear_ba_rules");
+    }
+    return battle_rules.get();
   };
 
   // The set_episode opcode and floor remapping opcodes should always be in the first function (0), so we simulate
@@ -5082,8 +5097,7 @@ void populate_quest_metadata_from_script(
   // those too.
   std::deque<uint32_t> pending_fn_offsets{get_label_offset(0)};
   std::unordered_set<uint32_t> done_fn_offsets;
-  std::shared_ptr<BattleRules> battle_rules;
-  meta.assign_default_floors();
+  gmeta.assign_default_floors();
   while (!pending_fn_offsets.empty()) {
     uint32_t start_offset = pending_fn_offsets.front();
     pending_fn_offsets.pop_front();
@@ -5177,7 +5191,7 @@ void populate_quest_metadata_from_script(
           }
           case 0x000A: { // leta (v1/v2); letb (v3/v4)
             uint8_t a = r.get_u8();
-            if (is_v1_or_v2(meta.version)) { // leta
+            if (is_v1_or_v2(vmeta.version)) { // leta
               regs.invalidate(a);
               r.skip(1);
             } else { // letb
@@ -5327,7 +5341,7 @@ void populate_quest_metadata_from_script(
             break;
           case 0x004E: // arg_pushs
             args_list.emplace_back(r.where());
-            if (uses_utf16(meta.version)) {
+            if (uses_utf16(vmeta.version)) {
               while (r.get_u16l()) {
               }
             } else {
@@ -5353,8 +5367,8 @@ void populate_quest_metadata_from_script(
           case 0x00C4: { // map_designate
             uint8_t base_reg = r.get_u8();
             uint32_t floor = regs.get(base_reg);
-            if (floor < meta.floor_assignments.size()) {
-              auto& fa = meta.floor_assignments[floor];
+            if (floor < gmeta.floor_assignments.size()) {
+              auto& fa = gmeta.floor_assignments[floor];
               fa.area = floor;
               fa.type = regs.get(base_reg + 1);
               fa.layout_var = regs.get(base_reg + 2);
@@ -5367,8 +5381,8 @@ void populate_quest_metadata_from_script(
           case 0xF80D: { // map_designate_ex
             uint8_t base_reg = r.get_u8();
             uint32_t floor = regs.get(base_reg);
-            if (floor < meta.floor_assignments.size()) {
-              auto& fa = meta.floor_assignments[floor];
+            if (floor < gmeta.floor_assignments.size()) {
+              auto& fa = gmeta.floor_assignments[floor];
               fa.area = regs.get(base_reg + 1);
               fa.type = regs.get(base_reg + 2);
               fa.layout_var = regs.get(base_reg + 3);
@@ -5380,19 +5394,19 @@ void populate_quest_metadata_from_script(
 
           case 0xF811: // clear_ba_rules
             battle_rules = std::make_shared<BattleRules>();
-            meta.battle_rules = battle_rules;
+            gmeta.battle_rules = battle_rules;
             break;
 
           case 0xF812: // ba_set_tech_disk_mode
             switch (get_single_int32_arg()) {
               case 0:
-                battle_rules->tech_disk_mode = BattleRules::TechDiskMode::FORBID_ALL;
+                get_battle_rules()->tech_disk_mode = BattleRules::TechDiskMode::FORBID_ALL;
                 break;
               case 1:
-                battle_rules->tech_disk_mode = BattleRules::TechDiskMode::ALLOW;
+                get_battle_rules()->tech_disk_mode = BattleRules::TechDiskMode::ALLOW;
                 break;
               case 2:
-                battle_rules->tech_disk_mode = BattleRules::TechDiskMode::LIMIT_LEVEL;
+                get_battle_rules()->tech_disk_mode = BattleRules::TechDiskMode::LIMIT_LEVEL;
                 break;
               default:
                 throw std::runtime_error("invalid battle tech disk mode");
@@ -5402,16 +5416,16 @@ void populate_quest_metadata_from_script(
           case 0xF813: // ba_set_weapon_and_armor_mode
             switch (get_single_int32_arg()) {
               case 0:
-                battle_rules->weapon_and_armor_mode = BattleRules::WeaponAndArmorMode::FORBID_ALL;
+                get_battle_rules()->weapon_and_armor_mode = BattleRules::WeaponAndArmorMode::FORBID_ALL;
                 break;
               case 1:
-                battle_rules->weapon_and_armor_mode = BattleRules::WeaponAndArmorMode::ALLOW;
+                get_battle_rules()->weapon_and_armor_mode = BattleRules::WeaponAndArmorMode::ALLOW;
                 break;
               case 2:
-                battle_rules->weapon_and_armor_mode = BattleRules::WeaponAndArmorMode::CLEAR_AND_ALLOW;
+                get_battle_rules()->weapon_and_armor_mode = BattleRules::WeaponAndArmorMode::CLEAR_AND_ALLOW;
                 break;
               case 3:
-                battle_rules->weapon_and_armor_mode = BattleRules::WeaponAndArmorMode::FORBID_RARES;
+                get_battle_rules()->weapon_and_armor_mode = BattleRules::WeaponAndArmorMode::FORBID_RARES;
                 break;
               default:
                 throw std::runtime_error("invalid battle weapon and armor mode");
@@ -5421,10 +5435,10 @@ void populate_quest_metadata_from_script(
           case 0xF814: // ba_set_forbid_mags
             switch (get_single_int32_arg()) {
               case 0:
-                battle_rules->mag_mode = BattleRules::MagMode::FORBID_ALL;
+                get_battle_rules()->mag_mode = BattleRules::MagMode::FORBID_ALL;
                 break;
               case 1:
-                battle_rules->mag_mode = BattleRules::MagMode::ALLOW;
+                get_battle_rules()->mag_mode = BattleRules::MagMode::ALLOW;
                 break;
               default:
                 throw std::runtime_error("invalid battle mag mode");
@@ -5434,13 +5448,13 @@ void populate_quest_metadata_from_script(
           case 0xF815: // ba_set_tool_mode
             switch (get_single_int32_arg()) {
               case 0:
-                battle_rules->tool_mode = BattleRules::ToolMode::FORBID_ALL;
+                get_battle_rules()->tool_mode = BattleRules::ToolMode::FORBID_ALL;
                 break;
               case 1:
-                battle_rules->tool_mode = BattleRules::ToolMode::ALLOW;
+                get_battle_rules()->tool_mode = BattleRules::ToolMode::ALLOW;
                 break;
               case 2:
-                battle_rules->tool_mode = BattleRules::ToolMode::CLEAR_AND_ALLOW;
+                get_battle_rules()->tool_mode = BattleRules::ToolMode::CLEAR_AND_ALLOW;
                 break;
               default:
                 throw std::runtime_error("invalid battle tool mode");
@@ -5450,10 +5464,10 @@ void populate_quest_metadata_from_script(
           case 0xF816: // ba_set_trap_mode
             switch (get_single_int32_arg()) {
               case 0:
-                battle_rules->trap_mode = BattleRules::TrapMode::DEFAULT;
+                get_battle_rules()->trap_mode = BattleRules::TrapMode::DEFAULT;
                 break;
               case 1:
-                battle_rules->trap_mode = BattleRules::TrapMode::ALL_PLAYERS;
+                get_battle_rules()->trap_mode = BattleRules::TrapMode::ALL_PLAYERS;
                 break;
               default:
                 throw std::runtime_error("invalid battle trap mode");
@@ -5461,19 +5475,19 @@ void populate_quest_metadata_from_script(
             break;
 
           case 0xF817: // ba_set_unused_F817
-            battle_rules->unused_F817 = get_single_int32_arg();
+            get_battle_rules()->unused_F817 = get_single_int32_arg();
             break;
 
           case 0xF818: // ba_set_respawn
             switch (get_single_int32_arg()) {
               case 0:
-                battle_rules->respawn_mode = BattleRules::RespawnMode::FORBID;
+                get_battle_rules()->respawn_mode = BattleRules::RespawnMode::FORBID;
                 break;
               case 1:
-                battle_rules->respawn_mode = BattleRules::RespawnMode::ALLOW;
+                get_battle_rules()->respawn_mode = BattleRules::RespawnMode::ALLOW;
                 break;
               case 2:
-                battle_rules->respawn_mode = BattleRules::RespawnMode::LIMIT_LIVES;
+                get_battle_rules()->respawn_mode = BattleRules::RespawnMode::LIMIT_LIVES;
                 break;
               default:
                 throw std::runtime_error("invalid battle tech disk mode");
@@ -5481,45 +5495,50 @@ void populate_quest_metadata_from_script(
             break;
 
           case 0xF819: // ba_set_replace_char
-            battle_rules->replace_char = get_single_int32_arg();
+            get_battle_rules()->replace_char = get_single_int32_arg();
             break;
 
           case 0xF81A: // ba_dropwep
-            battle_rules->drop_weapon = get_single_int32_arg();
+            get_battle_rules()->drop_weapon = get_single_int32_arg();
             break;
 
           case 0xF81B: // ba_teams
-            battle_rules->is_teams = get_single_int32_arg();
+            get_battle_rules()->is_teams = get_single_int32_arg();
             break;
 
           case 0xF81D: // ba_death_lvl_up
-            battle_rules->death_level_up = get_single_int32_arg();
+            get_battle_rules()->death_level_up = get_single_int32_arg();
             break;
 
           case 0xF81E: // ba_set_meseta_drop_mode
             switch (get_single_int32_arg()) {
               case 0:
-                battle_rules->meseta_mode = BattleRules::MesetaMode::ALLOW;
+                get_battle_rules()->meseta_mode = BattleRules::MesetaMode::ALLOW;
                 break;
               case 1:
-                battle_rules->meseta_mode = BattleRules::MesetaMode::FORBID_ALL;
+                get_battle_rules()->meseta_mode = BattleRules::MesetaMode::FORBID_ALL;
                 break;
               case 2:
-                battle_rules->meseta_mode = BattleRules::MesetaMode::CLEAR_AND_ALLOW;
+                get_battle_rules()->meseta_mode = BattleRules::MesetaMode::CLEAR_AND_ALLOW;
                 break;
               default:
                 throw std::runtime_error("invalid battle meseta mode");
             }
             break;
 
+          case 0xF820: // cmode_stage
+            gmeta.challenge_stage_number = get_single_int32_arg();
+            // phosg::fwrite_fmt(stderr, ">>> Trace: meta.challenge_stage_number = {}\n", meta.challenge_stage_number);
+            break;
+
           case 0xF823: // set_cmode_char_template
-            meta.challenge_template_index = get_single_int32_arg();
+            gmeta.challenge_template_index = get_single_int32_arg();
             // phosg::fwrite_fmt(stderr, ">>> Trace: meta.challenge_template_index = {}\n", meta.challenge_template_index);
             break;
 
           case 0xF824: // set_cmode_difficulty
-            meta.challenge_difficulty = static_cast<Difficulty>(get_single_int32_arg());
-            if (static_cast<size_t>(meta.challenge_difficulty) > 3) {
+            gmeta.challenge_difficulty = static_cast<Difficulty>(get_single_int32_arg());
+            if (static_cast<size_t>(gmeta.challenge_difficulty) > 3) {
               throw std::runtime_error("invalid challenge mode difficulty");
             }
             // phosg::fwrite_fmt(stderr, ">>> Trace: meta.challenge_difficulty = {}\n", meta.challenge_difficulty);
@@ -5527,7 +5546,7 @@ void populate_quest_metadata_from_script(
 
           case 0xF825: { // exp_multiplication
             uint8_t a = r.get_u8();
-            meta.challenge_exp_multiplier = static_cast<float>(regs.get(a)) + static_cast<float>(regs.get(a + 1)) / static_cast<float>(regs.get(a + 2));
+            gmeta.challenge_exp_multiplier = static_cast<float>(regs.get(a)) + static_cast<float>(regs.get(a + 1)) / static_cast<float>(regs.get(a + 2));
             // phosg::fwrite_fmt(stderr, ">>> Trace: meta.challenge_exp_multiplier = {}\n", meta.challenge_exp_multiplier);
             break;
           }
@@ -5536,46 +5555,46 @@ void populate_quest_metadata_from_script(
             uint8_t a = r.get_u8();
             // Why did they do this? Why not just make the indexes the same?
             std::array<size_t, 4> trap_types = {0, 2, 3, 1};
-            battle_rules->trap_counts.at(trap_types.at(regs.get(a))) = regs.get(a + 1);
+            get_battle_rules()->trap_counts.at(trap_types.at(regs.get(a))) = regs.get(a + 1);
             break;
           }
 
           case 0xF852: // ba_hide_target_reticle
-            battle_rules->hide_target_reticle = get_single_int32_arg();
+            get_battle_rules()->hide_target_reticle = get_single_int32_arg();
             break;
 
           case 0xF85E: // ba_enable_sonar
-            battle_rules->enable_sonar = get_single_int32_arg();
+            get_battle_rules()->enable_sonar = get_single_int32_arg();
             break;
 
           case 0xF85F: // ba_sonar_count
-            battle_rules->sonar_count = get_single_int32_arg();
+            get_battle_rules()->sonar_count = get_single_int32_arg();
             break;
 
           case 0xF86B: // ba_set_box_drop_area
-            battle_rules->box_drop_area = regs.get(r.get_u8());
+            get_battle_rules()->box_drop_area = regs.get(r.get_u8());
             break;
 
           case 0xF86F: // ba_set_lives
-            battle_rules->lives = get_single_int32_arg();
+            get_battle_rules()->lives = get_single_int32_arg();
             break;
 
           case 0xF870: // ba_set_max_tech_level
-            battle_rules->max_tech_level = get_single_int32_arg();
+            get_battle_rules()->max_tech_level = get_single_int32_arg();
             break;
 
           case 0xF871: // ba_set_char_level
-            battle_rules->char_level = get_single_int32_arg();
+            get_battle_rules()->char_level = get_single_int32_arg();
             break;
 
           case 0xF872: // ba_set_time_limit
-            battle_rules->time_limit = get_single_int32_arg();
+            get_battle_rules()->time_limit = get_single_int32_arg();
             break;
 
           case 0xF88C: // get_game_version
-            if (is_v1_or_v2(meta.version)) {
+            if (is_v1_or_v2(vmeta.version)) {
               regs.set(r.get_u8(), 2);
-            } else if (is_gc(meta.version)) {
+            } else if (is_gc(vmeta.version)) {
               regs.set(r.get_u8(), 3);
             } else {
               regs.set(r.get_u8(), 4);
@@ -5583,31 +5602,31 @@ void populate_quest_metadata_from_script(
             break;
 
           case 0xF89E: // ba_forbid_scape_dolls
-            battle_rules->forbid_scape_dolls = get_single_int32_arg();
+            get_battle_rules()->forbid_scape_dolls = get_single_int32_arg();
             break;
 
           case 0xF8A8: // ba_death_tech_level_up
-            battle_rules->death_tech_level_up = get_single_int32_arg();
+            get_battle_rules()->death_tech_level_up = get_single_int32_arg();
             break;
 
           case 0xF8BC: // set_episode
             switch (r.get_u32l()) {
               case 0:
-                meta.episode = Episode::EP1;
+                gmeta.episode = Episode::EP1;
                 break;
               case 1:
-                meta.episode = Episode::EP2;
+                gmeta.episode = Episode::EP2;
                 break;
               case 2:
-                if (!is_v4(meta.version)) {
+                if (!is_v4(vmeta.version)) {
                   throw std::runtime_error("invalid argument to set_episode");
                 }
-                meta.episode = Episode::EP4;
+                gmeta.episode = Episode::EP4;
                 break;
               default:
                 throw std::runtime_error("invalid argument to set_episode");
             }
-            meta.assign_default_floors();
+            gmeta.assign_default_floors();
             break;
 
           case 0xF932: // set_episode2
@@ -5616,8 +5635,8 @@ void populate_quest_metadata_from_script(
 
           case 0xF951: { // bb_map_designate
             uint8_t floor = r.get_u8();
-            if (floor < meta.floor_assignments.size()) {
-              auto& fa = meta.floor_assignments[floor];
+            if (floor < gmeta.floor_assignments.size()) {
+              auto& fa = gmeta.floor_assignments[floor];
               if (fa.floor != floor) {
                 throw std::logic_error("FloorAssignment\'s floor field is incorrect");
               }
@@ -5625,7 +5644,6 @@ void populate_quest_metadata_from_script(
               fa.type = r.get_u8();
               fa.layout_var = r.get_u8();
               fa.entities_var = r.get_u8();
-              meta.bb_map_designate_opcodes.emplace_back(fa);
               // phosg::fwrite_fmt(stderr, ">>> Trace: bb_map_designate fa[{}]={}\n", floor, meta.area_for_floor.at(floor));
             } else {
               // Maybe we should throw in this case?
@@ -5702,7 +5720,7 @@ void populate_quest_metadata_from_script(
                 break;
               case Type::CSTRING:
                 if (!use_args) {
-                  if (uses_utf16(meta.version)) {
+                  if (uses_utf16(vmeta.version)) {
                     while (r.get_u16l()) {
                     }
                   } else {

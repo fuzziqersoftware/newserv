@@ -36,6 +36,17 @@ enum class Language : uint8_t {
   UNKNOWN = 0xFF,
 };
 
+constexpr std::array<Language, 8> ALL_LANGUAGES = {
+    Language::JAPANESE,
+    Language::ENGLISH,
+    Language::GERMAN,
+    Language::FRENCH,
+    Language::SPANISH,
+    Language::SIMPLIFIED_CHINESE,
+    Language::TRADITIONAL_CHINESE,
+    Language::KOREAN,
+};
+
 bool episode_has_arpg_semantics(Episode ep);
 template <>
 const char* phosg::name_for_enum<Episode>(Episode ep);
@@ -54,6 +65,8 @@ enum class GameMode {
 
 template <>
 const char* phosg::name_for_enum<GameMode>(GameMode mode);
+template <>
+GameMode phosg::enum_for_name<GameMode>(const std::string& name);
 const char* abbreviation_for_mode(GameMode mode);
 
 extern const std::vector<std::string> tech_id_to_name;

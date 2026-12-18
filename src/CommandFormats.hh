@@ -3791,7 +3791,7 @@ using G_UpdateEnemyState_DC_PC_XB_BB_6x0A = G_UpdateEnemyStateT_6x0A<false>;
 
 struct G_UpdateObjectState_6x0B {
   G_EntityIDHeader header;
-  le_uint32_t flags = 0;
+  le_uint32_t state = 0;
   le_uint32_t object_index = 0;
 } __packed_ws__(G_UpdateObjectState_6x0B, 0x0C);
 

@@ -308,13 +308,14 @@ ItemData DataIndex::parse_item_description(Version version, const std::string& d
   return this->item_name_index(version)->parse_item_description(description);
 }
 
-std::shared_ptr<const CommonItemSet> DataIndex::common_item_set(Version logic_version, std::shared_ptr<const Quest> q) const {
-  if (q && !q->meta.common_item_set_name.empty()) {
+std::shared_ptr<const CommonItemSet> DataIndex::common_item_set(
+    Version logic_version, std::shared_ptr<const Quest> q) const {
+  if (q && !q->gmeta.common_item_set_name.empty()) {
     try {
-      return this->common_item_sets.at(q->meta.common_item_set_name);
+      return this->common_item_sets.at(q->gmeta.common_item_set_name);
     } catch (const std::out_of_range&) {
       throw std::runtime_error(std::format("common item set {} for quest {} does not exist",
-          q->meta.common_item_set_name, q->meta.name));
+          q->gmeta.common_item_set_name, q->gmeta.quest_number));
     }
   } else if (is_v1_or_v2(logic_version) && (logic_version != Version::GC_NTE)) {
     // TODO: We should probably have a v1 common item set at some point too
@@ -327,13 +328,14 @@ std::shared_ptr<const CommonItemSet> DataIndex::common_item_set(Version logic_ve
   }
 }
 
-std::shared_ptr<const RareItemSet> DataIndex::rare_item_set(Version logic_version, std::shared_ptr<const Quest> q) const {
-  if (q && !q->meta.rare_item_set_name.empty()) {
+std::shared_ptr<const RareItemSet> DataIndex::rare_item_set(
+    Version logic_version, std::shared_ptr<const Quest> q) const {
+  if (q && !q->gmeta.rare_item_set_name.empty()) {
     try {
-      return this->rare_item_sets.at(q->meta.rare_item_set_name);
+      return this->rare_item_sets.at(q->gmeta.rare_item_set_name);
     } catch (const std::out_of_range&) {
       throw std::runtime_error(std::format("rare item set {} for quest {} does not exist",
-          q->meta.rare_item_set_name, q->meta.name));
+          q->gmeta.rare_item_set_name, q->gmeta.quest_number));
     }
   } else if (is_v1(logic_version)) {
     return this->rare_item_sets.at("rare-table-v1");
@@ -964,13 +966,6 @@ void DataIndex::load_config_early() {
   }
 
   this->ep3_menu_song = this->config_json->get_int("Episode3MenuSong", -1);
-
-  try {
-    this->quest_category_index = std::make_shared<QuestCategoryIndex>(this->config_json->at("QuestCategories"));
-  } catch (const std::exception& e) {
-    throw std::runtime_error(std::format(
-        "QuestCategories is missing or invalid in config ({}); see config.example.json for an example", e.what()));
-  }
 
   config_log.info_f("Creating menus");
 
@@ -1933,13 +1928,25 @@ void DataIndex::load_quest_opcode_defs() {
   this->quest_opcodes = std::make_shared<QuestOpcodeIndex>(json);
 }
 
-void DataIndex::load_quest_index(bool raise_on_any_failure) {
+void DataIndex::load_quest_index() {
   if (!this->quest_opcodes) {
     throw std::logic_error("Quest opcodes must be loaded before quests can be collected");
   }
+  std::unordered_map<std::string, QuestIndex::Category> global_categories;
+  if (this->config_json->contains("QuestCategories")) {
+    // TODO: Remove this fallback codepath eventually
+    config_log.warning_f("QuestCategories is present in config.json. Specifying quest categories in config.json is deprecated and will be unsupported in the future; move the contents to category.json files and delete QuestCategories from config.json");
+    uint32_t last_category_id = 1;
+    for (const auto& cat_json : this->config_json->get_list("QuestCategories")) {
+      auto& cat = global_categories.emplace(cat_json->at(1).as_string(), QuestIndex::Category{}).first->second;
+      cat.category_id = ++last_category_id;
+      cat.enabled_flags = cat_json->at(0).as_int();
+      cat.name = cat_json->at(2).as_string();
+      cat.description = cat_json->at(3).as_string();
+    }
+  }
   config_log.info_f("Collecting quests");
-  this->quest_index = std::make_shared<QuestIndex>(
-      this->quest_opcodes, "system/quests", this->quest_category_index, raise_on_any_failure);
+  this->quest_index = std::make_shared<QuestIndex>(this->quest_opcodes, "system/quests", std::move(global_categories));
 }
 
 void DataIndex::compile_functions(bool raise_on_any_failure) {

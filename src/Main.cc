@@ -40,7 +40,7 @@
 #include "PSOGCObjectGraph.hh"
 #include "PSOProtocol.hh"
 #include "PatchDownloadSession.hh"
-#include "Quest.hh"
+#include "QuestIndex.hh"
 #include "QuestScript.hh"
 #include "ReplaySession.hh"
 #include "Revision.hh"
@@ -1571,47 +1571,54 @@ Action a_decode_qst(
 
 Action a_encode_qst(
     "encode-qst", "\
-  encode-qst INPUT-FILENAME [OUTPUT-FILENAME] [OPTIONS...]\n\
-    Encode the input quest files (in .bin format) into a .qst file. There must\n\
-    be a .dat file with the same name as the .bin file, which will be included\n\
-    in the resulting .qst file. If there is a .pvr file with the same name as\n\
-    the .bin file, it will be included as well. If --download is given,\n\
-    generates a download .qst instead of an online .qst. Specify the quest\'s\n\
-    game version with one of the --dc-nte, --dc-v1, --dc-v2, --pc, --gc-nte,\n\
-    --gc, --gc-ep3, --xb, or --bb options.\n",
+  encode-qst OPTIONS... OUTPUT-FILENAME\n\
+    Encode the input quest files (in .bin format) into a .qst file. A version\n\
+    option is required. Other options:\n\
+      --bin=FILENAME: Include this bin file in the archive (required).\n\
+      --dat=FILENAME: Include this dat file in the archive (required).\n\
+      --pvr=FILENAME: Include this pvr file in the archive.\n\
+      --download: Create a download quest instead of an online quest.\n\
+      --language=L: Language for the generated quest (required); L may be J,\n\
+           E, G, F, S, B, T, or K, for Japanese, English, German, French,\n\
+           Spanish, Simplified Chinese, Traditional Chinese, or Korean.\n",
     +[](phosg::Arguments& args) {
-      std::string input_filename = args.get<std::string>(1, false);
-      if (input_filename.empty() || (input_filename == "-")) {
-        throw std::invalid_argument("an input filename is required");
-      }
       auto version = get_cli_version(args);
+      const std::string& bin_filename = args.get<std::string>("bin", true);
+      const std::string& dat_filename = args.get<std::string>("dat", true);
+      const std::string& pvr_filename = args.get<std::string>("pvr");
+      const std::string& output_filename = args.get<std::string>(1, true);
+      Language language = phosg::enum_for_name<Language>(args.get<std::string>("language", true));
+      int64_t seed = args.get<int64_t>("seed", -1); // Only relevant for download quests
       bool download = args.get<bool>("download");
 
-      std::string bin_filename = input_filename;
-      std::string dat_filename = bin_filename.ends_with(".bin")
-          ? (bin_filename.substr(0, bin_filename.size() - 3) + "dat")
-          : (bin_filename + ".dat");
-      std::string pvr_filename = bin_filename.ends_with(".bin")
-          ? (bin_filename.substr(0, bin_filename.size() - 3) + "pvr")
-          : (bin_filename + ".pvr");
-      auto bin_data = std::make_shared<std::string>(phosg::load_file(bin_filename));
-      auto dat_data = std::make_shared<std::string>(phosg::load_file(dat_filename));
-      std::shared_ptr<std::string> pvr_data;
-      try {
-        pvr_data = std::make_shared<std::string>(phosg::load_file(pvr_filename));
-      } catch (const phosg::cannot_open_file&) {
+      DataIndex di;
+      di.load_quest_opcode_defs();
+
+      std::vector<std::shared_ptr<QuestFile>> files;
+      auto add_file = [&](std::filesystem::path&& source_path) -> void {
+        files.emplace_back(std::make_shared<QuestFile>(
+            source_path, phosg::load_file(source_path.string()), *di.quest_opcodes, version, language));
+      };
+      add_file(bin_filename);
+      add_file(dat_filename);
+      if (!pvr_filename.empty()) {
+        add_file(pvr_filename);
       }
 
-      auto vq = std::make_shared<VersionedQuest>();
-      vq->meta.version = version;
-      vq->bin_contents = bin_data;
-      vq->dat_contents = dat_data;
-      vq->pvr_contents = pvr_data;
+      Quest q{0, "quest", files, nullptr};
+      const auto* var = q.find_variant(version, Language::UNKNOWN);
+      if (!var) {
+        throw std::logic_error("Quest variant not available immediately after construction");
+      }
+
+      std::string qst_data;
       if (download) {
-        vq = vq->create_download_quest();
+        qst_data = q.encode_qst(create_download_quest_variant(*var, language, seed));
+      } else {
+        qst_data = q.encode_qst(*var);
       }
 
-      write_output_data(args, vq->encode_qst(), "qst");
+      phosg::save_file(output_filename, qst_data);
     });
 
 Action a_disassemble_quest_script(
@@ -3624,17 +3631,17 @@ Action a_check_supermaps(
 
       SuperMap::EfficiencyStats all_quests_eff;
       uint32_t random_seed = args.get<uint32_t>("random-seed", 0, phosg::Arguments::IntFormat::HEX);
-      for (const auto& it : di->quest_index->quests_by_number) {
-        auto supermap = it.second->get_supermap(random_seed);
+      for (const auto& [quest_number, q] : di->quest_index->quests_by_number) {
+        auto supermap = q->get_supermap(random_seed);
         if (!supermap) {
           throw std::logic_error("quest does not have a supermap, even with a specified random seed");
         }
 
         std::string filename_token;
         if (save_disassembly) {
-          std::string filename = std::format("supermap_quest_{}_{:08X}.txt", it.first, random_seed);
+          std::string filename = std::format("supermap_quest_{}_{:08X}.txt", quest_number, random_seed);
           auto f = phosg::fopen_unique(filename, "wt");
-          phosg::fwrite_fmt(f.get(), "QUEST {} ({})\n", it.first, it.second->meta.name);
+          phosg::fwrite_fmt(f.get(), "QUEST {}\n", quest_number);
           supermap->print(f.get());
           filename_token = " => " + filename;
         }
@@ -3643,9 +3650,9 @@ Action a_check_supermaps(
           for (Version v : ALL_NON_PATCH_VERSIONS) {
             counts_for_version[static_cast<size_t>(v)] = supermap->count_enemy_sets_for_version(v);
           }
-          std::string filename = std::format("supermap_quest_{}_{:08X}_enemy_counts.txt", it.first, random_seed);
+          std::string filename = std::format("supermap_quest_{}_{:08X}_enemy_counts.txt", quest_number, random_seed);
           auto f = phosg::fopen_unique(filename, "wt");
-          phosg::fwrite_fmt(f.get(), "QUEST {} ({})\n", it.first, it.second->meta.name);
+          phosg::fwrite_fmt(f.get(), "QUEST {}\n", quest_number);
           phosg::fwrite_fmt(f.get(), "ENEMY---------------  DCNTE  11/2K  DC-V1  DC-V2  PCNTE  PC-V2  GCNTE  GC-V3  XB-V3  BB-V4\n");
           for (auto type : phosg::EnumRange<EnemyType>()) {
             bool any_count_nonzero = false;
@@ -3678,7 +3685,7 @@ Action a_check_supermaps(
         auto eff = supermap->efficiency();
         all_quests_eff += eff;
         auto eff_str = eff.str();
-        phosg::fwrite_fmt(stderr, "QUEST MAP: {:08X} => {}{}\n", it.first, eff_str, filename_token);
+        phosg::fwrite_fmt(stderr, "QUEST MAP: {} => {}{}\n", quest_number, eff_str, filename_token);
 
         auto map_state = std::make_shared<MapState>(
             0,
@@ -3879,51 +3886,12 @@ Action a_print_free_supermap(
       [--mode=N|B|C|S] [--difficulty=N|H|V|U] [--event=EVENT] VARIATIONS\n\
     Generates and prints the specified free play supermap.\n",
     +[](phosg::Arguments& args) {
-      Episode episode;
-      {
-        const std::string& episode_str = args.get<std::string>("episode", false);
-        if (episode_str == "1" || episode_str == "") {
-          episode = Episode::EP1;
-        } else if (episode_str == "2") {
-          episode = Episode::EP2;
-        } else if (episode_str == "4") {
-          episode = Episode::EP4;
-        } else {
-          throw std::runtime_error("invalid episode number");
-        }
-      }
-
-      GameMode mode;
-      {
-        std::string mode_str = phosg::tolower(args.get<std::string>("mode", false));
-        if (mode_str == "n" || mode_str == "") {
-          mode = GameMode::NORMAL;
-        } else if (mode_str == "b") {
-          mode = GameMode::BATTLE;
-        } else if (mode_str == "c") {
-          mode = GameMode::CHALLENGE;
-        } else if (mode_str == "s") {
-          mode = GameMode::SOLO;
-        } else {
-          throw std::runtime_error("invalid game mode");
-        }
-      }
-
-      Difficulty difficulty;
-      {
-        std::string mode_str = phosg::tolower(args.get<std::string>("difficulty", false));
-        if (mode_str == "n" || mode_str == "") {
-          difficulty = Difficulty::NORMAL;
-        } else if (mode_str == "h") {
-          difficulty = Difficulty::HARD;
-        } else if (mode_str == "v") {
-          difficulty = Difficulty::VERY_HARD;
-        } else if (mode_str == "u") {
-          difficulty = Difficulty::ULTIMATE;
-        } else {
-          throw std::runtime_error("invalid difficulty level");
-        }
-      }
+      const auto& episode_str = args.get<std::string>("episode", false);
+      const auto& mode_str = args.get<std::string>("mode", false);
+      const auto& difficulty_str = args.get<std::string>("difficulty", false);
+      Episode episode = episode_str.empty() ? Episode::EP1 : phosg::enum_for_name<Episode>(episode_str);
+      GameMode mode = mode_str.empty() ? GameMode::NORMAL : phosg::enum_for_name<GameMode>(mode_str);
+      Difficulty difficulty = difficulty_str.empty() ? Difficulty::NORMAL : phosg::enum_for_name<Difficulty>(difficulty_str);
 
       uint8_t event = args.get<uint8_t>("event", 0, phosg::Arguments::IntFormat::HEX);
       uint32_t random_seed = args.get<uint32_t>("seed", phosg::random_object<uint32_t>(), phosg::Arguments::IntFormat::HEX);
@@ -3947,9 +3915,9 @@ Action a_print_free_supermap(
 
       std::shared_ptr<RandomGenerator> rand_crypt;
       if (args.get<bool>("--psov2")) {
-        rand_crypt = std::make_shared<MT19937Generator>(random_seed);
-      } else {
         rand_crypt = std::make_shared<PSOV2Encryption>(random_seed);
+      } else {
+        rand_crypt = std::make_shared<MT19937Generator>(random_seed);
       }
       auto sdt = di->set_data_table(get_cli_version(args, Version::BB_V4), episode, mode, difficulty);
       auto supermaps = di->supermaps_for_variations(episode, mode, difficulty, variations);
@@ -3958,12 +3926,51 @@ Action a_print_free_supermap(
       map_state.print(stdout);
     });
 
+Action a_print_quest_supermap(
+    "print-quest-supermap", "\
+  print-free-supermap [--psov2] [--seed=SEED] [--difficulty=N|H|V|U]\n\
+      [--event=EVENT] QUEST-NUMBER\n\
+    Generates and prints the specified quest supermap.\n",
+    +[](phosg::Arguments& args) {
+      const auto& difficulty_str = args.get<std::string>("difficulty", false);
+      Difficulty difficulty = difficulty_str.empty() ? Difficulty::NORMAL : phosg::enum_for_name<Difficulty>(difficulty_str);
+
+      uint8_t event = args.get<uint8_t>("event", 0, phosg::Arguments::IntFormat::HEX);
+      int64_t random_seed = args.get<uint32_t>("seed", -1, phosg::Arguments::IntFormat::HEX);
+      uint32_t quest_number = args.get<uint32_t>(1);
+
+      auto di = std::make_shared<DataIndex>(get_config_filename(args));
+      di->is_debug = true;
+      di->load_config_before();
+      di->load_config_early();
+      di->load_patch_indexes();
+      di->load_set_data_tables();
+      di->load_maps();
+      di->load_quest_opcode_defs();
+      di->load_quest_index();
+
+      auto q = di->quest_index->get(quest_number);
+      auto supermap = q->get_supermap(random_seed);
+
+      std::shared_ptr<RandomGenerator> rand_crypt;
+      if (args.get<bool>("--psov2")) {
+        rand_crypt = std::make_shared<PSOV2Encryption>(random_seed);
+      } else {
+        rand_crypt = std::make_shared<MT19937Generator>(random_seed);
+      }
+      MapState map_state(0, difficulty, event, random_seed, MapState::DEFAULT_RARE_ENEMIES, rand_crypt, supermap);
+      map_state.verify();
+      map_state.print(stdout);
+    });
+
 Action a_check_quests(
     "check-quests", nullptr,
     +[](phosg::Arguments& args) {
       size_t num_threads = args.get<size_t>("threads", 0);
-      bool reassemble_scripts = args.get<bool>("reassemble-scripts");
-      bool reassemble_maps = args.get<bool>("reassemble-maps");
+      bool allow_commit = args.get<bool>("allow-commit");
+      if (allow_commit) {
+        num_threads = 1;
+      }
 
       check_default_quest_opcode_definitions();
       phosg::log_info_f("Opcode definitions OK");
@@ -3976,153 +3983,8 @@ Action a_check_quests(
       di->load_set_data_tables();
       di->load_maps();
       di->load_quest_opcode_defs();
-      di->load_quest_index(true);
-
-      std::atomic<uint64_t> script_time = 0, map_time = 0;
-      if (reassemble_scripts || reassemble_maps) {
-        std::mutex output_lock;
-        auto check_vq = [&](const std::shared_ptr<const VersionedQuest>& vq, size_t) -> void {
-          if (reassemble_maps) {
-            uint64_t start_time = phosg::now();
-            auto dat = prs_decompress(*vq->dat_contents);
-            auto serialized = vq->map_file->serialize();
-            if (dat != serialized) {
-              std::lock_guard g(output_lock);
-              phosg::log_info_f("... DISASSEMBLY:");
-              phosg::fwritex(stdout, vq->map_file->disassemble(false, vq->meta.version));
-              phosg::log_info_f("... BINDIFF:");
-              phosg::print_binary_diff(
-                  stdout, dat.data(), dat.size(), serialized.data(), serialized.size(), isatty(fileno(stdout)));
-              phosg::log_info_f("... {} {} {} ({}) MAP FAILED",
-                  phosg::name_for_enum(vq->meta.version),
-                  phosg::name_for_enum(vq->meta.language),
-                  vq->dat_filename(),
-                  vq->meta.name);
-              throw std::runtime_error("re-serialized map file differs from original");
-            }
-            uint64_t end_time = phosg::now();
-            map_time += (end_time - start_time);
-            std::lock_guard g(output_lock);
-            phosg::log_info_f("... {} {} {} ({}) MAP OK ({})",
-                phosg::name_for_enum(vq->meta.version),
-                phosg::name_for_enum(vq->meta.language),
-                vq->dat_filename(),
-                vq->meta.name,
-                phosg::format_duration(end_time - start_time));
-          }
-          if (reassemble_scripts) {
-            uint64_t start_time = phosg::now();
-            auto bin = prs_decompress(*vq->bin_contents);
-            auto disassembled = disassemble_quest_script(
-                *di->quest_opcodes, bin.data(), bin.size(), vq->meta.version, vq->meta.language, vq->map_file, false, false);
-            auto reassembly = disassemble_quest_script(
-                *di->quest_opcodes, bin.data(), bin.size(), vq->meta.version, vq->meta.language, vq->map_file, true, false);
-            std::string include_dir{phosg::dirname(vq->bin_filename())};
-            AssembledQuestScript assembled;
-            try {
-              assembled = assemble_quest_script(
-                  *di->quest_opcodes,
-                  reassembly,
-                  {"system/quests/includes"},
-                  {"system/quests/includes", "system/client-functions/System"},
-                  false);
-              if (vq->json_contents) {
-                assembled.meta.apply_json_overrides(*vq->json_contents);
-              }
-              if (assembled.data != bin) {
-                throw std::runtime_error("Reassembled quest script does not match original");
-              }
-              // Don't check quest number, since we override it based on the filename
-              if (assembled.meta.version != vq->meta.version) {
-                throw std::runtime_error(std::format("Reassembled quest version ({}) does not match original ({})",
-                    phosg::name_for_enum(assembled.meta.version), phosg::name_for_enum(vq->meta.version)));
-              }
-              if (assembled.meta.language != vq->meta.language) {
-                throw std::runtime_error(std::format("Reassembled quest language ({}) does not match original ({})",
-                    phosg::name_for_enum(assembled.meta.language), phosg::name_for_enum(vq->meta.language)));
-              }
-              if (assembled.meta.episode != vq->meta.episode) {
-                throw std::runtime_error(std::format("Reassembled quest episode ({}) does not match original ({})",
-                    phosg::name_for_enum(assembled.meta.episode), phosg::name_for_enum(vq->meta.episode)));
-              }
-              if (assembled.meta.joinable != vq->meta.joinable) {
-                throw std::runtime_error(std::format("Reassembled quest joinable ({}) does not match original ({})",
-                    assembled.meta.joinable, vq->meta.joinable));
-              }
-              if (assembled.meta.max_players != vq->meta.max_players) {
-                throw std::runtime_error(std::format("Reassembled quest max_players ({}) does not match original ({})",
-                    assembled.meta.max_players, vq->meta.max_players));
-              }
-              if (assembled.meta.name != vq->meta.name) {
-                throw std::runtime_error(std::format("Reassembled quest name ({}) does not match original ({})",
-                    assembled.meta.name, vq->meta.name));
-              }
-              if (assembled.meta.short_description != vq->meta.short_description) {
-                throw std::runtime_error(std::format("Reassembled quest short description ({}) does not match original ({})",
-                    assembled.meta.short_description, vq->meta.short_description));
-              }
-              if (assembled.meta.long_description != vq->meta.long_description) {
-                throw std::runtime_error(std::format("Reassembled quest long description ({}) does not match original ({})",
-                    assembled.meta.long_description, vq->meta.long_description));
-              }
-            } catch (const std::exception& e) {
-              std::lock_guard g(output_lock);
-              phosg::log_error_f("================ DISASSEMBLY:");
-              phosg::fwritex(stderr, disassembled);
-              phosg::log_error_f("================ REASSEMBLY:");
-              phosg::fwritex(stderr, reassembly);
-              if (!assembled.data.empty()) {
-                phosg::log_error_f("================ BINDIFF:");
-                phosg::print_binary_diff(stderr, bin.data(), bin.size(), assembled.data.data(), assembled.data.size(), isatty(fileno(stderr)), 3, 0);
-              }
-              phosg::log_info_f("... {} {} {} ({}) SCRIPT FAILED",
-                  phosg::name_for_enum(vq->meta.version),
-                  phosg::name_for_enum(vq->meta.language),
-                  vq->bin_filename(), vq->meta.name);
-              throw;
-            }
-            uint64_t end_time = phosg::now();
-            script_time += (end_time - start_time);
-            std::lock_guard g(output_lock);
-            phosg::log_info_f("... {} {} {} ({}) SCRIPT OK ({})",
-                phosg::name_for_enum(vq->meta.version),
-                phosg::name_for_enum(vq->meta.language),
-                vq->bin_filename(),
-                vq->meta.name,
-                phosg::format_duration(end_time - start_time));
-          }
-        };
-
-        if (num_threads == 1) {
-          for (const auto& [_, q] : di->quest_index->quests_by_number) {
-            for (const auto& [_, vq] : q->versions) {
-              check_vq(vq, 0);
-            }
-          }
-
-        } else {
-          std::vector<std::shared_ptr<const VersionedQuest>> all_vqs;
-          for (const auto& [_, q] : di->quest_index->quests_by_number) {
-            for (const auto& [_, vq] : q->versions) {
-              all_vqs.emplace_back(vq);
-            }
-          }
-
-          // Sort them in decreasing order of bin file size, so the slowest ones are run first (this packs the work
-          // into the threads' timelines more efficiently)
-          std::sort(all_vqs.begin(), all_vqs.end(), [](const std::shared_ptr<const VersionedQuest>& a, const std::shared_ptr<const VersionedQuest>& b) -> bool {
-            return a->bin_contents->size() > b->bin_contents->size();
-          });
-
-          phosg::parallel_range(all_vqs, check_vq, num_threads);
-        }
-      }
-      if (script_time > 0) {
-        phosg::log_info_f("... SCRIPT CHECKS: {}", phosg::format_duration(script_time));
-      }
-      if (map_time > 0) {
-        phosg::log_info_f("... MAP CHECKS: {}", phosg::format_duration(map_time));
-      }
+      di->load_quest_index();
+      di->quest_index->check_all_variants(num_threads, allow_commit);
     });
 
 Action a_check_ep3_maps(

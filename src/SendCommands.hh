@@ -12,7 +12,7 @@
 #include "CommandFormats.hh"
 #include "Lobby.hh"
 #include "Menu.hh"
-#include "Quest.hh"
+#include "QuestIndex.hh"
 #include "Server.hh"
 #include "ServerState.hh"
 #include "Text.hh"
@@ -447,6 +447,8 @@ void send_quest_file_chunk(
     const void* data,
     size_t size,
     bool is_download_quest);
+void send_quest_variant(std::shared_ptr<Client> c, std::shared_ptr<const Quest> q, const Quest::Variant& var);
+
 bool send_quest_barrier_if_all_clients_ready(std::shared_ptr<Lobby> l);
 bool send_ep3_start_tournament_deck_select_if_all_clients_ready(std::shared_ptr<Lobby> l);
 

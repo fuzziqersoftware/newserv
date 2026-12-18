@@ -2222,14 +2222,14 @@ ChatCommandDefinition cc_quest(
         if (l->count_clients() > 1) {
           throw precondition_failed("$C6This command can only\nbe used with no\nother players present");
         }
-        if (!q->meta.allow_start_from_chat_command) {
+        if (!q->gmeta.allow_start_from_chat_command) {
           throw precondition_failed("$C6This quest cannot\nbe started with the\n%squest command");
         }
       }
 
       for (size_t client_id = 0; client_id < l->max_clients; client_id++) {
         const auto& lc = l->clients[client_id];
-        if (lc && !q->version(lc->version(), lc->language())) {
+        if (lc && !q->find_variant(lc->version(), lc->language())) {
           throw precondition_failed("$C6Quest does not exist\nfor all players\' game\nversions");
         }
       }

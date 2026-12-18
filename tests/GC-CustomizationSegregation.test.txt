@@ -295,9 +295,9 @@ I 99095 2025-05-20 21:09:19 - [Commands] Sending to C-5 @ ipss:N-1:127.0.0.1:547
 0020 | FF FF FF FF FF FF FF FF FF FF FF FF             |
 I 99095 2025-05-20 21:09:19 - [C-5] Sending E version of quest "GC v1.2 USA patch enabler"
 I 99095 2025-05-20 21:09:19 - [Commands] Sending to C-5 @ ipss:N-1:127.0.0.1:54703 (version=GC_V3 command=44 flag=00)
-0000 | 44 00 3C 00 50 53 4F 2F 71 75 65 73 74 38 38 35 | D < PSO/quest885
-0010 | 33 30 2E 62 69 6E 00 00 00 00 00 00 00 00 00 00 | 30.bin
-0020 | 00 00 00 00 00 00 00 00 71 75 65 73 74 38 38 35 |         quest885
+0000 | 44 00 3C 00 50 53 4F 2F 47 43 20 76 31 2E 32 20 | D < PSO/GC v1.2
+0010 | 55 53 41 20 70 61 74 63 68 20 65 6E 61 62 6C 65 | USA patch enable
+0020 | 72 00 00 00 00 00 00 00 71 75 65 73 74 38 38 35 | r       quest885
 0030 | 33 30 2E 62 69 6E 00 00 97 02 00 00             | 30.bin
 I 99095 2025-05-20 21:09:19 - [C-5] Sending quest file chunk quest88530.bin:0
 I 99095 2025-05-20 21:09:19 - [Commands] Sending to C-5 @ ipss:N-1:127.0.0.1:54703 (version=GC_V3 command=13 flag=00)
@@ -368,9 +368,9 @@ I 99095 2025-05-20 21:09:19 - [Commands] Sending to C-5 @ ipss:N-1:127.0.0.1:547
 0400 | 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 |
 0410 | 00 00 00 00 97 02 00 00                         |
 I 99095 2025-05-20 21:09:19 - [Commands] Sending to C-5 @ ipss:N-1:127.0.0.1:54703 (version=GC_V3 command=44 flag=00)
-0000 | 44 00 3C 00 50 53 4F 2F 71 75 65 73 74 38 38 35 | D < PSO/quest885
-0010 | 33 30 2E 64 61 74 00 00 00 00 00 00 00 00 00 00 | 30.dat
-0020 | 00 00 00 00 00 00 00 00 71 75 65 73 74 38 38 35 |         quest885
+0000 | 44 00 3C 00 50 53 4F 2F 47 43 20 76 31 2E 32 20 | D < PSO/GC v1.2
+0010 | 55 53 41 20 70 61 74 63 68 20 65 6E 61 62 6C 65 | USA patch enable
+0020 | 72 00 00 00 00 00 00 00 71 75 65 73 74 38 38 35 | r       quest885
 0030 | 33 30 2E 64 61 74 00 00 07 00 00 00             | 30.dat
 I 99095 2025-05-20 21:09:19 - [C-5] Sending quest file chunk quest88530.dat:0
 I 99095 2025-05-20 21:09:19 - [Commands] Sending to C-5 @ ipss:N-1:127.0.0.1:54703 (version=GC_V3 command=13 flag=00)
@@ -440,8 +440,6 @@ I 99095 2025-05-20 21:09:19 - [Commands] Sending to C-5 @ ipss:N-1:127.0.0.1:547
 03F0 | 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 |
 0400 | 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 |
 0410 | 00 00 00 00 07 00 00 00                         |
-I 99095 2025-05-20 21:09:19 - [Commands] Sending to C-5 @ ipss:N-1:127.0.0.1:54703 (version=GC_V3 command=AC flag=00)
-0000 | AC 00 04 00                                     |
 I 99095 2025-05-20 21:09:19 - [Commands] Received from C-5 @ ipss:N-1:127.0.0.1:54703 (version=GC_V3 command=96 flag=00)
 0000 | 96 00 0C 00 BE 73 90 2E 14 00 00 00             |      s .
 I 99095 2025-05-20 21:09:19 - [Commands] Received from C-5 @ ipss:N-1:127.0.0.1:54703 (version=GC_V3 command=44 flag=00)
@@ -454,6 +452,8 @@ I 99095 2025-05-20 21:09:19 - [Commands] Received from C-5 @ ipss:N-1:127.0.0.1:
 0000 | 44 00 14 00 71 75 65 73 74 38 38 35 33 30 2E 64 | D   quest88530.d
 0010 | 61 74 00 00                                     | at
 I 99095 2025-05-20 21:09:19 - [Commands] Received from C-5 @ ipss:N-1:127.0.0.1:54703 (version=GC_V3 command=AC flag=00)
+0000 | AC 00 04 00                                     |
+I 99095 2025-05-20 21:09:19 - [Commands] Sending to C-5 @ ipss:N-1:127.0.0.1:54703 (version=GC_V3 command=AC flag=00)
 0000 | AC 00 04 00                                     |
 I 99095 2025-05-20 21:09:19 - [Commands] Received from C-5 @ ipss:N-1:127.0.0.1:54703 (version=GC_V3 command=13 flag=00)
 0000 | 13 00 14 00 71 75 65 73 74 38 38 35 33 30 2E 64 |     quest88530.d

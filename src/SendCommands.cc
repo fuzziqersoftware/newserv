@@ -1544,17 +1544,14 @@ void send_quest_menu_t(
     bool is_download_menu) {
   auto v = c->version();
   std::vector<EntryT> entries;
-  for (const auto& it : quests) {
-    auto vq = it.second->version(v, c->language());
-    if (!vq) {
-      continue;
+  for (const auto& [_, q] : quests) {
+    if (const auto* var = q->find_variant(v, c->language()); var) {
+      auto& e = entries.emplace_back();
+      e.menu_id = (q->gmeta.episode == Episode::EP2) ? MenuID::QUEST_EP2 : MenuID::QUEST_EP1;
+      e.item_id = q->gmeta.quest_number;
+      e.name.encode(var->vmeta.name, c->language());
+      e.short_description.encode(add_color(var->vmeta.short_description), c->language());
     }
-
-    auto& e = entries.emplace_back();
-    e.menu_id = (it.second->meta.episode == Episode::EP2) ? MenuID::QUEST_EP2 : MenuID::QUEST_EP1;
-    e.item_id = it.second->meta.quest_number;
-    e.name.encode(vq->meta.name, c->language());
-    e.short_description.encode(add_color(vq->meta.short_description), c->language());
   }
   send_command_vt(c, is_download_menu ? 0xA4 : 0xA2, entries.size(), entries);
 }
@@ -1563,20 +1560,16 @@ void send_quest_menu_bb(
     std::shared_ptr<Client> c,
     const std::vector<std::pair<QuestIndex::IncludeState, std::shared_ptr<const Quest>>>& quests,
     bool is_download_menu) {
-  auto v = c->version();
   std::vector<S_QuestMenuEntry_BB_A2_A4> entries;
-  for (const auto& it : quests) {
-    auto vq = it.second->version(v, c->language());
-    if (!vq) {
-      continue;
+  for (const auto& [include_state, q] : quests) {
+    if (const auto* var = q->find_variant(c->version(), c->language()); var) {
+      auto& e = entries.emplace_back();
+      e.menu_id = (q->gmeta.episode == Episode::EP2) ? MenuID::QUEST_EP2 : MenuID::QUEST_EP1;
+      e.item_id = q->gmeta.quest_number;
+      e.name.encode(var->vmeta.name, c->language());
+      e.short_description.encode(add_color(var->vmeta.short_description), c->language());
+      e.disabled = (include_state == QuestIndex::IncludeState::DISABLED) ? 1 : 0;
     }
-
-    auto& e = entries.emplace_back();
-    e.menu_id = (it.second->meta.episode == Episode::EP2) ? MenuID::QUEST_EP2 : MenuID::QUEST_EP1;
-    e.item_id = it.second->meta.quest_number;
-    e.name.encode(vq->meta.name, c->language());
-    e.short_description.encode(add_color(vq->meta.short_description), c->language());
-    e.disabled = (it.first == QuestIndex::IncludeState::DISABLED) ? 1 : 0;
   }
   send_command_vt(c, is_download_menu ? 0xA4 : 0xA2, entries.size(), entries);
 }
@@ -1596,7 +1589,7 @@ void send_quest_categories_menu_t(std::shared_ptr<Client> c, QuestMenuType menu_
   }
 
   std::vector<EntryT> entries;
-  for (const auto& cat : c->s->data->quest_index->categories(menu_type, episode, version_flags, include_condition)) {
+  for (const auto& cat : c->s->data->quest_index->filter_categories(menu_type, episode, version_flags, include_condition)) {
     auto& e = entries.emplace_back();
     e.menu_id = cat->use_ep2_icon() ? MenuID::QUEST_CATEGORIES_EP2 : MenuID::QUEST_CATEGORIES_EP1_EP3_EP4;
     e.item_id = cat->category_id;
@@ -3938,6 +3931,26 @@ void send_open_quest_file(
   if (chunks_to_send < total_chunks) {
     c->sending_files.emplace(filename, contents);
     c->log.info_f("Opened file {}", filename);
+  }
+}
+
+void send_quest_variant(std::shared_ptr<Client> c, std::shared_ptr<const Quest> q, const Quest::Variant& var) {
+  uint32_t quest_num = q->gmeta.quest_number;
+  const auto& name = var.vmeta.name;
+  c->log.info_f("Sending quest {} ({}) variant {}", quest_num, name, phosg::name_for_enum(var.vmeta.language));
+
+  if (!var.vmeta.preamble.empty()) {
+    c->channel->send(var.vmeta.preamble);
+  }
+
+  QuestFileType type = var.is_dlq_encoded
+      ? (var.pvr_data ? QuestFileType::DOWNLOAD_WITH_PVR : QuestFileType::DOWNLOAD_WITHOUT_PVR)
+      : QuestFileType::ONLINE;
+  std::string xb_filename = q->client_xb_filename(c->language());
+  send_open_quest_file(c, name, q->client_bin_filename(), xb_filename, quest_num, type, var.bin_data);
+  send_open_quest_file(c, name, q->client_dat_filename(), xb_filename, quest_num, type, var.dat_data);
+  if (var.pvr_data) {
+    send_open_quest_file(c, name, q->client_pvr_filename(), xb_filename, quest_num, type, var.pvr_data);
   }
 }
 

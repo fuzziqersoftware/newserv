@@ -171,8 +171,12 @@ struct PSOQuestHeaderDC { // Same format for DC v1 and v2
   /* 000C */ le_uint16_t unknown_a1 = 0xFFFF;
   /* 000E */ le_uint16_t unknown_a2 = 0xFFFF;
   /* 0010 */ Language language = Language::JAPANESE;
-  /* 0011 */ uint8_t unknown_a3 = 0;
-  /* 0012 */ le_uint16_t quest_number = 0; // 0xFFFF for challenge quests
+  // The download_type field is used for filtering in the download quest menu; it doesn't affect online quest menus or
+  // any behavior while playing the quest. On DCv1, this value must be 0 (logically, it's part of the language field on
+  // DCv1, so a nonzero value results in an invalid language); on other versions, it must be 0 or 2 in order for the
+  // quest to be playable as a download quest.
+  /* 0011 */ uint8_t download_type = 0;
+  /* 0012 */ le_uint16_t quest_number = 0; // Usually 0xFFFF for challenge quests
   /* 0014 */ pstring<TextEncoding::MARKED, 0x20> name;
   /* 0034 */ pstring<TextEncoding::MARKED, 0x80> short_description;
   /* 00B4 */ pstring<TextEncoding::MARKED, 0x120> long_description;
@@ -186,7 +190,7 @@ struct PSOQuestHeaderPC {
   /* 000C */ le_uint16_t unknown_a1 = 0xFFFF;
   /* 000E */ le_uint16_t unknown_a2 = 0xFFFF;
   /* 0010 */ Language language = Language::JAPANESE;
-  /* 0011 */ uint8_t unknown_a3 = 0;
+  /* 0011 */ uint8_t download_type = 0;
   /* 0012 */ le_uint16_t quest_number = 0; // 0xFFFF for challenge quests
   /* 0014 */ pstring<TextEncoding::UTF16, 0x20> name;
   /* 0054 */ pstring<TextEncoding::UTF16, 0x80> short_description;
@@ -201,7 +205,7 @@ struct PSOQuestHeaderV3 {
   /* 000C */ le_uint16_t unknown_a1 = 0xFFFF;
   /* 000E */ le_uint16_t unknown_a2 = 0xFFFF;
   /* 0010 */ Language language = Language::JAPANESE;
-  /* 0011 */ uint8_t unknown_a3 = 0;
+  /* 0011 */ uint8_t download_type = 0;
   // Note: The GC client byteswaps this field, then loads it as a byte, so technically the high byte of this is what
   // the client uses as the quest number. In practice, this only matters if the quest runs send_statistic without
   // running prepare_statistic first, which is not the intended usage.
@@ -222,8 +226,8 @@ struct CreateItemMaskEntry {
   }
 
   CreateItemMaskEntry() = default;
-  CreateItemMaskEntry(const QuestMetadata::CreateItemMask& mask);
-  operator QuestMetadata::CreateItemMask() const;
+  CreateItemMaskEntry(const QuestGlobalMetadata::CreateItemMask& mask);
+  operator QuestGlobalMetadata::CreateItemMask() const;
 } __packed_ws__(CreateItemMaskEntry, 0x38);
 
 // Some quest authoring tools don't generate the full quest header, hence the split structure here.
@@ -234,7 +238,8 @@ struct PSOQuestHeaderBBBase {
   /* 000C */ le_uint16_t unknown_a1 = 0xFFFF;
   /* 000E */ le_uint16_t unknown_a2 = 0xFFFF;
   /* 0010 */ le_uint16_t quest_number = 0; // 0xFFFF for challenge quests
-  /* 0012 */ le_uint16_t unknown_a6 = 0;
+  /* 0012 */ Language language = Language::JAPANESE;
+  /* 0013 */ uint8_t download_type = 0;
   /* 0014 */ uint8_t episode = 0; // 0 = Ep1, 1 = Ep2, 2 = Ep4
   /* 0015 */ uint8_t max_players = 0; // 0 means no limit (that is, 4)
   /* 0016 */ uint8_t joinable = 0;
@@ -280,7 +285,8 @@ std::string disassemble_quest_script(
 
 struct AssembledQuestScript {
   std::string data;
-  QuestMetadata meta;
+  QuestGlobalMetadata gmeta;
+  QuestVariantMetadata vmeta;
 };
 AssembledQuestScript assemble_quest_script(
     const QuestOpcodeIndex& opcode_index,
@@ -291,9 +297,11 @@ AssembledQuestScript assemble_quest_script(
 
 void populate_quest_metadata_from_script(
     const QuestOpcodeIndex& opcode_index,
-    QuestMetadata& meta,
+    QuestGlobalMetadata& gmeta,
+    QuestVariantMetadata& vmeta,
     const void* data,
     size_t size,
+    int64_t quest_number,
     Version version,
     Language language);
 

@@ -7,4 +7,4 @@ if [ -z "$EXECUTABLE" ]; then
   EXECUTABLE="./newserv"
 fi
 
-$EXECUTABLE check-quests --reassemble-scripts --reassemble-maps --config=tests/config.json
+$EXECUTABLE check-quests --config=tests/config.json

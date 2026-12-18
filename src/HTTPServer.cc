@@ -931,45 +931,35 @@ HTTPServer::HTTPServer(ServerState* state) : AsyncHTTPServer(state->io_context, 
     }
     return q;
   };
-  auto get_quest_version = [get_quest](const ArgsT& args) -> std::shared_ptr<const VersionedQuest> {
-    auto vq = get_quest(args)->version(
-        phosg::enum_for_name<Version>(args.params.at("version")), phosg::enum_for_name<Language>(args.params.at("language")));
-    if (!vq) {
-      throw HTTPError(404, "Quest version does not exist");
-    }
-    return vq;
-  };
-  auto encode_quest_file = [](std::shared_ptr<const std::string> data, const std::string& filename = "") -> RouterRetT {
-    if (data) {
-      return SharedRawResponse{.content_type = "application/octet-stream", .filename = filename, .data = std::move(data)};
-    } else {
-      throw HTTPError(404, "Quest does not contain this file");
-    }
-  };
-
   this->router.add_GET("/y/data/quest/:quest_num", [get_quest](ArgsT&& args) -> RetT {
     co_return std::make_shared<phosg::JSON>(get_quest(args)->json());
   });
-  this->router.add_GET("/y/data/quest/:quest_num/:version/:language", [get_quest_version](ArgsT&& args) -> RetT {
-    co_return std::make_shared<phosg::JSON>(get_quest_version(args)->json());
-  });
-  this->router.add_GET("/y/data/quest/:quest_num/:version/:language/json", [get_quest_version](ArgsT&& args) -> RetT {
-    co_return get_quest_version(args)->json_contents;
-  });
-  this->router.add_GET("/y/data/quest/:quest_num/:version/:language/:ext", [get_quest_version, encode_quest_file](ArgsT&& args) -> RetT {
-    auto vq = get_quest_version(args);
+  this->router.add_GET("/y/data/quest/:quest_num/:version/:language/:ext", [get_quest](ArgsT&& args) -> RetT {
+    auto q = get_quest(args);
+    auto var = q->find_variant(
+        phosg::enum_for_name<Version>(args.params.at("version")), phosg::enum_for_name<Language>(args.params.at("language")));
+    if (!var) {
+      throw HTTPError(404, "Quest version does not exist");
+    }
     auto ext = args.params.at("ext");
-    std::shared_ptr<const std::string> contents;
+    std::shared_ptr<const std::string> data;
     if (ext == "bin") {
-      contents = vq->bin_contents;
+      data = var->bin_data;
     } else if (ext == "dat") {
-      contents = vq->dat_contents;
+      data = var->dat_data;
     } else if (ext == "pvr") {
-      contents = vq->pvr_contents;
+      data = var->pvr_data;
     } else {
       throw HTTPError(400, "Invalid quest file type");
     }
-    co_return encode_quest_file(contents, std::format("quest{}.{}", vq->meta.quest_number, ext));
+    if (!data) {
+      throw HTTPError(404, "Quest does not contain requested file");
+    }
+    co_return SharedRawResponse{
+        .content_type = "application/octet-stream",
+        .filename = std::format("quest{}.{}", q->gmeta.quest_number, ext),
+        .data = std::move(data),
+    };
   });
 }
 

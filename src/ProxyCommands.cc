@@ -1462,12 +1462,15 @@ static HandlerResult S_13_A7(std::shared_ptr<Client> c, Channel::Message& msg) {
 
       if (c->proxy_session->last_bin_contents && c->proxy_session->last_dat_contents) {
         try {
-          QuestMetadata meta;
+          QuestGlobalMetadata gmeta;
+          QuestVariantMetadata vmeta;
           populate_quest_metadata_from_script(
               *c->s->data->quest_opcodes,
-              meta,
+              gmeta,
+              vmeta,
               c->proxy_session->last_bin_contents->data(),
               c->proxy_session->last_bin_contents->size(),
+              -1,
               c->version(),
               c->language());
 
@@ -1476,7 +1479,7 @@ static HandlerResult S_13_A7(std::shared_ptr<Client> c, Channel::Message& msg) {
 
           std::array<std::shared_ptr<const MapFile>, NUM_VERSIONS> map_files;
           map_files.at(static_cast<size_t>(c->version())) = materialized_map_file;
-          auto supermap = std::make_shared<SuperMap>(map_files, meta.get_floor_to_area());
+          auto supermap = std::make_shared<SuperMap>(map_files, gmeta.get_floor_to_area());
 
           c->proxy_session->map_state = std::make_shared<MapState>(
               c->id,

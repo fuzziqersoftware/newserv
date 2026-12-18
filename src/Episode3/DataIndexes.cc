@@ -14,7 +14,7 @@
 #include "../Compression.hh"
 #include "../Loggers.hh"
 #include "../PSOEncryption.hh"
-#include "../Quest.hh"
+#include "../QuestIndex.hh" // For decode_gci_data
 #include "../Text.hh"
 
 namespace Episode3 {

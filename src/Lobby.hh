@@ -17,7 +17,7 @@
 #include "Episode3/Server.hh"
 #include "ItemCreator.hh"
 #include "Map.hh"
-#include "Quest.hh"
+#include "QuestIndex.hh"
 #include "StaticGameData.hh"
 #include "Text.hh"
 

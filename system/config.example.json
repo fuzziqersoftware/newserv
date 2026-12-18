@@ -554,46 +554,6 @@
   // ],
   "Episode3LobbyBanners": [],
 
-  // Quest category configuration. See README.md for information on how quest files should be named. This list
-  // specifies the quest category names and descriptions. (We don't use a map here because the category order specified
-  // here is the order that appears in the quest menu.)
-  "QuestCategories": [
-    // Each entry is [flags, directory_name, category_name, description]. These fields are:
-    //   flags: a bit field containing the following bits:
-    //     0x001 - appears in normal mode
-    //     0x002 - appears in battle mode
-    //     0x004 - appears in challenge mode
-    //     0x008 - appears in solo mode (BB)
-    //     0x010 - appears at government counter (BB)
-    //     0x020 - appears in download quest menu
-    //     0x080 - hide quests that don't match the game's episode
-    //     0x100 - is Episode 2 Challenge category
-    //   directory_name: the directory inside system/quests that contains quests for this category.
-    //   category_name: what appears in the quest menu on the client.
-    //   description: what appears in the category description window (may contain color escape codes like $C6).
-    [0x000, "hidden", "Hidden", "$E$C6Quests that do not\nappear in any menu"],
-    [0x081, "government-console-ep1", "Hero in Red", "$E$CG-Red Ring Rico-\n$C6Quests that follow\nthe Episode 1\nstoryline"],
-    [0x081, "government-console-ep2", "The Military's Hero", "$E$CG-Heathcliff Flowen-\n$C6Quests that follow\nthe Episode 2\nstoryline"],
-    [0x081, "retrieval", "Retrieval", "$E$C6Quests that involve\nretrieving an object"],
-    [0x081, "extermination", "Extermination", "$E$C6Quests that involve\ndestroying all\nmonsters"],
-    [0x081, "events", "Events", "$E$C6Quests that are part\nof an event"],
-    [0x081, "shops", "Shops", "$E$C6Quests that contain\nshops"],
-    [0x081, "vr", "Virtual Reality", "$E$C6Quests that are\ndone in a simulator"],
-    [0x081, "tower", "Control Tower", "$E$C6Quests that take\nplace at the Control\nTower"],
-    [0x081, "team", "Team", "$E$C6Quests for you\nand your team\nmembers."],
-    [0x002, "battle", "Battle", "$E$C6Battle mode rule\nsets"],
-    [0x004, "challenge-ep1", "Challenge (Episode 1)", "$E$C6Challenge mode\nquests in Episode 1"],
-    [0x004, "challenge-solo-ep1", "Solo Challenge (Episode 1)", "$E$C6Challenge mode\nquests in Episode 1\nthat you can solo"],
-    [0x104, "challenge-ep2", "Challenge (Episode 2)", "$E$C6Challenge mode\nquests in Episode 2"],
-    [0x104, "challenge-solo-ep2", "Solo Challenge (Episode 2)", "$E$C6Challenge mode\nquests in Episode 2\nthat you can solo"],
-    [0x088, "solo-story", "Story", "$E$C6Quests that follow\nthe story"],
-    [0x088, "solo-extra", "Solo", "$E$C6Quests that require\na single player"],
-    [0x010, "government-ep1", "Hero in Red", "$E$CG-Red Ring Rico-\n$C6Quests that follow\nthe Episode 1\nstoryline"],
-    [0x010, "government-ep2", "The Military's Hero", "$E$CG-Heathcliff Flowen-\n$C6Quests that follow\nthe Episode 2\nstoryline"],
-    [0x010, "government-ep4", "The Meteor Impact Incident", "$E$C6Quests that follow\nthe Episode 4\nstoryline"],
-    [0x020, "download", "Download", "$E$C6Quests to download\nto your Memory Card"],
-  ],
-
   // BB bank size. If you change either of these values, you must also add "BankSize" to BBRequiredPatches, and change
   // the patch contents in system/client-functions/BlueBurstExclusive/BankSize.5___.patch.s to reflect the counts here.
   "BBMaxBankItems": 200,

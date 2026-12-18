@@ -3236,9 +3236,9 @@ static void on_sync_quest_register(std::shared_ptr<Client> c, SubcommandMessage&
 
   // If the lock status register is being written, change the game's flags to allow or forbid joining
   if (l->quest &&
-      l->quest->meta.joinable &&
-      (l->quest->meta.lock_status_register >= 0) &&
-      (cmd.register_number == l->quest->meta.lock_status_register)) {
+      l->quest->gmeta.joinable &&
+      (l->quest->gmeta.lock_status_register >= 0) &&
+      (cmd.register_number == l->quest->gmeta.lock_status_register)) {
     // Lock if value is nonzero; unlock if value is zero
     if (cmd.value.as_int) {
       l->set_flag(Lobby::Flag::QUEST_IN_PROGRESS);
@@ -3250,7 +3250,7 @@ static void on_sync_quest_register(std::shared_ptr<Client> c, SubcommandMessage&
   }
 
   bool should_forward = true;
-  if (l->quest->meta.enable_schtserv_commands) {
+  if (l->quest->gmeta.enable_schtserv_commands) {
     // We currently only implement one Schtserv server command here. There are likely many more which we don't support.
 
     if (cmd.register_number == 0xF0) {
@@ -3711,7 +3711,7 @@ static void on_challenge_time(std::shared_ptr<Client> c, SubcommandMessage& msg)
   const auto& cmd = msg.check_size_t<G_SetChallengeTime_6x95>();
   auto l = c->require_lobby();
   if (l->is_game() && l->quest) {
-    c->s->events.on_challenge_time(c->ev_source(), l->quest->meta.quest_number, cmd.challenge_time.decode());
+    c->s->events.on_challenge_time(c->ev_source(), l->quest->gmeta.quest_number, cmd.challenge_time.decode());
     forward_subcommand(c, msg);
   }
 }
@@ -4029,7 +4029,7 @@ static uint32_t base_exp_for_enemy_type(
     bool is_solo) {
   if (quest) {
     try {
-      return quest->meta.enemy_exp_overrides.at(QuestMetadata::exp_override_key(difficulty, floor, enemy_type));
+      return quest->gmeta.enemy_exp_overrides.at(QuestGlobalMetadata::exp_override_key(difficulty, floor, enemy_type));
     } catch (const std::out_of_range&) {
     }
   }
@@ -4046,7 +4046,7 @@ static uint32_t base_exp_for_enemy_type(
     episode_order[2] = Episode::EP4;
   } else if (current_episode == Episode::EP4) {
     uint8_t area = quest
-        ? quest->meta.floor_assignments.at(floor).area
+        ? quest->gmeta.floor_assignments.at(floor).area
         : SetDataTableBase::default_floor_to_area(Version::BB_V4, Episode::EP4).at(floor);
     if (area <= 0x28) { // Crater
       episode_order[1] = Episode::EP1;
@@ -4295,20 +4295,21 @@ static void assert_quest_item_create_allowed(std::shared_ptr<const Lobby> l, con
   if (!l->quest) {
     throw std::runtime_error("cannot create quest reward item with no quest loaded");
   }
-  if (l->quest->meta.create_item_mask_entries.empty()) {
-    l->log.warning_f("Player created quest item {}, but the loaded quest ({}) has no item creation masks", item.hex(), l->quest->meta.name);
+  if (l->quest->gmeta.create_item_mask_entries.empty()) {
+    l->log.warning_f("Player created quest item {}, but the loaded quest ({}) has no item creation masks",
+        item.hex(), l->quest->gmeta.quest_number);
     return;
   }
 
-  for (const auto& mask : l->quest->meta.create_item_mask_entries) {
+  for (const auto& mask : l->quest->gmeta.create_item_mask_entries) {
     if (mask.match(item)) {
       l->log.info_f("Player created quest item {} which matches create item mask {}", item.hex(), mask.str());
       return;
     }
   }
   l->log.warning_f("Player attempted to create quest item {}, but it does not match any create item mask", item.hex());
-  l->log.info_f("Quest has {} create item masks:", l->quest->meta.create_item_mask_entries.size());
-  for (const auto& mask : l->quest->meta.create_item_mask_entries) {
+  l->log.info_f("Quest has {} create item masks:", l->quest->gmeta.create_item_mask_entries.size());
+  for (const auto& mask : l->quest->gmeta.create_item_mask_entries) {
     l->log.info_f("  {}", mask.str());
   }
   throw std::runtime_error("invalid item creation from quest");
@@ -4707,7 +4708,7 @@ static void set_lobby_battle_state(std::shared_ptr<Lobby> l, std::shared_ptr<con
     throw std::runtime_error("No battle rules provided");
   }
 
-  l->battle_teams_enabled = (l->quest->meta.battle_rules->is_teams && (l->count_clients() == 4));
+  l->battle_teams_enabled = (l->quest->gmeta.battle_rules->is_teams && (l->count_clients() == 4));
   size_t next_team_id = 0;
   for (const auto& lc : l->iter_clients()) {
     lc->delete_overlay();
@@ -4778,12 +4779,12 @@ static void on_battle_level_up_bb(std::shared_ptr<Client> c, SubcommandMessage& 
   if (!l->quest) {
     throw std::runtime_error("6x9B command sent without quest loaded");
   }
-  if (!l->quest->meta.battle_rules) {
+  if (!l->quest->gmeta.battle_rules) {
     throw std::runtime_error("6x9B command sent without battle quest loaded");
   }
 
   const auto& cmd = msg.check_size_t<G_BattleModeLevelUp_BB_6xD0>();
-  if (cmd.num_levels != l->quest->meta.battle_rules->death_level_up) {
+  if (cmd.num_levels != l->quest->gmeta.battle_rules->death_level_up) {
     throw std::runtime_error("client requested incorrect level count");
   }
 
@@ -4814,12 +4815,12 @@ static void on_battle_tech_level_up(std::shared_ptr<Client> c, SubcommandMessage
   if (!l->quest) {
     throw std::runtime_error("6x9B command sent without quest loaded");
   }
-  if (!l->quest->meta.battle_rules) {
+  if (!l->quest->gmeta.battle_rules) {
     throw std::runtime_error("6x9B command sent without battle quest loaded");
   }
 
   const auto& cmd = msg.check_size_t<G_LevelUpAllTechniques_6x9B>();
-  if (cmd.num_levels != l->quest->meta.battle_rules->death_tech_level_up) {
+  if (cmd.num_levels != l->quest->gmeta.battle_rules->death_tech_level_up) {
     throw std::runtime_error("client requested incorrect technique level count");
   }
 
@@ -4883,7 +4884,7 @@ static void on_challenge_mode_retry_or_quit(std::shared_ptr<Client> c, Subcomman
   cmd.unused1 = 0;
   cmd.unused2 = 0;
 
-  if (l->is_game() && (cmd.is_retry == 1) && l->quest && (l->quest->meta.challenge_template_index >= 0)) {
+  if (l->is_game() && (cmd.is_retry == 1) && l->quest && (l->quest->gmeta.challenge_template_index >= 0)) {
     for (auto& m : l->floor_item_managers) {
       m.clear();
     }
@@ -4895,7 +4896,7 @@ static void on_challenge_mode_retry_or_quit(std::shared_ptr<Client> c, Subcomman
           lc->change_bank(lc->bb_character_index);
         }
         lc->create_challenge_overlay(
-            lc->version(), l->quest->meta.challenge_template_index, lc->s->data->level_table(c->version()));
+            lc->version(), l->quest->gmeta.challenge_template_index, lc->s->data->level_table(c->version()));
         lc->log.info_f("Created challenge overlay");
         l->assign_inventory_and_bank_item_ids(lc, true);
       }
@@ -5025,7 +5026,7 @@ static void on_update_battle_data(std::shared_ptr<Client> c, SubcommandMessage& 
     c->log.warning_f("No quest is loaded; dropping command");
     return;
   }
-  if (!l->quest->meta.battle_rules) {
+  if (!l->quest->gmeta.battle_rules) {
     c->log.warning_f("A non-battle quest is loaded; dropping command");
     return;
   }
@@ -5042,7 +5043,7 @@ static void on_update_battle_data(std::shared_ptr<Client> c, SubcommandMessage& 
   if ((cmd.what == 4) && (c->lobby_client_id == l->leader_id)) {
     // If the leader is not BB, do the map and overlay setup (if the leader is BB, this is done by 6xCF instead)
     if (!is_v4(c->version())) {
-      set_lobby_battle_state(l, l->quest->meta.battle_rules);
+      set_lobby_battle_state(l, l->quest->gmeta.battle_rules);
     }
     l->battle_phase = Lobby::BattlePhase::IN_PROGRESS;
     l->log.info_f("Battle is now in progress");
@@ -5116,7 +5117,7 @@ static void on_update_battle_data(std::shared_ptr<Client> c, SubcommandMessage& 
           auto& records = entry.c->character_file(true, false)->battle_records.records;
           size_t new_place_count = std::min<size_t>(records.place_counts[entry.place - 1] + 1, 0xFFFF);
           records.place_counts[entry.place - 1] = new_place_count;
-          l->s->events.on_battle_result(entry.c->ev_source(), l->quest->meta.quest_number, entry.place);
+          l->s->events.on_battle_result(entry.c->ev_source(), l->quest->gmeta.quest_number, entry.place);
           entry.c->log.info_f("Received battle score {} in place {}; total times in this place is now {}",
               entry.c->battle_score, entry.place, new_place_count);
         }
@@ -5293,7 +5294,7 @@ static void on_secret_lottery_ticket_exchange_bb(std::shared_ptr<Client> c, Subc
   if (!l->quest) {
     throw std::runtime_error("6xDE command sent with no quest loaded");
   }
-  if (l->quest->meta.create_item_mask_entries.size() < 2) {
+  if (l->quest->gmeta.create_item_mask_entries.size() < 2) {
     throw std::runtime_error("quest does not have enough create item mask entries");
   }
 
@@ -5308,7 +5309,7 @@ static void on_secret_lottery_ticket_exchange_bb(std::shared_ptr<Client> c, Subc
   }
 
   // The last mask entry is the currency item (e.g. Secret Lottery Ticket)
-  const auto& currency_mask = l->quest->meta.create_item_mask_entries.back();
+  const auto& currency_mask = l->quest->gmeta.create_item_mask_entries.back();
   uint32_t currency_primary_identifier = currency_mask.primary_identifier();
   auto p = c->character_file();
   ssize_t currency_index = -1;
@@ -5323,13 +5324,13 @@ static void on_secret_lottery_ticket_exchange_bb(std::shared_ptr<Client> c, Subc
   out_cmd.start_reg_num = cmd.start_reg_num;
   out_cmd.label = (currency_index >= 0) ? cmd.success_label.load() : failure_label;
   for (size_t z = 0; z < out_cmd.reg_values.size(); z++) {
-    out_cmd.reg_values[z] = (l->rand_crypt->next() % (l->quest->meta.create_item_mask_entries.size() - 1)) + 1;
-    c->log.info_f("Mask index {} is {} ({})", z, out_cmd.reg_values[z] - 1, l->quest->meta.create_item_mask_entries[out_cmd.reg_values[z] - 1].str());
+    out_cmd.reg_values[z] = (l->rand_crypt->next() % (l->quest->gmeta.create_item_mask_entries.size() - 1)) + 1;
+    c->log.info_f("Mask index {} is {} ({})", z, out_cmd.reg_values[z] - 1, l->quest->gmeta.create_item_mask_entries[out_cmd.reg_values[z] - 1].str());
   }
 
   if (currency_index >= 0) {
     size_t mask_index = out_cmd.reg_values[cmd.index - 1] - 1;
-    const auto& mask = l->quest->meta.create_item_mask_entries[mask_index];
+    const auto& mask = l->quest->gmeta.create_item_mask_entries[mask_index];
     c->log.info_f("Chose mask {} ({})", mask_index, mask.str());
 
     ItemData item;

@@ -16,7 +16,7 @@
 #include "PSOProtocol.hh"
 #include "PatchFileIndex.hh"
 #include "ProxySession.hh"
-#include "Quest.hh"
+#include "QuestIndex.hh"
 #include "QuestScript.hh"
 #include "TeamIndex.hh"
 #include "Text.hh"

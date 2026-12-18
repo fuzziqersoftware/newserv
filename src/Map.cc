@@ -12,7 +12,7 @@
 #include "ItemCreator.hh"
 #include "Loggers.hh"
 #include "PSOEncryption.hh"
-#include "Quest.hh"
+#include "QuestIndex.hh"
 #include "StaticGameData.hh"
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

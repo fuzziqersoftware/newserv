@@ -115,7 +115,7 @@ set(SOURCES
     src/PSOEncryption.cc
     src/PSOGCObjectGraph.cc
     src/PSOProtocol.cc
-    src/Quest.cc
+    src/QuestIndex.cc
     src/QuestMetadata.cc
     src/QuestScript.cc
     src/RareItemSet.cc
