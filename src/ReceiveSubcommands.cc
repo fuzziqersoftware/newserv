@@ -437,8 +437,8 @@ void forward_subcommand_with_entity_targets_transcode_and_track_hits_t(
   }
 
   struct TargetResolution {
-    std::shared_ptr<const MapState::EnemyState> ene_st;
-    std::shared_ptr<const MapState::ObjectState> obj_st;
+    std::shared_ptr<MapState::EnemyState> ene_st;
+    std::shared_ptr<MapState::ObjectState> obj_st;
     uint16_t entity_id;
   };
   std::vector<TargetResolution> resolutions;
@@ -488,6 +488,46 @@ void forward_subcommand_with_entity_targets_transcode_and_track_hits_t(
       }
     } else {
       send_command(lc, msg.command, msg.flag, msg.data, msg.size);
+    }
+  }
+
+  // If any object is a destructible object and the player has fast-kills on, destroy it immediately
+  for (const auto& res : resolutions) {
+    if (c->check_flag(Client::Flag::FAST_KILLS_ENABLED) && res.obj_st && res.obj_st->super_obj) {
+      uint16_t new_state = res.obj_st->state;
+      const auto& obj_vers = res.obj_st->super_obj->version(c->version());
+      switch (obj_vers.set_entry->base_type) {
+        // 0x0023 is TOAttackableCol, but we don't destory it automatically here because it doesn't trigger its switch
+        // flag or quest label when destroyed via 6x0B
+        case 0x01A7: // TOVS2Wall01
+          new_state = 1;
+          break;
+        case 0x0153: // TOTrapAncient01
+        case 0x0154: // TOTrapAncient02
+        case 0x0167: // TOTrapAncient02R
+        case 0x0228: // TOTrapSeabed01
+          new_state = 4;
+          break;
+        case 0x02B0: // TContainerAncient01R
+          new_state = std::max<int16_t>(1, obj_vers.set_entry->angle.z);
+          break;
+      }
+      if (new_state != res.obj_st->state) {
+        res.obj_st->state = new_state;
+        res.obj_st->server_flags |= MapState::ObjectState::Flag::STATE_IS_PERMANENT;
+        G_UpdateObjectState_6x0B cmd0B;
+        cmd0B.header.subcommand = 0x0B;
+        cmd0B.header.size = sizeof(cmd0B) / 4;
+        cmd0B.state = res.obj_st->state;
+        for (const auto& lc : l->iter_clients()) {
+          uint16_t object_index = l->map_state->index_for_object_state(lc->version(), res.obj_st);
+          if (object_index != 0xFFFF) {
+            cmd0B.header.entity_id = object_index | 0x4000;
+            cmd0B.object_index = object_index;
+            send_command_t(lc, 0x60, 0x00, cmd0B);
+          }
+        }
+      }
     }
   }
 }
@@ -1780,17 +1820,16 @@ static void on_switch_state_changed(std::shared_ptr<Client> c, SubcommandMessage
             obj_st->k_id, cmd.switch_flag_floor, cmd.switch_flag_num);
       }
       obj_st->state = 1;
+      obj_st->server_flags |= MapState::ObjectState::Flag::STATE_IS_PERMANENT;
 
+      G_UpdateObjectState_6x0B cmd0B;
+      cmd0B.header.subcommand = 0x0B;
+      cmd0B.header.size = sizeof(cmd0B) / 4;
+      cmd0B.state = obj_st->state;
       for (const auto& lc : l->iter_clients()) {
         uint16_t object_index = l->map_state->index_for_object_state(lc->version(), obj_st);
-        lc->log.info_f("Switch assist: door object K-{:03X} has index {:04X} on version {}",
-            obj_st->k_id, object_index, phosg::name_for_enum(lc->version()));
         if (object_index != 0xFFFF) {
-          G_UpdateObjectState_6x0B cmd0B;
-          cmd0B.header.subcommand = 0x0B;
-          cmd0B.header.size = sizeof(cmd0B) / 4;
           cmd0B.header.entity_id = object_index | 0x4000;
-          cmd0B.state = obj_st->state;
           cmd0B.object_index = object_index;
           send_command_t(lc, 0x60, 0x00, cmd0B);
         }
@@ -2923,11 +2962,11 @@ DropReconcileResult reconcile_drop_request_with_map(
 
   if (mark_drop) {
     if (res.obj_st) {
-      if (res.obj_st->item_drop_checked) {
+      if (res.obj_st->server_flags & MapState::ObjectState::Flag::ITEM_DROPPED) {
         c->log.info_f("Drop check has already occurred for K-{:03X}; skipping it", res.obj_st->k_id);
         res.should_drop = false;
       } else {
-        res.obj_st->item_drop_checked = true;
+        res.obj_st->server_flags |= MapState::ObjectState::Flag::ITEM_DROPPED;
       }
     }
     if (res.target_ene_st) {
@@ -3620,8 +3659,14 @@ static void on_update_object_state_t(std::shared_ptr<Client> c, SubcommandMessag
   }
 
   auto obj_st = l->map_state->object_state_for_index(c->version(), cmd.object_index);
-  obj_st->state = cmd.state;
-  l->log.info_f("K-{:03X} updated with state={:08X}", obj_st->k_id, obj_st->state);
+  if (obj_st->server_flags & MapState::ObjectState::Flag::STATE_IS_PERMANENT) {
+    l->log.info_f("K-{:03X} has permanent state {:04X}; overriding client's state {:04X}",
+        obj_st->k_id, obj_st->state, cmd.state);
+    cmd.state = obj_st->state;
+  } else {
+    obj_st->state = cmd.state;
+    l->log.info_f("K-{:03X} updated with state={:04X}", obj_st->k_id, obj_st->state);
+  }
 
   if ((cmd.object_index & 0xF000) || (cmd.header.entity_id != (cmd.object_index | 0x4000))) {
     throw std::runtime_error("mismatched object id/index");

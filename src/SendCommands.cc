@@ -2750,7 +2750,7 @@ void send_game_object_state(std::shared_ptr<Client> c) {
   for (auto obj_st : l->map_state->iter_object_states(c->version())) {
     auto& entry = entries.emplace_back();
     entry.state = obj_st->state;
-    entry.item_drop_id = (obj_st->item_drop_checked)
+    entry.item_drop_id = (obj_st->server_flags & MapState::ObjectState::Flag::ITEM_DROPPED)
         ? 0xFFFF
         : (0x100 + l->map_state->index_for_object_state(c->version(), obj_st));
   }
@@ -3576,14 +3576,14 @@ void send_ep3_set_tournament_player_decks_t(std::shared_ptr<Client> c) {
     for (size_t z = 0; z < team->players.size(); z++) {
       auto& entry = cmd.entries[base_index + z];
       const auto& player = team->players[z];
-      auto c = player.client.lock();
+      auto other_c = player.client.lock();
       if (player.is_human()) {
         entry.type = 1; // Human
         entry.player_name.encode(player.player_name, c->language());
-        if (player.account_id == c->login->account->account_id) {
+        if (other_c && (player.account_id == other_c->login->account->account_id)) {
           cmd.player_slot = base_index + z;
         }
-        entry.player_level = c ? c->character_file()->disp.stats.level.load() : 0;
+        entry.player_level = other_c ? other_c->character_file()->disp.stats.level.load() : 0;
       } else {
         entry.type = 2; // COM
         entry.player_name.encode(player.com_deck->player_name, c->language());

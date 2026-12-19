@@ -4852,15 +4852,15 @@ void SuperMap::link_object_version(
   uint32_t base_switch_flag = set_entry->param4;
   uint32_t num_switch_flags = 0;
   switch (set_entry->base_type) {
+    // 0x0100 is TODoorMachine01, but objects of that type ignore state updates via 6x0B
+    // 0x0202 is TObjDoorJung, but objects of that type ignore state updates via 6x0B
     case 0x01AB: // TODoorFourLightRuins
     case 0x01C0: // TODoorFourLightSpace
-    case 0x0202: // TObjDoorJung
     case 0x0221: // TODoorFourLightSeabed
     case 0x0222: // TODoorFourLightSeabedU
       num_switch_flags = set_entry->param5;
       break;
     case 0x00C1: // TODoorCave01
-    case 0x0100: // TODoorMachine01
       num_switch_flags = (4 - std::clamp<size_t>(set_entry->param5, 0, 4));
       break;
     case 0x014A: // TODoorAncient08
@@ -6990,7 +6990,7 @@ void MapState::import_object_states_from_sync(
       if (obj_st->super_obj != obj) {
         throw std::logic_error("super object link is incorrect");
       }
-      if (obj_st->state != entry.state) {
+      if ((obj_st->state != entry.state) && !(obj_st->server_flags & ObjectState::Flag::STATE_IS_PERMANENT)) {
         this->log.info_f("({:04X} => K-{:03X}) State from client ({:04X}) does not match state from map ({:04X})",
             object_index, obj_st->k_id, entry.state, obj_st->state);
         obj_st->state = entry.state;
@@ -7341,8 +7341,9 @@ void MapState::print(FILE* stream) const {
       }
     }
     std::string obj_str = obj_st->super_obj->str();
+    bool item_drop_checked = obj_st->server_flags & ObjectState::Flag::ITEM_DROPPED;
     phosg::fwrite_fmt(stream, " {} state={:04X} set_flags={:04X} item_drop_checked={}\n",
-        obj_str, obj_st->state, obj_st->set_flags, obj_st->item_drop_checked ? "true" : "false");
+        obj_str, obj_st->state, obj_st->set_flags, item_drop_checked ? "true" : "false");
   }
 
   phosg::fwrite_fmt(stream, "Enemies:\n");

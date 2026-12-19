@@ -737,6 +737,11 @@ public:
   static const std::shared_ptr<const RareEnemyRates> DEFAULT_RARE_ENEMIES;
 
   struct ObjectState {
+    enum Flag {
+      ITEM_DROPPED = 0x01,
+      STATE_IS_PERMANENT = 0x02,
+    };
+
     // WARNING: super_obj CAN BE NULL! This is not the case for enemies and events; their super entities are never
     // null. In the case of objects, dynamic objects like player-set traps have object IDs past the end of the map's
     // object list, and when queried, the MapState will return a temporary ObjectState with a null super_obj. (In these
@@ -745,12 +750,12 @@ public:
     size_t k_id = 0;
     uint16_t state = 0;
     uint16_t set_flags = 0;
-    bool item_drop_checked = false;
+    uint8_t server_flags = 0; // From Flag enum above
 
     inline void reset() {
       this->state = 0;
       this->set_flags = 0;
-      this->item_drop_checked = false;
+      this->server_flags = 0;
     }
 
     inline std::string type_name(Version v, uint8_t area = 0xFF) const {
@@ -762,8 +767,6 @@ public:
   };
 
   struct EnemyState {
-    std::shared_ptr<EnemyState> alias_target_ene_st; // Null for most enemies
-    std::shared_ptr<const SuperMap::Enemy> super_ene;
     enum Flag {
       LAST_HIT_MASK = 0x0003,
       ITEM_DROPPED = 0x0004,
@@ -773,6 +776,9 @@ public:
       ALL_HITS_MASK_FIRST = 0x0100,
       ALL_HITS_MASK = 0x0F00,
     };
+
+    std::shared_ptr<EnemyState> alias_target_ene_st; // Null for most enemies
+    std::shared_ptr<const SuperMap::Enemy> super_ene;
     size_t e_id = 0;
     size_t set_id = 0;
     uint32_t game_flags = 0; // From 6x0A
@@ -780,7 +786,7 @@ public:
     uint16_t rare_flags = 0;
     uint16_t mericarand_variant_flags = 0;
     uint16_t set_flags = 0; // Only used if super_ene->child_index == 0
-    uint16_t server_flags = 0;
+    uint16_t server_flags = 0; // From Flag enum above
 
     inline void reset() {
       this->game_flags = 0;
