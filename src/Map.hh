@@ -30,7 +30,7 @@ struct SyncEnemyStateEntry {
 } __packed_ws__(SyncEnemyStateEntry, 0x0C);
 
 struct SyncObjectStateEntry {
-  le_uint16_t flags = 0;
+  le_uint16_t state = 0;
   le_uint16_t item_drop_id = 0;
 } __packed_ws__(SyncObjectStateEntry, 0x04);
 
@@ -743,12 +743,12 @@ public:
     // cases, only k_id is needed for correctness.)
     std::shared_ptr<const SuperMap::Object> super_obj;
     size_t k_id = 0;
-    uint16_t game_flags = 0;
+    uint16_t state = 0;
     uint16_t set_flags = 0;
     bool item_drop_checked = false;
 
     inline void reset() {
-      this->game_flags = 0;
+      this->state = 0;
       this->set_flags = 0;
       this->item_drop_checked = false;
     }

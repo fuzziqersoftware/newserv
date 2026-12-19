@@ -2749,7 +2749,7 @@ void send_game_object_state(std::shared_ptr<Client> c) {
   std::vector<SyncObjectStateEntry> entries;
   for (auto obj_st : l->map_state->iter_object_states(c->version())) {
     auto& entry = entries.emplace_back();
-    entry.flags = obj_st->game_flags;
+    entry.state = obj_st->state;
     entry.item_drop_id = (obj_st->item_drop_checked)
         ? 0xFFFF
         : (0x100 + l->map_state->index_for_object_state(c->version(), obj_st));

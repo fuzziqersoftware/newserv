@@ -2092,20 +2092,18 @@ static asio::awaitable<HandlerResult> C_6x(std::shared_ptr<Client> c, Channel::M
           auto door_states = c->proxy_session->map_state->door_states_for_switch_flag(
               c->version(), cmd.switch_flag_floor, cmd.switch_flag_num);
           for (auto& door_state : door_states) {
-            if (door_state->game_flags & 0x0001) {
-              continue;
+            if (door_state->state != 1) {
+              door_state->state = 1;
+              uint16_t object_index = c->proxy_session->map_state->index_for_object_state(c->version(), door_state);
+              G_UpdateObjectState_6x0B cmd0B;
+              cmd0B.header.subcommand = 0x0B;
+              cmd0B.header.size = sizeof(cmd0B) / 4;
+              cmd0B.header.entity_id = object_index | 0x4000;
+              cmd0B.state = door_state->state;
+              cmd0B.object_index = object_index;
+              c->channel->send(0x60, 0x00, &cmd0B, sizeof(cmd0B));
+              c->proxy_session->server_channel->send(0x60, 0x00, &cmd0B, sizeof(cmd0B));
             }
-            door_state->game_flags |= 1;
-
-            uint16_t object_index = c->proxy_session->map_state->index_for_object_state(c->version(), door_state);
-            G_UpdateObjectState_6x0B cmd0B;
-            cmd0B.header.subcommand = 0x0B;
-            cmd0B.header.size = sizeof(cmd0B) / 4;
-            cmd0B.header.entity_id = object_index | 0x4000;
-            cmd0B.flags = door_state->game_flags;
-            cmd0B.object_index = object_index;
-            c->channel->send(0x60, 0x00, &cmd0B, sizeof(cmd0B));
-            c->proxy_session->server_channel->send(0x60, 0x00, &cmd0B, sizeof(cmd0B));
           }
         }
       }

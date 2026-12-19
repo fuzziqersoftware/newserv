@@ -1771,7 +1771,7 @@ static void on_switch_state_changed(std::shared_ptr<Client> c, SubcommandMessage
     c->log.info_f("Switch assist triggered by K-{:03X} setting SW-{:02X}-{:02X}",
         sw_obj_st->k_id, cmd.switch_flag_floor, cmd.switch_flag_num);
     for (auto obj_st : l->map_state->door_states_for_switch_flag(c->version(), cmd.switch_flag_floor, cmd.switch_flag_num)) {
-      if (obj_st->game_flags & 0x0001) {
+      if (obj_st->state == 1) {
         c->log.info_f("K-{:03X} is already unlocked", obj_st->k_id);
         continue;
       }
@@ -1779,7 +1779,7 @@ static void on_switch_state_changed(std::shared_ptr<Client> c, SubcommandMessage
         send_text_message_fmt(c, "$C5SWA K-{:03X} {:02X} {:02X}",
             obj_st->k_id, cmd.switch_flag_floor, cmd.switch_flag_num);
       }
-      obj_st->game_flags |= 1;
+      obj_st->state = 1;
 
       for (const auto& lc : l->iter_clients()) {
         uint16_t object_index = l->map_state->index_for_object_state(lc->version(), obj_st);
@@ -1790,7 +1790,7 @@ static void on_switch_state_changed(std::shared_ptr<Client> c, SubcommandMessage
           cmd0B.header.subcommand = 0x0B;
           cmd0B.header.size = sizeof(cmd0B) / 4;
           cmd0B.header.entity_id = object_index | 0x4000;
-          cmd0B.flags = obj_st->game_flags;
+          cmd0B.state = obj_st->state;
           cmd0B.object_index = object_index;
           send_command_t(lc, 0x60, 0x00, cmd0B);
         }
@@ -3620,8 +3620,8 @@ static void on_update_object_state_t(std::shared_ptr<Client> c, SubcommandMessag
   }
 
   auto obj_st = l->map_state->object_state_for_index(c->version(), cmd.object_index);
-  obj_st->game_flags = cmd.flags;
-  l->log.info_f("K-{:03X} updated with game_flags={:08X}", obj_st->k_id, obj_st->game_flags);
+  obj_st->state = cmd.state;
+  l->log.info_f("K-{:03X} updated with state={:08X}", obj_st->k_id, obj_st->state);
 
   if ((cmd.object_index & 0xF000) || (cmd.header.entity_id != (cmd.object_index | 0x4000))) {
     throw std::runtime_error("mismatched object id/index");

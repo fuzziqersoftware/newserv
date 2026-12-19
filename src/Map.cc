@@ -6990,10 +6990,10 @@ void MapState::import_object_states_from_sync(
       if (obj_st->super_obj != obj) {
         throw std::logic_error("super object link is incorrect");
       }
-      if (obj_st->game_flags != entry.flags) {
-        this->log.info_f("({:04X} => K-{:03X}) Game flags from client ({:04X}) do not match game flags from map ({:04X})",
-            object_index, obj_st->k_id, entry.flags, obj_st->game_flags);
-        obj_st->game_flags = entry.flags;
+      if (obj_st->state != entry.state) {
+        this->log.info_f("({:04X} => K-{:03X}) State from client ({:04X}) does not match state from map ({:04X})",
+            object_index, obj_st->k_id, entry.state, obj_st->state);
+        obj_st->state = entry.state;
       }
     }
   }
@@ -7341,8 +7341,8 @@ void MapState::print(FILE* stream) const {
       }
     }
     std::string obj_str = obj_st->super_obj->str();
-    phosg::fwrite_fmt(stream, " {} game_flags={:04X} set_flags={:04X} item_drop_checked={}\n",
-        obj_str, obj_st->game_flags, obj_st->set_flags, obj_st->item_drop_checked ? "true" : "false");
+    phosg::fwrite_fmt(stream, " {} state={:04X} set_flags={:04X} item_drop_checked={}\n",
+        obj_str, obj_st->state, obj_st->set_flags, obj_st->item_drop_checked ? "true" : "false");
   }
 
   phosg::fwrite_fmt(stream, "Enemies:\n");
