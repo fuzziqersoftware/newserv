@@ -4277,15 +4277,18 @@ struct G_WalkToPosition_6x40 {
   le_uint32_t flags = 0;
 } __packed_ws__(G_WalkToPosition_6x40, 0x10);
 
-// 6x41 (DC NTE: 6x38, DC 11/2000: 6x3D): Move to position (v1)
-// 6x42 (DC NTE: 6x39, DC 11/2000: 6x3E): Run (protected on GC NTE/V3/V4)
-// Command 6x41 is completely ignored by v2 and later. If UDP mode is enabled, this command is sent via UDP.
-// TODO: Should newserv translate 6x41 to 6x42? Is there any difference in how v1 and pre-v1 handle 6x42 vs. 6x41?
+// 6x41 (DC NTE: 6x38, DC 11/2000: 6x3D): Walk to position (v1)
+// This command is ignored by v2 and later. Same format as 6x42. On DC prototypes and DCv1, this command causes the
+// player to walk to the specified location, like 6x40.
+// If UDP mode is enabled, this command is sent via UDP.
 
-struct G_MoveToPosition_6x41_6x42 {
+// 6x42 (DC NTE: 6x39, DC 11/2000: 6x3E): Run to position (protected on GC NTE/V3/V4)
+// If UDP mode is enabled, this command is sent via UDP.
+
+struct G_RunToPosition_6x41_6x42 {
   G_ClientIDHeader header;
   VectorXZF pos;
-} __packed_ws__(G_MoveToPosition_6x41_6x42, 0x0C);
+} __packed_ws__(G_RunToPosition_6x41_6x42, 0x0C);
 
 // 6x43 (DC NTE: 6x3A, DC 11/2000: 6x3F): First attack (protected on GC NTE/V3/V4)
 // 6x44 (DC NTE: 6x3B, DC 11/2000: 6x40): Second attack (protected on GC NTE/V3/V4)
@@ -6645,7 +6648,6 @@ struct G_RecreateMultiplePlayers_Ep3_6xB5x2D {
   // This array is indexed by client ID. When a client receives this command and its corresponding entry in this array
   // is not zero, it sends a 6x70 command to itself containing its own player data. It's not clear what the function of
   // this is intended to be.
-  // TODO: Figure out if tournament fast loading can be implemented using this to fix the stuck-in-wall glitch.
   parray<uint8_t, 4> client_ids_to_recreate;
 } __packed_ws__(G_RecreateMultiplePlayers_Ep3_6xB5x2D, 0x0C);
 

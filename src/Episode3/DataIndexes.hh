@@ -1686,7 +1686,6 @@ private:
 
 } // namespace Episode3
 
-// TODO: Figure out how to declare these inside the Episode3 namespace.
 template <>
 Episode3::HPType phosg::enum_for_name<Episode3::HPType>(const char* name);
 template <>

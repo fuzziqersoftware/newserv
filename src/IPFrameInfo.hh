@@ -120,12 +120,6 @@ struct FrameInfo {
     IPCP,
     IPV4,
     ARP,
-    // TODO: Some less-common protocols that we might want to support:
-    //   Ether  / HDLC   = proto
-    //   0x8035 / ?????? = RARP
-    //   0x809B / 0x0029 = AppleTalk
-    //   0x80F3 / ?????? = AppleTalk ARP
-    //   0x8137 / 0x002B = IPX
   };
 
   LinkType link_type = LinkType::ETHERNET;

@@ -114,13 +114,10 @@ public:
     uint8_t evp_range = 0;
     uint8_t stat_boost_entry_index = 0;
     uint8_t tech_boost_entry_index = 0;
-    // TODO: Figure out what this does. Only a few values appear to do anything:
-    // Armors:
+    // Only a few values for flags_type do anything:
     //   01 = has dynamic bonuses (e.g. Love Heart); stats are recomputed every frame instead of only at equip time
-    //   02 = has particles when equipped
-    // Shields:
-    //   01 = has dynamic bonuses; stats are recomputed every frame instead of only at equip time
-    //   03 = render models on both feet (e.g. Secure Feet) instead of on left arm/hand
+    //   02 = has particles when equipped (for armors only)
+    //   03 = render models on both feet (e.g. Secure Feet) instead of on left arm/hand (for shields only)
     uint8_t flags_type = 0;
     uint8_t unknown_a4 = 0;
 

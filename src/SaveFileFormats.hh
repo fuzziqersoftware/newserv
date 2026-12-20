@@ -374,8 +374,7 @@ struct PSODCNTECharacterFile {
     /* 0432:0016 */ le_uint16_t inventory_erasure_count = 0;
     /* 0434:0018 */ pstring<TextEncoding::ASCII, 0x1C> ppp_username;
     /* 0450:0034 */ pstring<TextEncoding::ASCII, 0x10> ppp_password;
-    // TODO: Figure out how quest flags work; it's obviously different from 0x80 bytes per difficulty like in v1. Is it
-    // just 2048 flags shared across all difficulties, instead of 1024 in each difficulty?
+    // NTE and 11/2000 just have 0x800 quest flags, and they're not split by difficulty like in v1 and later
     /* 0460:0044 */ parray<uint8_t, 0x100> quest_flags;
     /* 0560:0144 */ le_uint16_t bank_meseta;
     /* 0562:0146 */ le_uint16_t num_bank_items;
@@ -406,8 +405,7 @@ struct PSODC112000CharacterFile {
     /* 0432:0016 */ le_uint16_t inventory_erasure_count = 0;
     /* 0434:0018 */ pstring<TextEncoding::ASCII, 0x1C> ppp_username;
     /* 0450:0034 */ pstring<TextEncoding::ASCII, 0x10> ppp_password;
-    // 11/2000 just has 0x800 quest flags, and they're not split by difficulty
-    /* 0460:0044 */ parray<uint8_t, 0x100> quest_flags;
+    /* 0460:0044 */ parray<uint8_t, 0x100> quest_flags; // See PSODCNTECharacterFile::Character::quest_flags
     /* 0560:0144 */ le_uint16_t bank_meseta;
     /* 0562:0146 */ le_uint16_t num_bank_items;
     /* 0564:0148 */ parray<ItemData, 60> bank_items;
@@ -746,7 +744,6 @@ struct PSOXBCharacterFile {
     /* 1F78:1B5C */ parray<SaveFileShortcutEntryXB, 16> shortcuts;
     /* 24B8:209C */ pstring<TextEncoding::MARKED, 0xAC> auto_reply;
     /* 2518:20FC */ pstring<TextEncoding::MARKED, 0xAC> info_board;
-    // TODO: The following fields are guesses and have not been verified.
     /* 2610:21F4 */ SavedPlayerRecordsBattleV34 battle_records;
     /* 262C:2210 */ PlayerRecordsChallengeV3 challenge_records;
     /* 272C:2310 */ parray<le_uint16_t, 20> tech_menu_shortcut_entries;
