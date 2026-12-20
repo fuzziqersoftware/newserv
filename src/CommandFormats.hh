@@ -4264,7 +4264,7 @@ struct G_SetPosition_6x3F {
   VectorXYZF pos;
 } __packed_ws__(G_SetPosition_6x3F, 0x18);
 
-// 6x40 (DC NTE: 6x37, DC 11/2000: 6x3C): Walk (protected on GC NTE/V3/V4)
+// 6x40 (DC NTE: 6x37, DC 11/2000: 6x3C): Walk to position (protected on GC NTE/V3/V4)
 // If UDP mode is enabled, this command is sent via UDP.
 
 struct G_WalkToPosition_6x40 {
@@ -4277,18 +4277,19 @@ struct G_WalkToPosition_6x40 {
   le_uint32_t flags = 0;
 } __packed_ws__(G_WalkToPosition_6x40, 0x10);
 
-// 6x41 (DC NTE: 6x38, DC 11/2000: 6x3D): Walk to position (v1)
+// 6x41 (DC NTE: 6x38, DC 11/2000: 6x3D): Legacy walk to position (v1)
 // This command is ignored by v2 and later. Same format as 6x42. On DC prototypes and DCv1, this command causes the
-// player to walk to the specified location, like 6x40.
+// player to animate as though they were walking to the specified location, but the player doesn't actually move. It
+// looks like this may have been part of a timed-attack or targeted-attack sequence which was never fully implemented.
 // If UDP mode is enabled, this command is sent via UDP.
 
 // 6x42 (DC NTE: 6x39, DC 11/2000: 6x3E): Run to position (protected on GC NTE/V3/V4)
 // If UDP mode is enabled, this command is sent via UDP.
 
-struct G_RunToPosition_6x41_6x42 {
+struct G_MoveToPosition_6x41_6x42 {
   G_ClientIDHeader header;
   VectorXZF pos;
-} __packed_ws__(G_RunToPosition_6x41_6x42, 0x0C);
+} __packed_ws__(G_MoveToPosition_6x41_6x42, 0x0C);
 
 // 6x43 (DC NTE: 6x3A, DC 11/2000: 6x3F): First attack (protected on GC NTE/V3/V4)
 // 6x44 (DC NTE: 6x3B, DC 11/2000: 6x40): Second attack (protected on GC NTE/V3/V4)
