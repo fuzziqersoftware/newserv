@@ -85,28 +85,28 @@ LevelTableV2::LevelTableV2(const std::string& data) {
     // The overall format of this file on V2 has much more data than we actually use. This table is sorted by the
     // offset in the PlayerTable.prs file; note that the offset fields in this structure do not match that order.
     // ## OFFS WHAT -> TARGET
-    //    0008 level_deltas[0] -> LevelStatsDelta[200] (by level) (the rest follow immediately)
-    // 00 5468 level_deltas -> u32[9] (by char_class)
-    // 04 548C hp_tp_factors -> HPTPFactors[3] (by char_class_class; [0] = hunter, [1] = ranger, [2] = force)
-    // 08 54A4 max_stats -> PlayerStats[9] (by char_class)
-    // 0C 55E8 level_100_stats -> PlayerStats[9] (by char_class)
+    //    0008 level_deltas[0] -> LevelStatsDelta[200] (by [level])
+    // 00 5468 level_deltas -> u32[9] (by [char_class])
+    // 04 548C hp_tp_factors -> HPTPFactors[3] (by [char_class_class]; [0] = hunter, [1] = ranger, [2] = force)
+    // 08 54A4 max_stats -> PlayerStats[9] (by [char_class])
+    // 0C 55E8 level_100_stats -> PlayerStats[9] (by [char_class])
     //    572C base_stats[0] -> CharacterStats
-    // 10 57AC base_stats -> u32[9] (by char_class)
-    // 14 57D0 resist_data -> ResistData[9] (by char_class)
-    // 18 58F0 attack_data -> AttackData[9] (by char_class)
-    // 1C 5AA0 unknown_a4 -> float[15][3] (by [???][attack_number])
-    // 20 5B54 unknown_a5 -> float[3][3] (by [strike_number][attack_number])
-    // 24 5B78 unknown_a6 -> float[3][3] (by [strike_number][attack_number]) (may be [4][3] in original code; there are 0xC zero bytes after)
-    // 28 5BA8 unknown_a7 -> uint8_t[15][3] (same indexes as unknown_a4)
-    //    5BD8 unknown_a9[0] -> UnknownA9[15] (index unknown; appears animation-related)
-    // 30 5DF4 unknown_a9 -> u32[3] (by char_class_class)
-    // 2C 5E00 area_sound_configs -> AreaSoundConfig[0x12] (by area)
-    //    5E90 unknown_a10[0] -> (0x10-byte struct)[0x0C] (the rest follow immediately)
-    // 34 60D0 unknown_a10 -> u32[3] (by char_class_class)
-    //    60DC unknown_a11[0] -> WeaponReference[12] (the rest follow immediately)
-    // 38 616C unknown_a11 -> u32[3] (by char_class_class)
-    //    6178 unknown_a12[0] -> UnknownA12[15] (the rest follow immediately)
-    // 3C 64FC unknown_a12 -> u32[3] (by char_class_class)
+    // 10 57AC base_stats -> u32[9] (by [char_class])
+    // 14 57D0 resist_data -> ResistData[9] (by [char_class])
+    // 18 58F0 attack_data -> AttackData[9] (by [char_class])
+    // 1C 5AA0 attack_strike_frames -> float[15][3] (by [weapon_animation_type][attack_number])
+    // 20 5B54 dagger_strike_frames -> float[3][3] (by [strike_number][attack_number])
+    // 24 5B78 double_saber_strike_frames -> float[3][3] (by [strike_number][attack_number])
+    // 28 5BA8 attack_recovery_frames -> uint8_t[15][3] (by [weapon_animation_type][attack_number])
+    //    5BD8 pb_animation_timings[0] -> PBAnimationTiming[15] (by [weapon_animation_type])
+    // 30 5DF4 pb_animation_timings -> u32[3] (by [body_type]; [0] = male, [1] = female non-FOmarl, [2] = FOmarl)
+    // 2C 5E00 area_sound_configs -> AreaSoundConfig[0x12] (by [area])
+    //    5E90 ending_animation_descriptions[0] -> (0x10-byte struct)[12] (by [scene_type])
+    // 34 60D0 ending_animation_descriptions -> u32[3] (by [char_class_class])
+    //    60DC ending_weapon_choices[0] -> WeaponReference[12] (by [scene_type])
+    // 38 616C ending_weapon_choices -> u32[3] (by [char_class_class])
+    //    6178 tech_cast_specs[0] -> TechCastSpec[15] (by [weapon_animation_type])
+    // 3C 64FC tech_cast_specs -> u32[3] (by [body_type])
 
     /* 00 / 5468 * */ le_uint32_t level_deltas;
     /* 04 / 548C * */ le_uint32_t hp_tp_factors;
@@ -115,15 +115,15 @@ LevelTableV2::LevelTableV2(const std::string& data) {
     /* 10 / 57AC * */ le_uint32_t base_stats;
     /* 14 / 57D0 * */ le_uint32_t resist_data;
     /* 18 / 58F0 * */ le_uint32_t attack_data;
-    /* 1C / 5AA0 * */ le_uint32_t unknown_a4;
-    /* 20 / 5B54 * */ le_uint32_t unknown_a5;
-    /* 24 / 5B78 * */ le_uint32_t unknown_a6;
-    /* 28 / 5BA8 * */ le_uint32_t unknown_a7;
+    /* 1C / 5AA0 * */ le_uint32_t attack_strike_frames;
+    /* 20 / 5B54 * */ le_uint32_t dagger_strike_frames;
+    /* 24 / 5B78 * */ le_uint32_t double_saber_strike_frames;
+    /* 28 / 5BA8 * */ le_uint32_t attack_recovery_frames;
     /* 2C / 5E00 * */ le_uint32_t area_sound_configs;
-    /* 30 / 5DF4 * */ le_uint32_t unknown_a9;
-    /* 34 / 60D0 * */ le_uint32_t unknown_a10;
-    /* 38 / 616C * */ le_uint32_t unknown_a11;
-    /* 3C / 64FC * */ le_uint32_t unknown_a12;
+    /* 30 / 5DF4 * */ le_uint32_t pb_animation_timings;
+    /* 34 / 60D0 * */ le_uint32_t ending_animation_descriptions;
+    /* 38 / 616C * */ le_uint32_t ending_weapon_choices;
+    /* 3C / 64FC * */ le_uint32_t tech_cast_specs;
   } __packed_ws__(Root, 0x40);
 
   phosg::StringReader r(data);

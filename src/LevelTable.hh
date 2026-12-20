@@ -196,11 +196,11 @@ public:
     le_float tp_factor;
   } __packed_ws__(HPTPFactors, 8);
 
-  struct UnknownA9 {
-    le_float unknown_a1;
-    le_float unknown_a2;
-    le_float unknown_a3;
-  } __packed_ws__(UnknownA9, 0x0C);
+  struct PBAnimationTiming {
+    le_float windup_start_frame;
+    le_float windup_end_frame;
+    le_float release_frame;
+  } __packed_ws__(PBAnimationTiming, 0x0C);
 
   struct AreaSoundConfig {
     le_uint16_t step_sound;
@@ -214,13 +214,13 @@ public:
     le_uint16_t data1_2;
   } __packed_ws__(WeaponReference, 4);
 
-  struct UnknownA12 {
+  struct TechCastSpec {
     le_float unknown_a1;
     le_float unknown_a2;
     le_float unknown_a3;
-    le_float unknown_a4;
-    le_uint32_t unknown_a5;
-  } __packed_ws__(UnknownA12, 0x14);
+    le_float cast_frame;
+    le_uint32_t origin_model_node;
+  } __packed_ws__(TechCastSpec, 0x14);
 
   explicit LevelTableV2(const std::string& data);
   virtual ~LevelTableV2() = default;
