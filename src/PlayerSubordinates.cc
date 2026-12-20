@@ -193,9 +193,8 @@ void PlayerLobbyDataXB::clear() {
 void PlayerLobbyDataBB::clear() {
   this->player_tag = 0;
   this->guild_card_number = 0;
-  this->team_master_guild_card_number = 0;
-  this->team_id = 0;
-  this->unknown_a1.clear(0);
+  this->team_membership_token.clear();
+  this->unknown_l1 = 0;
   this->client_id = 0;
   this->name.clear();
   this->hide_help_prompt = 0;
@@ -615,7 +614,7 @@ const ChallengeTemplateDefinition& get_challenge_template_definition(Version ver
 PlayerHoldState::PlayerHoldState(const PlayerHoldState_DCProtos& proto)
     : expiration_frames(proto.expiration_frames),
       hold_type(proto.hold_type),
-      unknown_a3(0),
+      unused(0),
       trigger_radius2(proto.trigger_radius2),
       x(proto.x),
       z(proto.z) {}

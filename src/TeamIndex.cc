@@ -140,10 +140,10 @@ PSOBBBaseTeamMembership TeamIndex::Team::base_membership_for_member(uint32_t acc
   const auto& m = this->members.at(account_id);
 
   PSOBBBaseTeamMembership ret;
-  ret.team_master_guild_card_number = this->master_account_id;
-  ret.team_id = this->team_id;
-  ret.unknown_a5 = 0;
-  ret.unknown_a6 = 0;
+  ret.token.team_master_guild_card_number = this->master_account_id;
+  ret.token.team_id = this->team_id;
+  ret.token.unknown_a5 = 0;
+  ret.token.unknown_a6 = 0;
   ret.privilege_level = m.privilege_level();
   ret.team_member_count = this->members.size();
   ret.unused.clear(0);

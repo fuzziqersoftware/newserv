@@ -232,19 +232,12 @@ check_struct_size(SaveFileShortcutEntryXB, 0x54);
 check_struct_size(SaveFileShortcutEntryBB, 0xA4);
 
 struct PSOBBBaseTeamMembership {
-  // The client treats these 4 fields as mostly opaque, but it does use all four of them to determine if the client is
-  // in a team at all: if any of them are nonzero, the client is considered to be a member of some team.
-  /* 00 */ le_uint32_t team_master_guild_card_number = 0;
-  /* 04 */ le_uint32_t team_id = 0;
-  /* 08 */ le_uint32_t unknown_a5 = 0;
-  /* 0C */ le_uint32_t unknown_a6 = 0;
+  /* 00 */ PSOBBTeamMembershipToken token;
   /* 10 */ uint8_t privilege_level = 0;
   /* 11 */ uint8_t team_member_count = 0;
   /* 12 */ parray<uint8_t, 2> unused = 0;
   /* 14 */ pstring<TextEncoding::UTF16_ALWAYS_MARKED, 0x10> team_name;
   /* 34 */
-
-  PSOBBBaseTeamMembership() = default;
 } __packed_ws__(PSOBBBaseTeamMembership, 0x34);
 
 struct PSOBBFullTeamMembership {

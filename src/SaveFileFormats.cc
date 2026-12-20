@@ -1179,7 +1179,7 @@ void PSOBBCharacterFile::add_item(const ItemData& item, const ItemData::StackLim
   }
   auto& inv_item = this->inventory.items[this->inventory.num_items];
   inv_item.state = 1;
-  inv_item.unknown_a1 = 0;
+  inv_item.unused = 0;
   inv_item.flags = 0;
   inv_item.data = item;
   this->inventory.num_items++;
@@ -1230,13 +1230,13 @@ std::pair<ItemData, bool> PSOBBCharacterFile::remove_item(
     auto& to_item = this->inventory.items[x];
     const auto& from_item = this->inventory.items[x + 1];
     to_item.state = from_item.state;
-    to_item.unknown_a1 = from_item.unknown_a1;
+    to_item.unused = from_item.unused;
     to_item.flags = from_item.flags;
     to_item.data = from_item.data;
   }
   auto& last_item = this->inventory.items[this->inventory.num_items];
   last_item.state = 0;
-  last_item.unknown_a1 = 0;
+  last_item.unused = 0;
   last_item.flags = 0;
   last_item.data.clear();
   return {ret, false};

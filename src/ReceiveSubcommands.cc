@@ -825,7 +825,7 @@ static void transcode_inventory_items(
   for (size_t z = num_items; z < 30; z++) {
     auto& item = items[z];
     item.state = 0;
-    item.unknown_a1 = 0;
+    item.unused = 0;
     item.flags = 0;
     item.data.clear();
   }
@@ -1138,7 +1138,7 @@ G_SyncPlayerDispAndInventory_BB_6x70 Parsed6x70Data::as_bb(ServerState* s, Langu
 void Parsed6x70Data::clear_v1_unused_item_fields() {
   for (size_t z = 0; z < std::min<uint32_t>(this->num_items, 30); z++) {
     auto& item = this->items[z];
-    item.unknown_a1 = 0;
+    item.unused = 0;
     item.extension_data1 = 0;
     item.extension_data2 = 0;
   }
@@ -1147,7 +1147,7 @@ void Parsed6x70Data::clear_v1_unused_item_fields() {
 void Parsed6x70Data::clear_dc_protos_unused_item_fields() {
   for (size_t z = 0; z < std::min<uint32_t>(this->num_items, 30); z++) {
     auto& item = this->items[z];
-    item.unknown_a1 = 0;
+    item.unused = 0;
     item.extension_data1 = 0;
     item.extension_data2 = 0;
     item.data.data2d = 0;

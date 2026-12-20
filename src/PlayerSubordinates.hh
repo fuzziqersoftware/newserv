@@ -31,9 +31,9 @@ struct PlayerVisualConfigSharedT {
   /* 00 */ parray<uint8_t, 8> unknown_a2;
   /* 08 */ U32T<BE> name_color = 0xFFFFFFFF; // ARGB
   /* 0C */ uint8_t extra_model = 0;
-  // Some NPCs can crash the client if the character's class is incorrect. To handle this, we save the affected fields
-  // in the unused bytes after extra_model. This is a newserv-specific extension; it appears the following 15 bytes
-  // were simply never used by Sega.
+  // Some NPC skins (extra_model != 0) can crash the client if the character's class is incorrect. To handle this, we
+  // save the affected fields in the unused bytes after extra_model. This is a newserv-specific extension; it appears
+  // the following 15 bytes were simply never used by Sega.
   /* 0D */ uint8_t npc_saved_data_type = 0;
   /* 0E */ uint8_t npc_saved_costume = 0;
   /* 0F */ uint8_t npc_saved_skin = 0;
@@ -617,12 +617,27 @@ struct PlayerLobbyDataXB {
   void clear();
 } __packed_ws__(PlayerLobbyDataXB, 0x4C);
 
+struct PSOBBTeamMembershipToken {
+  // The client treats these 4 fields as mostly opaque, but it does use all four of them to determine if the client is
+  // in a team at all: if any of them are nonzero, the client is considered to be a member of some team.
+  /* 00 */ le_uint32_t team_master_guild_card_number = 0;
+  /* 04 */ le_uint32_t team_id = 0;
+  /* 08 */ le_uint32_t unknown_a5 = 0;
+  /* 0C */ le_uint32_t unknown_a6 = 0;
+
+  inline void clear() {
+    this->team_master_guild_card_number = 0;
+    this->team_id = 0;
+    this->unknown_a5 = 0;
+    this->unknown_a6 = 0;
+  }
+} __packed_ws__(PSOBBTeamMembershipToken, 0x10);
+
 struct PlayerLobbyDataBB {
   /* 00 */ le_uint32_t player_tag = 0;
   /* 04 */ le_uint32_t guild_card_number = 0;
-  /* 08 */ le_uint32_t team_master_guild_card_number = 0;
-  /* 0C */ le_uint32_t team_id = 0;
-  /* 10 */ parray<uint8_t, 0x0C> unknown_a1;
+  /* 08 */ PSOBBTeamMembershipToken team_membership_token;
+  /* 18 */ le_uint32_t unknown_l1 = 0;
   /* 1C */ le_uint32_t client_id = 0;
   /* 20 */ pstring<TextEncoding::UTF16_ALWAYS_MARKED, 0x10> name;
   // If this is zero, the "Press F1 for help" prompt appears in the corner of the screen in the lobby and Pioneer 2.
@@ -1190,7 +1205,7 @@ struct BattleRules {
   // Set by quest opcode F89E
   /* 13 */ uint8_t forbid_scape_dolls = 0;
   // This value does not appear to be set by any quest opcode
-  /* 14 */ le_uint32_t unknown_a1 = 0;
+  /* 14 */ le_uint32_t unused1 = 0;
   // Set by quest opcode F86F
   /* 18 */ le_uint32_t lives = 0;
   // Set by quest opcode F870
@@ -1201,7 +1216,7 @@ struct BattleRules {
   /* 24 */ le_uint32_t time_limit = 0;
   // Set by quest opcode F8A8
   /* 28 */ le_uint16_t death_tech_level_up = 0;
-  /* 2A */ parray<uint8_t, 2> unused;
+  /* 2A */ parray<uint8_t, 2> unused2;
   // Set by quest opcode F86B
   /* 2C */ le_uint32_t box_drop_area = 0;
   /* 30 */
@@ -1287,7 +1302,7 @@ struct PlayerHoldState {
   // This is used in all versions of this command except DCNTE and 11/2000.
   /* 00 */ le_uint16_t expiration_frames = 0;
   /* 02 */ le_uint16_t hold_type = 0;
-  /* 04 */ le_uint32_t unknown_a3 = 0;
+  /* 04 */ le_uint32_t unused = 0; // Many clients send uninitialized data here
   /* 08 */ le_float trigger_radius2 = 0.0f;
   /* 0C */ le_float x = 0.0f;
   /* 10 */ le_float z = 0.0f;

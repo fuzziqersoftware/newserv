@@ -37,7 +37,10 @@ class ItemParameterTable;
 //       Number of power materials, mind materials, evade materials, def materials, and luck materials (respectively)
 //       used by the player.
 //   items[13].extension_data2 through items[15].extension_data2:
-//       Unknown. These are not an array, but do appear to be related.
+//       Unused. These are not an array, but do appear to be related. Curiously, it looks like the first of these bytes
+//       is a format version; on v2 the initial value for [13] is 0, on GC it's 1, on Xbox and BB it's 2, and on
+//       Episode 3 it's 3. However, it seems these values are never actually used in gameplay, so we can't know what
+//       their intended purpose was.
 
 template <bool BE>
 struct PlayerInventoryItemT {
@@ -47,11 +50,11 @@ struct PlayerInventoryItemT {
   //   2 = in player's inventory, equipped
   //   3 = destroying
   /* 00 */ uint8_t state = 0;
-  /* 01 */ uint8_t unknown_a1 = 0;
+  /* 01 */ uint8_t unused = 0;
   // See note above about these fields
   /* 02 */ uint8_t extension_data1 = 0;
   /* 03 */ uint8_t extension_data2 = 0;
-  // Bits in the flags field:
+  // Bits in the flags field (only 0008 is used server-side; the rest are all client-only):
   //   0004 = is equippable item type ("Equip" appears in menu)
   //   0008 = is equipped
   //   0010 = is consumable item type (item is automatically deleted when used; also applies to Present)
@@ -66,19 +69,12 @@ struct PlayerInventoryItemT {
   /* 1C */
 
   PlayerInventoryItemT() = default;
-
-  PlayerInventoryItemT(const ItemData& item, bool equipped)
-      : state(1),
-        unknown_a1(0),
-        extension_data1(0),
-        extension_data2(0),
-        flags(equipped ? 8 : 0),
-        data(item) {}
+  PlayerInventoryItemT(const ItemData& item, bool equipped) : state(1), flags(equipped ? 8 : 0), data(item) {}
 
   operator PlayerInventoryItemT<!BE>() const {
     PlayerInventoryItemT<!BE> ret;
     ret.state = this->state;
-    ret.unknown_a1 = this->unknown_a1;
+    ret.unused = this->unused;
     ret.extension_data1 = this->extension_data1;
     ret.extension_data2 = this->extension_data2;
     ret.flags = this->flags;
@@ -257,8 +253,10 @@ struct PlayerInventoryT {
           ((data1_1 < 0) || (this->items[read_offset].data.data1[1] == static_cast<uint8_t>(data1_1))));
       if (!should_delete) {
         if (read_offset != write_offset) {
+          // Note that we can't just do `this->items[write_offset] = this->items[read_offset]` because that would mess
+          // up the extension data :|
           this->items[write_offset].state = this->items[read_offset].state;
-          this->items[write_offset].unknown_a1 = this->items[read_offset].unknown_a1;
+          this->items[write_offset].unused = this->items[read_offset].unused;
           this->items[write_offset].flags = this->items[read_offset].flags;
           this->items[write_offset].data = this->items[read_offset].data;
         }

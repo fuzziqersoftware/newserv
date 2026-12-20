@@ -1780,12 +1780,14 @@ void populate_lobby_data_for_client(
   if constexpr (requires { ret.team_id; }) {
     auto team = c->team();
     if (team) {
-      ret.team_master_guild_card_number = team->master_account_id;
-      ret.team_id = team->team_id;
+      ret.team_membership_token.team_master_guild_card_number = team->master_account_id;
+      ret.team_membership_token.team_id = team->team_id;
     } else {
-      ret.team_master_guild_card_number = 0;
-      ret.team_id = 0;
+      ret.team_membership_token.team_master_guild_card_number = 0;
+      ret.team_membership_token.team_id = 0;
     }
+    ret.team_membership_token.unknown_a5 = 0;
+    ret.team_membership_token.unknown_a6 = 0;
   }
   ret.name.encode(c->character_file()->disp.visual.name.decode(c->language()), viewer_c->language());
 }
