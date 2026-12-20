@@ -9,74 +9,128 @@
 
 BattleParamsIndex::AttackData BattleParamsIndex::AttackData::from_json(const phosg::JSON& json) {
   return AttackData{
-      json.get_int("MinATP"),
-      json.get_int("MaxATP"),
-      json.get_int("MinATA"),
-      json.get_int("MaxATA"),
-      json.get_float("DistanceX"),
-      json.get_int("Angle"),
-      json.get_float("DistanceY"),
-      json.get_int("UnknownA8"),
-      json.get_int("UnknownA9"),
-      json.get_int("UnknownA10"),
-      json.get_int("UnknownA11"),
-      json.get_int("UnknownA12"),
-      json.get_int("UnknownA13"),
-      json.get_int("UnknownA14"),
-      json.get_int("UnknownA15"),
-      json.get_int("UnknownA16"),
+      json.get_int("MinATP", 0),
+      json.get_int("MaxATP", 0),
+      json.get_int("ATABonus", 0),
+      json.get_int("UnknownA4", 0),
+      json.get_float("DistanceX", 0),
+      json.get_int("Angle", 0),
+      json.get_float("DistanceY", 0),
+      json.get_int("UnknownA8", 0),
+      json.get_int("UnknownA9", 0),
+      json.get_int("UnknownA10", 0),
+      json.get_int("UnknownA11", 0),
+      json.get_int("UnknownA12", 0),
+      json.get_int("UnknownA13", 0),
+      json.get_int("UnknownA14", 0),
+      json.get_int("UnknownA15", 0),
+      json.get_int("UnknownA16", 0),
   };
 }
 phosg::JSON BattleParamsIndex::AttackData::json() const {
-  return phosg::JSON::dict({
-      {"MinATP", this->min_atp.load()},
-      {"MaxATP", this->max_atp.load()},
-      {"MinATA", this->min_ata.load()},
-      {"MaxATA", this->max_ata.load()},
-      {"DistanceX", this->distance_x.load()},
-      {"Angle", this->angle.load()},
-      {"DistanceY", this->distance_y.load()},
-      {"UnknownA8", this->unknown_a8.load()},
-      {"UnknownA9", this->unknown_a9.load()},
-      {"UnknownA10", this->unknown_a10.load()},
-      {"UnknownA11", this->unknown_a11.load()},
-      {"UnknownA12", this->unknown_a12.load()},
-      {"UnknownA13", this->unknown_a13.load()},
-      {"UnknownA14", this->unknown_a14.load()},
-      {"UnknownA15", this->unknown_a15.load()},
-      {"UnknownA16", this->unknown_a16.load()},
-  });
+  auto ret = phosg::JSON::dict();
+  if (this->min_atp != 0) {
+    ret.emplace("MinATP", this->min_atp.load());
+  }
+  if (this->max_atp != 0) {
+    ret.emplace("MaxATP", this->max_atp.load());
+  }
+  if (this->ata_bonus != 0) {
+    ret.emplace("ATABonus", this->ata_bonus.load());
+  }
+  if (this->unknown_a4 != 0) {
+    ret.emplace("UnknownA4", this->unknown_a4.load());
+  }
+  if (this->distance_x != 0) {
+    ret.emplace("DistanceX", this->distance_x.load());
+  }
+  if (this->angle != 0) {
+    ret.emplace("Angle", this->angle.load());
+  }
+  if (this->distance_y != 0) {
+    ret.emplace("DistanceY", this->distance_y.load());
+  }
+  if (this->unknown_a8 != 0) {
+    ret.emplace("UnknownA8", this->unknown_a8.load());
+  }
+  if (this->unknown_a9 != 0) {
+    ret.emplace("UnknownA9", this->unknown_a9.load());
+  }
+  if (this->unknown_a10 != 0) {
+    ret.emplace("UnknownA10", this->unknown_a10.load());
+  }
+  if (this->unknown_a11 != 0) {
+    ret.emplace("UnknownA11", this->unknown_a11.load());
+  }
+  if (this->unknown_a12 != 0) {
+    ret.emplace("UnknownA12", this->unknown_a12.load());
+  }
+  if (this->unknown_a13 != 0) {
+    ret.emplace("UnknownA13", this->unknown_a13.load());
+  }
+  if (this->unknown_a14 != 0) {
+    ret.emplace("UnknownA14", this->unknown_a14.load());
+  }
+  if (this->unknown_a15 != 0) {
+    ret.emplace("UnknownA15", this->unknown_a15.load());
+  }
+  if (this->unknown_a16 != 0) {
+    ret.emplace("UnknownA16", this->unknown_a16.load());
+  }
+  return ret;
 }
 
 BattleParamsIndex::ResistData BattleParamsIndex::ResistData::from_json(const phosg::JSON& json) {
   return BattleParamsIndex::ResistData{
-      json.get_int("EVPBonus"),
-      json.get_int("EFR"),
-      json.get_int("EIC"),
-      json.get_int("ETH"),
-      json.get_int("ELT"),
-      json.get_int("EDK"),
-      json.get_int("UnknownA6"),
-      json.get_int("UnknownA7"),
-      json.get_int("UnknownA8"),
-      json.get_int("UnknownA9"),
-      json.get_int("DFPBonus"),
+      json.get_int("EVPBonus", 0),
+      json.get_int("EFR", 0),
+      json.get_int("EIC", 0),
+      json.get_int("ETH", 0),
+      json.get_int("ELT", 0),
+      json.get_int("EDK", 0),
+      json.get_int("UnknownA6", 0),
+      json.get_int("UnknownA7", 0),
+      json.get_int("UnknownA8", 0),
+      json.get_int("UnknownA9", 0),
+      json.get_int("DFPBonus", 0),
   };
 }
 phosg::JSON BattleParamsIndex::ResistData::json() const {
-  return phosg::JSON::dict({
-      {"EVPBonus", this->evp_bonus.load()},
-      {"EFR", this->efr.load()},
-      {"EIC", this->eic.load()},
-      {"ETH", this->eth.load()},
-      {"ELT", this->elt.load()},
-      {"EDK", this->edk.load()},
-      {"UnknownA6", this->unknown_a6.load()},
-      {"UnknownA7", this->unknown_a7.load()},
-      {"UnknownA8", this->unknown_a8.load()},
-      {"UnknownA9", this->unknown_a9.load()},
-      {"DFPBonus", this->dfp_bonus.load()},
-  });
+  auto ret = phosg::JSON::dict();
+  if (this->evp_bonus != 0) {
+    ret.emplace("EVPBonus", this->evp_bonus.load());
+  }
+  if (this->efr != 0) {
+    ret.emplace("EFR", this->efr.load());
+  }
+  if (this->eic != 0) {
+    ret.emplace("EIC", this->eic.load());
+  }
+  if (this->eth != 0) {
+    ret.emplace("ETH", this->eth.load());
+  }
+  if (this->elt != 0) {
+    ret.emplace("ELT", this->elt.load());
+  }
+  if (this->edk != 0) {
+    ret.emplace("EDK", this->edk.load());
+  }
+  if (this->unknown_a6 != 0) {
+    ret.emplace("UnknownA6", this->unknown_a6.load());
+  }
+  if (this->unknown_a7 != 0) {
+    ret.emplace("UnknownA7", this->unknown_a7.load());
+  }
+  if (this->unknown_a8 != 0) {
+    ret.emplace("UnknownA8", this->unknown_a8.load());
+  }
+  if (this->unknown_a9 != 0) {
+    ret.emplace("UnknownA9", this->unknown_a9.load());
+  }
+  if (this->dfp_bonus != 0) {
+    ret.emplace("DFPBonus", this->dfp_bonus.load());
+  }
+  return ret;
 }
 
 BattleParamsIndex::MovementData BattleParamsIndex::MovementData::from_json(const phosg::JSON& json) {
@@ -113,57 +167,53 @@ BattleParamsIndex::Table BattleParamsIndex::Table::from_json(const phosg::JSON& 
   BattleParamsIndex::Table ret;
   for (Difficulty difficulty : ALL_DIFFICULTIES_V234) {
     const auto& diff_json = json.at(phosg::name_for_enum(difficulty));
-    for (size_t z = 0; z < 0x60; z++) {
-      const auto& entry_json = diff_json.at(z);
-      ret.stats[static_cast<size_t>(difficulty)][z] = PlayerStats::from_json(entry_json.at("Stats"));
-      ret.attack_data[static_cast<size_t>(difficulty)][z] = AttackData::from_json(entry_json.at("AttackData"));
-      ret.resist_data[static_cast<size_t>(difficulty)][z] = ResistData::from_json(entry_json.at("ResistData"));
-      ret.movement_data[static_cast<size_t>(difficulty)][z] = MovementData::from_json(entry_json.at("MovementData"));
-    }
+    ret.stats[static_cast<size_t>(difficulty)] = diff_json.at("Stats").as<parray<PlayerStats, 0x60>>();
+    ret.attack_data[static_cast<size_t>(difficulty)] = diff_json.at("AttackData").as<parray<AttackData, 0x60>>();
+    ret.resist_data[static_cast<size_t>(difficulty)] = diff_json.at("ResistData").as<parray<ResistData, 0x60>>();
+    ret.movement_data[static_cast<size_t>(difficulty)] = diff_json.at("MovementData").as<parray<MovementData, 0x60>>();
   }
   return ret;
 }
 
-phosg::JSON BattleParamsIndex::Table::json() const {
+phosg::JSON BattleParamsIndex::Table::json(Episode episode) const {
   auto ret = phosg::JSON::dict();
   for (Difficulty difficulty : ALL_DIFFICULTIES_V234) {
-    auto diff_ret = phosg::JSON::list();
+    auto stats_list_json = phosg::JSON::list();
     for (size_t z = 0; z < 0x60; z++) {
       auto stats_json = this->stats_for_index(difficulty, z).json();
-      auto attack_data_json = this->attack_data_for_index(difficulty, z).json();
-      auto resist_data_json = this->resist_data_for_index(difficulty, z).json();
-      auto movement_data_json = this->movement_data_for_index(difficulty, z).json();
-      std::set<EnemyType> stats_names;
-      std::set<EnemyType> attack_data_names;
-      std::set<EnemyType> resist_data_names;
-      std::set<EnemyType> movement_data_names;
-      for (Episode episode : ALL_EPISODES_V4) {
-        for (const auto& enemy_type : enemy_types_for_battle_param_stats_index(episode, z)) {
-          stats_names.emplace(enemy_type);
-        }
-        for (const auto& enemy_type : enemy_types_for_battle_param_attack_data_index(episode, z)) {
-          attack_data_names.emplace(enemy_type);
-        }
-        for (const auto& enemy_type : enemy_types_for_battle_param_resist_data_index(episode, z)) {
-          resist_data_names.emplace(enemy_type);
-        }
-        for (const auto& enemy_type : enemy_types_for_battle_param_movement_data_index(episode, z)) {
-          movement_data_names.emplace(enemy_type);
-        }
-      }
-      stats_json.emplace("Enemies", stats_names);
-      attack_data_json.emplace("Enemies", attack_data_names);
-      resist_data_json.emplace("Enemies", resist_data_names);
-      movement_data_json.emplace("Enemies", movement_data_names);
-      diff_ret.emplace_back(phosg::JSON::dict({
-          {"BPIndex", z},
-          {"Stats", std::move(stats_json)},
-          {"AttackData", std::move(attack_data_json)},
-          {"ResistData", std::move(resist_data_json)},
-          {"MovementData", std::move(movement_data_json)},
-      }));
+      stats_json.emplace("Index", z);
+      stats_json.emplace("Enemies", enemy_types_for_battle_param_stats_index(episode, z));
+      stats_list_json.emplace_back(std::move(stats_json));
     }
-    ret.emplace(phosg::name_for_enum(difficulty), std::move(diff_ret));
+    auto attack_data_list_json = phosg::JSON::list();
+    for (size_t z = 0; z < 0x60; z++) {
+      auto attack_data_json = this->attack_data_for_index(difficulty, z).json();
+      attack_data_json.emplace("Index", z);
+      attack_data_json.emplace("Enemies", enemy_types_for_battle_param_attack_data_index(episode, z));
+      attack_data_list_json.emplace_back(std::move(attack_data_json));
+    }
+    auto resist_data_list_json = phosg::JSON::list();
+    for (size_t z = 0; z < 0x60; z++) {
+      auto resist_data_json = this->resist_data_for_index(difficulty, z).json();
+      resist_data_json.emplace("Index", z);
+      resist_data_json.emplace("Enemies", enemy_types_for_battle_param_resist_data_index(episode, z));
+      resist_data_list_json.emplace_back(std::move(resist_data_json));
+    }
+    auto movement_data_list_json = phosg::JSON::list();
+    for (size_t z = 0; z < 0x60; z++) {
+      auto movement_data_json = this->movement_data_for_index(difficulty, z).json();
+      movement_data_json.emplace("Index", z);
+      movement_data_json.emplace("Enemies", enemy_types_for_battle_param_movement_data_index(episode, z));
+      movement_data_list_json.emplace_back(std::move(movement_data_json));
+    }
+    ret.emplace(
+        phosg::name_for_enum(difficulty),
+        phosg::JSON::dict({
+            {"Stats", std::move(stats_list_json)},
+            {"AttackData", std::move(attack_data_list_json)},
+            {"ResistData", std::move(resist_data_list_json)},
+            {"MovementData", std::move(movement_data_list_json)},
+        }));
   }
   return ret;
 }
@@ -193,13 +243,13 @@ void BattleParamsIndex::Table::print(FILE* stream, Episode episode) const {
 
   phosg::fwrite_fmt(stream, "========== ATTACK DATA\n");
   for (Difficulty difficulty : ALL_DIFFICULTIES_V234) {
-    phosg::fwrite_fmt(stream, "{} ZZ ATP- ATP+ ATA- ATA+ -DIST-X- -ANGLE-- -DIST-Y- -A8- -A9- A10- A11- --A12--- --A13--- --A14--- --A15--- --A16---\n",
+    phosg::fwrite_fmt(stream, "{} ZZ ATP- ATP+ ATA- -A4- -DIST-X- -ANGLE-- -DIST-Y- -A8- -A9- A10- A11- --A12--- --A13--- --A14--- --A15--- --A16---\n",
         abbreviation_for_difficulty(difficulty));
     for (size_t z = 0; z < 0x60; z++) {
       const auto& e = this->attack_data[static_cast<size_t>(difficulty)][z];
       phosg::fwrite_fmt(stream,
           "  {:02X} {:04X} {:04X} {:04X} {:04X} {:8.3f} {:08X} {:8.3f} {:04X} {:04X} {:04X} {:04X} {:08X} {:08X} {:08X} {:08X} {:08X}",
-          z, e.min_atp, e.max_atp, e.min_ata, e.max_ata, e.distance_x, e.angle, e.distance_y, e.unknown_a8,
+          z, e.min_atp, e.max_atp, e.ata_bonus, e.unknown_a4, e.distance_x, e.angle, e.distance_y, e.unknown_a8,
           e.unknown_a9, e.unknown_a10, e.unknown_a11, e.unknown_a12, e.unknown_a13, e.unknown_a14, e.unknown_a15,
           e.unknown_a16);
       fputc('\n', stream);
@@ -237,12 +287,12 @@ void BattleParamsIndex::Table::print(FILE* stream, Episode episode) const {
 
 phosg::JSON BattleParamsIndex::json() const {
   return phosg::JSON::dict({
-      {"Episode1-Online", this->get_table(false, Episode::EP1).json()},
-      {"Episode2-Online", this->get_table(false, Episode::EP2).json()},
-      {"Episode4-Online", this->get_table(false, Episode::EP4).json()},
-      {"Episode1-Solo", this->get_table(true, Episode::EP1).json()},
-      {"Episode2-Solo", this->get_table(true, Episode::EP2).json()},
-      {"Episode4-Solo", this->get_table(true, Episode::EP4).json()},
+      {"Episode1-Online", this->get_table(false, Episode::EP1).json(Episode::EP1)},
+      {"Episode2-Online", this->get_table(false, Episode::EP2).json(Episode::EP2)},
+      {"Episode4-Online", this->get_table(false, Episode::EP4).json(Episode::EP4)},
+      {"Episode1-Solo", this->get_table(true, Episode::EP1).json(Episode::EP1)},
+      {"Episode2-Solo", this->get_table(true, Episode::EP2).json(Episode::EP2)},
+      {"Episode4-Solo", this->get_table(true, Episode::EP4).json(Episode::EP4)},
   });
 }
 

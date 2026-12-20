@@ -3125,10 +3125,10 @@ std::string disassemble_quest_script(
   auto disassemble_label_as_attack_data = [&](std::shared_ptr<Label> l) -> void {
     disassemble_label_as_struct.template operator()<AttackData>(l, [&](const AttackData& attack) -> void {
       l->lines.emplace_back("  // As AttackData");
-      addf(l, "  {:04X}  atp_min           {:04X} /* {} */", l->offset + offsetof(AttackData, min_atp), attack.min_atp, attack.min_atp);
-      addf(l, "  {:04X}  atp_max           {:04X} /* {} */", l->offset + offsetof(AttackData, max_atp), attack.max_atp, attack.max_atp);
-      addf(l, "  {:04X}  ata_min           {:04X} /* {} */", l->offset + offsetof(AttackData, min_ata), attack.min_ata, attack.min_ata);
-      addf(l, "  {:04X}  ata_max           {:04X} /* {} */", l->offset + offsetof(AttackData, max_ata), attack.max_ata, attack.max_ata);
+      addf(l, "  {:04X}  min_atp           {:04X} /* {} */", l->offset + offsetof(AttackData, min_atp), attack.min_atp, attack.min_atp);
+      addf(l, "  {:04X}  max_atp           {:04X} /* {} */", l->offset + offsetof(AttackData, max_atp), attack.max_atp, attack.max_atp);
+      addf(l, "  {:04X}  ata_bonus         {:04X} /* {} */", l->offset + offsetof(AttackData, ata_bonus), attack.ata_bonus, attack.ata_bonus);
+      addf(l, "  {:04X}  a4                {:04X} /* {} */", l->offset + offsetof(AttackData, unknown_a4), attack.unknown_a4, attack.unknown_a4);
       addf(l, "  {:04X}  distance_x        {:08X} /* {:g} */", l->offset + offsetof(AttackData, distance_x), attack.distance_x.load_raw(), attack.distance_x);
       addf(l, "  {:04X}  angle             {:08X} /* {}/65536 */", l->offset + offsetof(AttackData, angle), attack.angle.load_raw(), attack.angle);
       addf(l, "  {:04X}  distance_y        {:08X} /* {:g} */", l->offset + offsetof(AttackData, distance_y), attack.distance_y.load_raw(), attack.distance_y);

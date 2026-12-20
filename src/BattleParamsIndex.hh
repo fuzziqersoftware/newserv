@@ -19,55 +19,55 @@ public:
   // These files are little-endian, even on PSO GC.
 
   struct AttackData {
-    /* 00 */ le_int16_t min_atp;
-    /* 02 */ le_int16_t max_atp;
-    /* 04 */ le_int16_t min_ata;
-    /* 06 */ le_int16_t max_ata;
-    /* 08 */ le_float distance_x;
-    /* 0C */ le_uint32_t angle; // Out of 0x10000 (high 16 bits are unused)
-    /* 10 */ le_float distance_y;
-    /* 14 */ le_uint16_t unknown_a8;
-    /* 16 */ le_uint16_t unknown_a9;
-    /* 18 */ le_uint16_t unknown_a10;
-    /* 1A */ le_uint16_t unknown_a11;
-    /* 1C */ le_uint32_t unknown_a12;
-    /* 20 */ le_uint32_t unknown_a13;
-    /* 24 */ le_uint32_t unknown_a14;
-    /* 28 */ le_uint32_t unknown_a15;
-    /* 2C */ le_uint32_t unknown_a16;
+    /* 00 */ le_int16_t min_atp = 0;
+    /* 02 */ le_int16_t max_atp = 0;
+    /* 04 */ le_int16_t ata_bonus = 0;
+    /* 06 */ le_uint16_t unknown_a4 = 0;
+    /* 08 */ le_float distance_x = 0;
+    /* 0C */ le_uint32_t angle = 0; // Out of 0x10000 (high 16 bits are unused)
+    /* 10 */ le_float distance_y = 0;
+    /* 14 */ le_uint16_t unknown_a8 = 0;
+    /* 16 */ le_uint16_t unknown_a9 = 0;
+    /* 18 */ le_uint16_t unknown_a10 = 0;
+    /* 1A */ le_uint16_t unknown_a11 = 0;
+    /* 1C */ le_uint32_t unknown_a12 = 0;
+    /* 20 */ le_uint32_t unknown_a13 = 0;
+    /* 24 */ le_uint32_t unknown_a14 = 0;
+    /* 28 */ le_uint32_t unknown_a15 = 0;
+    /* 2C */ le_uint32_t unknown_a16 = 0;
     static AttackData from_json(const phosg::JSON& json);
     phosg::JSON json() const;
   } __packed_ws__(AttackData, 0x30);
 
   struct ResistData {
-    /* 00 */ le_int16_t evp_bonus;
-    /* 02 */ le_uint16_t efr;
-    /* 04 */ le_uint16_t eic;
-    /* 06 */ le_uint16_t eth;
-    /* 08 */ le_uint16_t elt;
-    /* 0A */ le_uint16_t edk;
-    /* 0C */ le_uint32_t unknown_a6;
-    /* 10 */ le_uint32_t unknown_a7;
-    /* 14 */ le_uint32_t unknown_a8;
-    /* 18 */ le_uint32_t unknown_a9;
-    /* 1C */ le_int32_t dfp_bonus;
+    /* 00 */ le_int16_t evp_bonus = 0;
+    /* 02 */ le_uint16_t efr = 0;
+    /* 04 */ le_uint16_t eic = 0;
+    /* 06 */ le_uint16_t eth = 0;
+    /* 08 */ le_uint16_t elt = 0;
+    /* 0A */ le_uint16_t edk = 0;
+    /* 0C */ le_uint32_t unknown_a6 = 0;
+    /* 10 */ le_uint32_t unknown_a7 = 0;
+    /* 14 */ le_uint32_t unknown_a8 = 0;
+    /* 18 */ le_uint32_t unknown_a9 = 0;
+    /* 1C */ le_int32_t dfp_bonus = 0;
     static ResistData from_json(const phosg::JSON& json);
     phosg::JSON json() const;
   } __packed_ws__(ResistData, 0x20);
 
   struct MovementData {
-    /* 00 */ le_float fparam1;
-    /* 04 */ le_float fparam2;
-    /* 03 */ le_float fparam3;
-    /* 0C */ le_float fparam4;
-    /* 10 */ le_float fparam5;
-    /* 14 */ le_float fparam6;
-    /* 18 */ le_uint32_t iparam1;
-    /* 1C */ le_uint32_t iparam2;
-    /* 20 */ le_uint32_t iparam3;
-    /* 24 */ le_uint32_t iparam4;
-    /* 28 */ le_uint32_t iparam5;
-    /* 2C */ le_uint32_t iparam6;
+    /* 00 */ le_float fparam1 = 0.0f;
+    /* 04 */ le_float fparam2 = 0.0f;
+    /* 03 */ le_float fparam3 = 0.0f;
+    /* 0C */ le_float fparam4 = 0.0f;
+    /* 10 */ le_float fparam5 = 0.0f;
+    /* 14 */ le_float fparam6 = 0.0f;
+    /* 18 */ le_uint32_t iparam1 = 0;
+    /* 1C */ le_uint32_t iparam2 = 0;
+    /* 20 */ le_uint32_t iparam3 = 0;
+    /* 24 */ le_uint32_t iparam4 = 0;
+    /* 28 */ le_uint32_t iparam5 = 0;
+    /* 2C */ le_uint32_t iparam6 = 0;
     static MovementData from_json(const phosg::JSON& json);
     phosg::JSON json() const;
   } __packed_ws__(MovementData, 0x30);
@@ -93,7 +93,7 @@ public:
     }
 
     static Table from_json(const phosg::JSON& json);
-    phosg::JSON json() const;
+    phosg::JSON json(Episode episode) const;
 
     void print(FILE* stream, Episode episode) const;
   } __packed_ws__(Table, 0xF600);

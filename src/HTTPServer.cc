@@ -858,7 +858,7 @@ HTTPServer::HTTPServer(ServerState* state) : AsyncHTTPServer(state->io_context, 
     Episode episode = phosg::enum_for_name<Episode>(args.params.at("episode"));
     auto battle_params = this->state->data->battle_params;
     co_return co_await call_on_thread_pool(*this->state->thread_pool, [&]() -> std::shared_ptr<phosg::JSON> {
-      return std::make_shared<phosg::JSON>(battle_params->get_table(offline, episode).json());
+      return std::make_shared<phosg::JSON>(battle_params->get_table(offline, episode).json(episode));
     });
   });
 
