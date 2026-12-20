@@ -781,7 +781,7 @@ void ItemNameIndex::print_table(FILE* stream) const {
   auto pmt = this->item_parameter_table;
 
   phosg::fwrite_fmt(stream, "WEAPONS\n");
-  phosg::fwrite_fmt(stream, "  CODE   => ---ID--- TYPE SKIN POINTS FLAG ATPLO ATPHI ATPRQ MSTRQ ATARQ -MST- GND PH SP ATA SB(S1:AMT1,S2:AMT2) PJ 1X 1Y 2X 2Y CR --A1-- A4 A5 TB(TN:FL:AMOUNT, ...                     ) BF CL ST* USL ---DIVISOR--- NAME\n");
+  phosg::fwrite_fmt(stream, "  CODE   => ---ID--- TYPE SKIN POINTS FLAG ATPLO ATPHI ATPRQ MSTRQ ATARQ -MST- GND PH SP ATA SB(S1:AMT1,S2:AMT2) PJ 1X 1Y 2X 2Y CR -NO-FOG- A4 A5 TB(TN:FL:AMOUNT, ...                     ) BF CL ST* USL ---DIVISOR--- NAME\n");
   for (size_t data1_1 = 0; data1_1 < pmt->num_weapon_classes(); data1_1++) {
     uint8_t weapon_class = pmt->get_weapon_kind(data1_1);
     float sale_divisor = pmt->get_sale_divisor(0x00, data1_1);
@@ -814,8 +814,8 @@ void ItemNameIndex::print_table(FILE* stream) const {
       phosg::fwrite_fmt(stream,
           // CODE           =>     ID   TYPE   SKIN  PTS   FLAG ATP- ATP+ ATPR MSTR ATAR  MST  GND     PH     SP  ATA
           "  00{:02X}{:02X} => {:08X} {:04X} {:04X} {:6} {:04X} {:5} {:5} {:5} {:5} {:5} {:5} {:3} {:02X} {:02X} {:3} "
-          //   SB(    S1:AMT1  ,    S2:AMT2  )     PJ     1X     1Y     2X     2Y     CR --------A1--------     A4
-          "{:02X}({:02X}:{:04X},{:02X}:{:04X}) {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} {:02X}{:02X}{:02X} {:02X} "
+          //   SB(    S1:AMT1  ,    S2:AMT2  )     PJ     1X     1Y     2X     2Y     CR -------NO-FOG-------     A4
+          "{:02X}({:02X}:{:04X},{:02X}:{:04X}) {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} "
           //   A5     TB(    TN:    FL: AMT,    TN:    FL: AMT,    TN:    FL: AMT)     BF     CL   ST* US DV NAME\n"
           "{:02X} {:02X}{} {:02X} {:02X} {:2}* {} {} {}\n",
           data1_1,
@@ -846,9 +846,9 @@ void ItemNameIndex::print_table(FILE* stream) const {
           w.trail2_x,
           w.trail2_y,
           w.color,
-          w.unknown_a1[0],
-          w.unknown_a1[1],
-          w.unknown_a1[2],
+          w.no_fog_model_nodes[0],
+          w.no_fog_model_nodes[1],
+          w.no_fog_model_nodes[2],
           w.unknown_a4,
           w.unknown_a5,
           w.tech_boost_entry_index,
@@ -1130,14 +1130,18 @@ void ItemNameIndex::print_table(FILE* stream) const {
   phosg::fwrite_fmt(stream, "STAR VALUES\n");
   write_data_string(pmt->get_star_value_table(), pmt->get_star_value_index_range().first);
 
-  phosg::fwrite_fmt(stream, "UNKNOWN_A1\n");
-  write_data_string(pmt->get_unknown_a1());
+  phosg::fwrite_fmt(stream, "LEGACY MAG EVOLUTION RULES\n");
+  phosg::fwrite_fmt(stream, "  ## => CF MT\n");
+  for (size_t z = 0; z < pmt->num_legacy_mag_evolution_rules(); z++) {
+    const auto& mer = pmt->get_legacy_mag_evolution_rule(z);
+    phosg::fwrite_fmt(stream, "  {:02X} => {:02X} {:02X}\n", z, mer.condition_flags, mer.result_mag_type);
+  }
 
   phosg::fwrite_fmt(stream, "WEAPON EFFECTS\n");
   phosg::fwrite_fmt(stream, "  ## => -SOUND1- -VALUE1- -SOUND2- -VALUE2- -SOUND3- -VALUE3- -SOUND4- -VALUE4-\n");
   for (size_t z = 0; z < pmt->num_weapon_effects(); z++) {
     const auto& we = pmt->get_weapon_effect(z);
-    phosg::fwrite_fmt(stream, "  {:02X} => {:08X} {:08X} {:08X} {:08X} \n",
+    phosg::fwrite_fmt(stream, "  {:02X} => {:08X} {:08X} {:08X} {:08X} {:08X} {:08X} {:08X} {:08X}\n",
         z, we.sound_id1, we.eff_value1, we.sound_id2, we.eff_value2,
         we.sound_id3, we.eff_value3, we.sound_id4, we.eff_value4);
   }
@@ -1240,11 +1244,11 @@ void ItemNameIndex::print_table(FILE* stream) const {
   }
 
   phosg::fwrite_fmt(stream, "RANGED SPECIALS\n");
-  phosg::fwrite_fmt(stream, "  ## => 11 12 WR A1\n");
+  phosg::fwrite_fmt(stream, "  ## => 11 12 WR OM\n");
   for (size_t z = 0; z < pmt->num_ranged_specials(); z++) {
     const auto& rs = pmt->get_ranged_special(z);
     phosg::fwrite_fmt(stream, "  {:02X} => {:02X} {:02X} {:02X} {:02X}\n",
-        z, rs.data1_1, rs.data1_2, rs.weapon_range_index, rs.unknown_a1);
+        z, rs.data1_1, rs.data1_2, rs.weapon_range_index, rs.override_mode);
   }
 }
 

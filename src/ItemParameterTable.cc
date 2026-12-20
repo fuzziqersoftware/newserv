@@ -5,8 +5,8 @@
 /* General notes on the ItemPMT formats:
  *
  * Sega apparently serialized the fields in this order, so we do the same in BinaryItemParameterTableT::serialize.
- * There's likely no reason for this order, though it appears they made an effort to place fields that don't
- * contain pointers before fields that do.
+ * There's likely no reason for this order, though it appears they made an effort to place fields that don't contain
+ * pointers before fields that do.
  * DCTE 112K   V1   V2 GCTE GCV3 XBV3    V4 R
  * 0000 0000 0000 0008 0040 0040 0040 00040   armor_table[0][1]
  * 030C 030C ---- ---- ---- ---- ---- ----- * shield_stat_boost_index_table // -> uint8_t[armor_table[1].count]
@@ -24,7 +24,7 @@
  * 1FE6 207A 248C 40A8 4A80 BBCC BBE0 0F83C * non_weapon_sale_divisor_table // -> NonWeaponSaleDivisors
  * 1FE9 20D5 249C 40B8 4A90 BBDC BBF0 0F84C   mag_feed_table (data)
  * 22A9 233D 275C 4378 4D50 BE9C BEB0 0FB0C * star_value_table // -> uint8_t[...] (indexed by .id from weapon, armor, etc.)
- * 23EE 2484 28A2 ---- ---- ---- ---- ----- * unknown_a1 // TODO
+ * 23EE 2484 28A2 ---- ---- ---- ---- ----- * legacy_mag_evolution_rules_table // -> LegacyMagEvolutionRule[...]
  * 275E 27F4 2C12 4540 4F72 C100 C114 0FE3C * special_table // -> Special[...]
  * 2804 2898 2CB8 45E4 5018 C1A4 C1B8 0FEE0 * weapon_effect_table // -> WeaponEffect[...]
  * ---- ---- ---- 5704 61B8 D6E4 D6F8 11C80 * shield_effect_table // -> ShieldEffect[...] (indexed by data1[2])
@@ -159,10 +159,14 @@ ItemParameterTable::Weapon ItemParameterTable::Weapon::from_json(const phosg::JS
   ret.trail2_x = json.get_int("Trail2X");
   ret.trail2_y = json.get_int("Trail2Y");
   ret.color = json.get_int("Color");
-  uint32_t unknown_a1 = json.get_int("UnknownA1");
-  ret.unknown_a1[0] = unknown_a1 >> 16;
-  ret.unknown_a1[1] = unknown_a1 >> 8;
-  ret.unknown_a1[2] = unknown_a1;
+  if (json.contains("UnknownA1")) {
+    uint32_t v = json.get_int("UnknownA1");
+    ret.no_fog_model_nodes[0] = v >> 16;
+    ret.no_fog_model_nodes[1] = v >> 8;
+    ret.no_fog_model_nodes[2] = v;
+  } else {
+    ret.no_fog_model_nodes = json.at("NoFogModelNodes").as<parray<uint8_t, 3>>();
+  }
   ret.unknown_a4 = json.get_int("UnknownA4");
   ret.unknown_a5 = json.get_int("UnknownA5");
   ret.tech_boost_entry_index = json.get_int("TechBoostEntryIndex");
@@ -189,7 +193,7 @@ phosg::JSON ItemParameterTable::Weapon::json() const {
   ret.emplace("Trail2X", this->trail2_x);
   ret.emplace("Trail2Y", this->trail2_y);
   ret.emplace("Color", this->color);
-  ret.emplace("UnknownA1", (this->unknown_a1[0] << 16) | (this->unknown_a1[1] << 8) | this->unknown_a1[2]);
+  ret.emplace("NoFogModelNodes", this->no_fog_model_nodes);
   ret.emplace("UnknownA4", this->unknown_a4);
   ret.emplace("UnknownA5", this->unknown_a5);
   ret.emplace("TechBoostEntryIndex", this->tech_boost_entry_index);
@@ -479,14 +483,20 @@ phosg::JSON ItemParameterTable::PhotonColorEntry::json() const {
   });
 }
 
-ItemParameterTable::UnknownA1 ItemParameterTable::UnknownA1::from_json(const phosg::JSON& json) {
-  ItemParameterTable::UnknownA1 ret;
-  ret.unknown_a1 = json.get_int("UnknownA1");
-  ret.unknown_a2 = json.get_int("UnknownA2");
+ItemParameterTable::LegacyMagEvolutionRule ItemParameterTable::LegacyMagEvolutionRule::from_json(
+    const phosg::JSON& json) {
+  LegacyMagEvolutionRule ret;
+  if (json.contains("UnknownA1") && json.contains("UnknownA2")) {
+    ret.condition_flags = json.get_int("UnknownA1");
+    ret.result_mag_type = json.get_int("UnknownA2");
+  } else {
+    ret.condition_flags = json.get_int("ConditionFlags");
+    ret.result_mag_type = json.get_int("ResultMagType");
+  }
   return ret;
 }
-phosg::JSON ItemParameterTable::UnknownA1::json() const {
-  return phosg::JSON::dict({{"UnknownA1", this->unknown_a1}, {"UnknownA2", this->unknown_a2}});
+phosg::JSON ItemParameterTable::LegacyMagEvolutionRule::json() const {
+  return phosg::JSON::dict({{"ConditionFlags", this->condition_flags}, {"ResultMagType", this->result_mag_type}});
 }
 
 ItemParameterTable::WeaponEffect ItemParameterTable::WeaponEffect::from_json(const phosg::JSON& json) {
@@ -547,7 +557,7 @@ ItemParameterTable::RangedSpecial ItemParameterTable::RangedSpecial::from_json(c
   ret.data1_1 = json.get_int("Data1_1");
   ret.data1_2 = json.get_int("Data1_2");
   ret.weapon_range_index = json.get_int("WeaponRangeIndex");
-  ret.unknown_a1 = json.get_int("UnknownA1");
+  ret.override_mode = json.get_int(json.contains("UnknownA1") ? "UnknownA1" : "OverrideMode");
   return ret;
 }
 phosg::JSON ItemParameterTable::RangedSpecial::json() const {
@@ -555,7 +565,7 @@ phosg::JSON ItemParameterTable::RangedSpecial::json() const {
       {"Data1_1", this->data1_1},
       {"Data1_2", this->data1_2},
       {"WeaponRangeIndex", this->weapon_range_index},
-      {"UnknownA1", this->unknown_a1},
+      {"OverrideMode", this->override_mode},
   });
 }
 
@@ -659,8 +669,10 @@ phosg::JSON ItemParameterTable::json() const {
     star_values_json.emplace_back(this->get_item_stars(z));
   }
 
-  std::string unknown_a1{this->get_unknown_a1()};
-  phosg::JSON unknown_a1_json{std::move(unknown_a1)};
+  auto legacy_mag_evolution_rules_json = phosg::JSON::list();
+  for (size_t z = 0; z < this->num_legacy_mag_evolution_rules(); z++) {
+    legacy_mag_evolution_rules_json.emplace_back(this->get_legacy_mag_evolution_rule(z).json());
+  }
 
   auto specials_json = phosg::JSON::list();
   for (size_t z = 0; z < this->num_specials(); z++) {
@@ -763,7 +775,7 @@ phosg::JSON ItemParameterTable::json() const {
       {"StatBoosts", std::move(stat_boosts_json)},
       {"TechBoosts", std::move(tech_boosts_json)},
       {"UnitSaleDivisor", unit_sale_divisor},
-      {"UnknownA1", std::move(unknown_a1_json)},
+      {"LegacyMagEvolutionRules", std::move(legacy_mag_evolution_rules_json)},
       {"UnsealableItems", std::move(unsealable_items_json)},
       {"UnwrapTables", std::move(unwrap_tables_json)},
       {"WeaponEffects", std::move(weapon_effects_json)},
@@ -771,428 +783,6 @@ phosg::JSON ItemParameterTable::json() const {
       {"WeaponStatBoostIndexes", std::move(weapon_stat_boost_indexes_json)},
   });
 }
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-// JSON implementation
-
-class JSONItemParameterTable : public ItemParameterTable {
-public:
-  JSONItemParameterTable() = delete;
-
-  explicit JSONItemParameterTable(const phosg::JSON& json) {
-    for (const auto& [key, item_json] : json.get_dict("Items")) {
-      auto item_code = phosg::parse_data_string(key);
-      if (item_code.size() < 2 || item_code.size() > 3) {
-        throw std::runtime_error("invalid item code in Items dict");
-      }
-      uint8_t data1_0 = item_code[0];
-      uint8_t data1_1 = item_code[1];
-      uint8_t data1_2 = (data1_0 != 2) ? item_code.at(2) : 0;
-      switch (data1_0) {
-        case 0: {
-          if (this->weapons.size() <= data1_1) {
-            this->weapons.resize(data1_1 + 1);
-          }
-          if (this->weapons[data1_1].size() <= data1_2) {
-            this->weapons[data1_1].resize(data1_2 + 1);
-          }
-          this->weapons[data1_1][data1_2] = Weapon::from_json(*item_json);
-          if (this->weapon_kinds.size() <= data1_1) {
-            this->weapon_kinds.resize(data1_1 + 1, 0);
-          }
-          this->weapon_kinds[data1_1] = item_json->get_int("WeaponKind");
-          auto sale_divisor_json = item_json->at("SaleDivisor");
-          if (!sale_divisor_json.is_null()) {
-            if (this->weapon_sale_divisors.size() <= data1_1) {
-              this->weapon_sale_divisors.resize(data1_1 + 1, 0);
-            }
-            this->weapon_sale_divisors[data1_1] = sale_divisor_json.as_float();
-          }
-          break;
-        }
-        case 1:
-          switch (item_code[1]) {
-            case 1:
-              if (this->armors.size() <= data1_2) {
-                this->armors.resize(data1_2 + 1);
-              }
-              this->armors[data1_2] = ArmorOrShield::from_json(*item_json);
-              break;
-            case 2:
-              if (this->shields.size() <= data1_2) {
-                this->shields.resize(data1_2 + 1);
-              }
-              this->shields[data1_2] = ArmorOrShield::from_json(*item_json);
-              break;
-            case 3:
-              if (this->units.size() <= data1_2) {
-                this->units.resize(data1_2 + 1);
-              }
-              this->units[data1_2] = Unit::from_json(*item_json);
-              break;
-            default:
-              throw std::runtime_error("invalid defensive item code in Items dict");
-          }
-          break;
-        case 2:
-          if (this->mags.size() <= data1_1) {
-            this->mags.resize(data1_1 + 1);
-          }
-          this->mags[data1_1] = Mag::from_json(*item_json);
-          break;
-        case 3:
-          if (this->tools.size() <= data1_1) {
-            this->tools.resize(data1_1 + 1);
-          }
-          if (this->tools[data1_1].size() <= data1_2) {
-            this->tools[data1_1].resize(data1_2 + 1);
-          }
-          this->tools[data1_1][data1_2] = Tool::from_json(*item_json);
-          this->tools_by_id.emplace(this->tools[data1_1][data1_2].id, std::make_pair(data1_1, data1_2));
-          break;
-        default:
-          throw std::runtime_error("invalid base item code in Items dict");
-      }
-    }
-
-    for (const auto& photon_color_json : json.get_list("PhotonColors")) {
-      this->photon_colors.emplace_back(PhotonColorEntry::from_json(*photon_color_json));
-    }
-
-    for (const auto& weapon_range_json : json.get_list("WeaponRanges")) {
-      this->weapon_ranges.emplace_back(WeaponRange::from_json(*weapon_range_json));
-    }
-
-    this->armor_sale_divisor = json.get_float("ArmorSaleDivisor");
-    this->shield_sale_divisor = json.get_float("ShieldSaleDivisor");
-    this->unit_sale_divisor = json.get_float("UnitSaleDivisor");
-    this->mag_sale_divisor = json.get_float("MagSaleDivisor");
-
-    const auto& mag_feed_results_json = json.get_list("MagFeedResults");
-    for (size_t table_index = 0; table_index < 8; table_index++) {
-      const auto& this_mag_feed_result_json = mag_feed_results_json.at(table_index);
-      for (size_t item_index = 0; item_index < 11; item_index++) {
-        this->mag_feed_results[table_index][item_index] = MagFeedResult::from_json(
-            this_mag_feed_result_json->at(item_index));
-      }
-    }
-
-    this->star_value_start_index = json.get_int("StarValueBaseIndex");
-    this->special_stars_base_index = json.get_int("SpecialStarsBaseIndex");
-    for (const auto& it : json.get_list("StarValues")) {
-      this->star_value_table.emplace_back(it->as_int());
-    }
-
-    this->unknown_a1 = json.get_string("UnknownA1");
-
-    for (const auto& it : json.get_list("Specials")) {
-      this->specials.emplace_back(Special::from_json(*it));
-    }
-
-    for (const auto& it : json.get_list("WeaponEffects")) {
-      this->weapon_effects.emplace_back(WeaponEffect::from_json(*it));
-    }
-
-    for (const auto& it : json.get_list("WeaponStatBoostIndexes")) {
-      this->weapon_stat_boost_indexes.emplace_back(it->as_int());
-    }
-    for (const auto& it : json.get_list("ArmorStatBoostIndexes")) {
-      this->armor_stat_boost_indexes.emplace_back(it->as_int());
-    }
-    for (const auto& it : json.get_list("ShieldStatBoostIndexes")) {
-      this->shield_stat_boost_indexes.emplace_back(it->as_int());
-    }
-
-    for (const auto& it : json.get_list("StatBoosts")) {
-      this->stat_boosts.emplace_back(StatBoost::from_json(*it));
-    }
-
-    for (const auto& it : json.get_list("ShieldEffects")) {
-      this->shield_effects.emplace_back(ShieldEffect::from_json(*it));
-    }
-
-    const auto& max_tech_levels_json = json.get_dict("MaxTechLevels");
-    for (size_t tech_num = 0; tech_num < 0x13; tech_num++) {
-      const auto& this_tech_json = max_tech_levels_json.at(name_for_technique(tech_num))->as_dict();
-      auto& this_tech_ret = this->max_tech_levels[tech_num];
-      for (size_t char_class = 0; char_class < 12; char_class++) {
-        this_tech_ret[char_class] = this_tech_json.at(name_for_char_class(char_class))->as_int();
-      }
-    }
-
-    for (const auto& combo_json : json.get_list("ItemCombinations")) {
-      this->item_combinations.emplace_back(ItemCombination::from_json(*combo_json));
-    }
-
-    for (const auto& remaps_json : json.get_list("SoundRemaps")) {
-      this->sound_remaps.emplace_back(SoundRemaps::from_json(*remaps_json));
-    }
-
-    for (const auto& it : json.get_list("TechBoosts")) {
-      this->tech_boosts.emplace_back(TechBoost::from_json(*it));
-    }
-
-    for (const auto& table_it : json.get_list("UnwrapTables")) {
-      auto& this_table = this->unwrap_table.emplace_back();
-      for (const auto& item_it : table_it->as_list()) {
-        this_table.emplace_back(EventItem::from_json(*item_it));
-      }
-    }
-
-    for (const auto& it : json.get_list("UnsealableItems")) {
-      this->unsealable_items.emplace(it->as_int());
-    }
-
-    for (const auto& it : json.get_list("RangedSpecials")) {
-      this->ranged_specials.emplace_back(RangedSpecial::from_json(*it));
-    }
-  }
-
-  virtual ~JSONItemParameterTable() = default;
-
-  virtual size_t num_weapon_classes() const {
-    return this->weapons.size();
-  }
-  virtual size_t num_weapons_in_class(uint8_t data1_1) const {
-    return this->weapons.at(data1_1).size();
-  }
-  virtual const Weapon& get_weapon(uint8_t data1_1, uint8_t data1_2) const {
-    return this->weapons.at(data1_1).at(data1_2);
-  }
-
-  virtual size_t num_armors_or_shields_in_class(uint8_t data1_1) const {
-    if (data1_1 < 1 || data1_1 > 2) {
-      throw std::logic_error("invalid armor/shield class");
-    }
-    return (data1_1 > 1) ? this->shields.size() : this->armors.size();
-  }
-  virtual const ArmorOrShield& get_armor_or_shield(uint8_t data1_1, uint8_t data1_2) const {
-    if (data1_1 < 1 || data1_1 > 2) {
-      throw std::logic_error("invalid armor/shield class");
-    }
-    return (data1_1 > 1) ? this->shields.at(data1_2) : this->armors.at(data1_2);
-  }
-
-  virtual size_t num_units() const {
-    return this->units.size();
-  }
-  virtual const Unit& get_unit(uint8_t data1_2) const {
-    return this->units.at(data1_2);
-  }
-
-  virtual size_t num_tool_classes() const {
-    return this->tools.size();
-  }
-  virtual size_t num_tools_in_class(uint8_t data1_1) const {
-    return this->tools.at(data1_1).size();
-  }
-  virtual const Tool& get_tool(uint8_t data1_1, uint8_t data1_2) const {
-    return this->tools.at(data1_1).at(data1_2);
-  }
-  virtual std::pair<uint8_t, uint8_t> find_tool_by_id(uint32_t id) const {
-    return this->tools_by_id.at(id);
-  }
-
-  virtual size_t num_mags() const {
-    return this->mags.size();
-  }
-  virtual const Mag& get_mag(uint8_t data1_1) const {
-    return this->mags.at(data1_1);
-  }
-
-  virtual size_t num_weapon_kinds() const {
-    return this->weapon_kinds.size();
-  }
-  virtual uint8_t get_weapon_kind(uint8_t data1_1) const {
-    return this->weapon_kinds.at(data1_1);
-  }
-
-  virtual size_t num_photon_colors() const {
-    return this->photon_colors.size();
-  }
-  virtual const PhotonColorEntry& get_photon_color(size_t index) const {
-    return this->photon_colors.at(index);
-  }
-
-  virtual size_t num_weapon_ranges() const {
-    return this->weapon_ranges.size();
-  }
-  virtual const WeaponRange& get_weapon_range(size_t index) const {
-    return this->weapon_ranges.at(index);
-  }
-
-  virtual size_t num_weapon_sale_divisors() const {
-    return this->weapon_sale_divisors.size();
-  }
-
-  virtual float get_sale_divisor(uint8_t data1_0, uint8_t data1_1) const {
-    switch (data1_0) {
-      case 0:
-        return (data1_1 < this->weapon_sale_divisors.size()) ? this->weapon_sale_divisors[data1_1] : 0.0f;
-      case 1:
-        switch (data1_1) {
-          case 1:
-            return this->armor_sale_divisor;
-          case 2:
-            return this->shield_sale_divisor;
-          case 3:
-            return this->unit_sale_divisor;
-        }
-        throw std::runtime_error("invalid defensive item type");
-      case 2:
-        return this->mag_sale_divisor;
-      default:
-        throw std::runtime_error("item type does not have a sale divisor");
-    }
-  }
-
-  virtual const MagFeedResult& get_mag_feed_result(uint8_t table_index, uint8_t item_index) const {
-    return this->mag_feed_results.at(table_index).at(item_index);
-  }
-
-  virtual std::pair<uint32_t, uint32_t> get_star_value_index_range() const {
-    return std::make_pair(this->star_value_start_index, this->star_value_start_index + this->star_value_table.size());
-  }
-  virtual uint32_t get_special_stars_base_index() const {
-    return this->special_stars_base_index;
-  }
-  virtual uint8_t get_item_stars(uint32_t id) const {
-    size_t table_index = id - this->star_value_start_index;
-    return (table_index < this->star_value_table.size()) ? this->star_value_table[table_index] : 0;
-  }
-  virtual uint8_t get_special_stars(uint8_t special) const {
-    return ((special & 0x3F) && !(special & 0x80)) ? this->get_item_stars(special + this->special_stars_base_index) : 0;
-  }
-
-  virtual std::string_view get_unknown_a1() const {
-    return this->unknown_a1;
-  }
-
-  virtual size_t num_specials() const {
-    return this->specials.size();
-  }
-  virtual const Special& get_special(uint8_t special) const {
-    return this->specials.at(special);
-  }
-
-  virtual size_t num_weapon_effects() const {
-    return this->weapon_effects.size();
-  }
-  virtual const WeaponEffect& get_weapon_effect(size_t index) const {
-    return this->weapon_effects.at(index);
-  }
-
-  virtual size_t num_weapon_stat_boost_indexes() const {
-    return this->weapon_stat_boost_indexes.size();
-  }
-  virtual uint8_t get_weapon_stat_boost_index(size_t index) const {
-    return this->weapon_stat_boost_indexes.at(index);
-  }
-  virtual size_t num_armor_stat_boost_indexes() const {
-    return this->armor_stat_boost_indexes.size();
-  }
-  virtual uint8_t get_armor_stat_boost_index(size_t index) const {
-    return this->armor_stat_boost_indexes.at(index);
-  }
-  virtual size_t num_shield_stat_boost_indexes() const {
-    return this->shield_stat_boost_indexes.size();
-  }
-  virtual uint8_t get_shield_stat_boost_index(size_t index) const {
-    return this->shield_stat_boost_indexes.at(index);
-  }
-
-  virtual size_t num_stat_boosts() const {
-    return this->stat_boosts.size();
-  }
-  virtual const StatBoost& get_stat_boost(size_t index) const {
-    return this->stat_boosts.at(index);
-  }
-
-  virtual size_t num_shield_effects() const {
-    return this->shield_effects.size();
-  }
-  virtual const ShieldEffect& get_shield_effect(size_t index) const {
-    return this->shield_effects.at(index);
-  }
-
-  virtual uint8_t get_max_tech_level(uint8_t char_class, uint8_t tech_num) const {
-    return this->max_tech_levels.at(tech_num).at(char_class);
-  }
-
-  virtual size_t num_item_combinations() const {
-    return this->item_combinations.size();
-  }
-
-  virtual const ItemCombination& get_item_combination(size_t index) const {
-    return this->item_combinations.at(index);
-  }
-
-  virtual const std::vector<SoundRemaps>& get_all_sound_remaps() const {
-    return this->sound_remaps;
-  }
-
-  virtual size_t num_tech_boosts() const {
-    return this->tech_boosts.size();
-  }
-  virtual const TechBoost& get_tech_boost(size_t index) const {
-    return this->tech_boosts.at(index);
-  }
-
-  virtual size_t num_events() const {
-    return this->unwrap_table.size();
-  }
-  virtual std::pair<const EventItem*, size_t> get_event_items(uint8_t event_number) const {
-    const auto& event_table = this->unwrap_table.at(event_number);
-    return std::make_pair(event_table.data(), event_table.size());
-  }
-
-  virtual const std::set<uint32_t>& all_unsealable_items() const {
-    return this->unsealable_items;
-  }
-
-  virtual size_t num_ranged_specials() const {
-    return this->ranged_specials.size();
-  }
-  virtual const RangedSpecial& get_ranged_special(size_t index) const {
-    return this->ranged_specials.at(index);
-  }
-
-protected:
-  std::vector<std::vector<Weapon>> weapons;
-  std::vector<ArmorOrShield> armors;
-  std::vector<ArmorOrShield> shields;
-  std::vector<Unit> units;
-  std::vector<std::vector<Tool>> tools;
-  std::unordered_map<uint32_t, std::pair<uint8_t, uint8_t>> tools_by_id;
-  std::vector<Mag> mags;
-  std::vector<uint8_t> weapon_kinds;
-  std::vector<PhotonColorEntry> photon_colors;
-  std::vector<WeaponRange> weapon_ranges;
-  std::vector<float> weapon_sale_divisors;
-  float armor_sale_divisor;
-  float shield_sale_divisor;
-  float unit_sale_divisor;
-  float mag_sale_divisor;
-  std::array<std::array<MagFeedResult, 11>, 8> mag_feed_results;
-  std::vector<uint8_t> star_value_table;
-  size_t star_value_start_index;
-  size_t special_stars_base_index;
-  std::string unknown_a1;
-  std::vector<Special> specials;
-  std::vector<WeaponEffect> weapon_effects;
-  std::vector<uint8_t> weapon_stat_boost_indexes;
-  std::vector<uint8_t> armor_stat_boost_indexes;
-  std::vector<uint8_t> shield_stat_boost_indexes;
-  std::vector<StatBoost> stat_boosts;
-  std::vector<ShieldEffect> shield_effects;
-  MaxTechniqueLevels max_tech_levels;
-  std::vector<ItemCombination> item_combinations;
-  std::vector<SoundRemaps> sound_remaps;
-  std::vector<TechBoost> tech_boosts;
-  std::vector<std::vector<EventItem>> unwrap_table;
-  std::set<uint32_t> unsealable_items;
-  std::vector<RangedSpecial> ranged_specials;
-};
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Serialized structures
@@ -1277,16 +867,15 @@ struct WeaponDCProtos {
 } __packed_ws__(WeaponDCProtos, 0x14);
 
 struct WeaponV1V2 : WeaponDCProtos {
-  /* 14 */ uint8_t stat_boost_entry_index = 0; // TODO: This could be larger (16 or 32 bits)
-  /* 15 */ parray<uint8_t, 3> unknown_a9;
+  /* 14 */ uint8_t stat_boost_entry_index = 0;
+  /* 15 */ parray<uint8_t, 3> unused = 0;
   /* 18 */
   WeaponV1V2() = default;
   WeaponV1V2(const ItemParameterTable::Weapon& w)
-      : WeaponDCProtos(w), stat_boost_entry_index(w.stat_boost_entry_index), unknown_a9(w.v2_unknown_a9) {}
+      : WeaponDCProtos(w), stat_boost_entry_index(w.stat_boost_entry_index) {}
   operator ItemParameterTable::Weapon() const {
     ItemParameterTable::Weapon ret = this->WeaponDCProtos::operator ItemParameterTable::Weapon();
     ret.stat_boost_entry_index = this->stat_boost_entry_index;
-    ret.v2_unknown_a9 = this->unknown_a9;
     return ret;
   }
 } __packed_ws__(WeaponV1V2, 0x18);
@@ -1312,7 +901,7 @@ struct WeaponGCNTET {
   /* 1E */ int8_t trail2_x = 0;
   /* 1F */ int8_t trail2_y = 0;
   /* 20 */ int8_t color = 0;
-  /* 21 */ parray<uint8_t, 3> unknown_a1 = 0;
+  /* 21 */ parray<uint8_t, 3> no_fog_model_nodes = 0;
   /* 24 */
   WeaponGCNTET() = default;
   WeaponGCNTET(const ItemParameterTable::Weapon& w)
@@ -1335,7 +924,7 @@ struct WeaponGCNTET {
         trail2_x(w.trail2_x),
         trail2_y(w.trail2_y),
         color(w.color),
-        unknown_a1(w.unknown_a1) {}
+        no_fog_model_nodes(w.no_fog_model_nodes) {}
   operator ItemParameterTable::Weapon() const {
     ItemParameterTable::Weapon ret;
     this->base.parse_into(ret);
@@ -1357,7 +946,7 @@ struct WeaponGCNTET {
     ret.trail2_x = this->trail2_x;
     ret.trail2_y = this->trail2_y;
     ret.color = this->color;
-    ret.unknown_a1 = this->unknown_a1;
+    ret.no_fog_model_nodes = this->no_fog_model_nodes;
     return ret;
   }
 } __packed_ws_be__(WeaponGCNTET, 0x24);
@@ -1409,7 +998,7 @@ struct WeaponV4 {
   /* 22 */ int8_t trail2_x = 0;
   /* 23 */ int8_t trail2_y = 0;
   /* 24 */ int8_t color = 0;
-  /* 25 */ parray<uint8_t, 3> unknown_a1 = 0;
+  /* 25 */ parray<uint8_t, 3> no_fog_model_nodes = 0;
   /* 28 */ uint8_t unknown_a4 = 0;
   /* 29 */ uint8_t unknown_a5 = 0;
   /* 2A */ uint8_t tech_boost_entry_index = 0;
@@ -1436,7 +1025,7 @@ struct WeaponV4 {
         trail2_x(w.trail2_x),
         trail2_y(w.trail2_y),
         color(w.color),
-        unknown_a1(w.unknown_a1),
+        no_fog_model_nodes(w.no_fog_model_nodes),
         unknown_a4(w.unknown_a4),
         unknown_a5(w.unknown_a5),
         tech_boost_entry_index(w.tech_boost_entry_index),
@@ -1462,7 +1051,7 @@ struct WeaponV4 {
     ret.trail2_x = this->trail2_x;
     ret.trail2_y = this->trail2_y;
     ret.color = this->color;
-    ret.unknown_a1 = this->unknown_a1;
+    ret.no_fog_model_nodes = this->no_fog_model_nodes;
     ret.unknown_a4 = this->unknown_a4;
     ret.unknown_a5 = this->unknown_a5;
     ret.tech_boost_entry_index = this->tech_boost_entry_index;
@@ -1866,16 +1455,17 @@ struct PhotonColorEntryT {
   }
 } __packed_ws_be__(PhotonColorEntryT, 0x24);
 
-template <bool BE>
-struct UnknownA1T {
-  U16T<BE> unknown_a1;
-  U16T<BE> unknown_a2;
-  UnknownA1T() = default;
-  UnknownA1T(const ItemParameterTable::UnknownA1 a1) : unknown_a1(a1.unknown_a1), unknown_a2(a1.unknown_a2) {}
-  operator ItemParameterTable::UnknownA1() const {
-    return {this->unknown_a1, this->unknown_a2};
+// There is no big-endian version of this struct because it never appeared on a big-endian system
+struct EncodedLegacyMagEvolutionRule {
+  le_uint16_t condition_flags;
+  le_uint16_t result_mag_type;
+  EncodedLegacyMagEvolutionRule() = default;
+  EncodedLegacyMagEvolutionRule(const ItemParameterTable::LegacyMagEvolutionRule a1)
+      : condition_flags(a1.condition_flags), result_mag_type(a1.result_mag_type) {}
+  operator ItemParameterTable::LegacyMagEvolutionRule() const {
+    return {this->condition_flags, this->result_mag_type};
   }
-} __packed_ws_be__(UnknownA1T, 4);
+} __packed_ws__(EncodedLegacyMagEvolutionRule, 4);
 
 template <bool BE>
 struct WeaponRangeT {
@@ -1944,7 +1534,7 @@ struct RootDCProtos {
   /* 28 / 1FE6 / 207A */ le_uint32_t non_weapon_integral_sale_divisor_table;
   /* 2C / 2F54 / 2FF0 */ le_uint32_t mag_feed_table;
   /* 30 / 22A9 / 233D */ le_uint32_t star_value_table;
-  /* 34 / 23EE / 2484 */ le_uint32_t unknown_a1;
+  /* 34 / 23EE / 2484 */ le_uint32_t legacy_mag_evolution_rules_table;
   /* 38 / 275E / 27F4 */ le_uint32_t special_table;
   /* 3C / 2804 / 2898 */ le_uint32_t weapon_effect_table;
   /* 40 / 1908 / 199C */ le_uint32_t weapon_stat_boost_index_table;
@@ -1968,7 +1558,7 @@ struct RootV1 {
   /* 28 / 248C */ le_uint32_t non_weapon_sale_divisor_table = 0xFFFFFFFF;
   /* 2C / 3420 */ le_uint32_t mag_feed_table = 0xFFFFFFFF;
   /* 30 / 275C */ le_uint32_t star_value_table = 0xFFFFFFFF;
-  /* 34 / 28A2 */ le_uint32_t unknown_a1 = 0xFFFFFFFF;
+  /* 34 / 28A2 */ le_uint32_t legacy_mag_evolution_rules_table = 0xFFFFFFFF;
   /* 38 / 2C12 */ le_uint32_t special_table = 0xFFFFFFFF;
   /* 3C / 2CB8 */ le_uint32_t weapon_effect_table = 0xFFFFFFFF;
   /* 40 / 3198 */ le_uint32_t stat_boost_table = 0xFFFFFFFF;
@@ -2047,8 +1637,9 @@ struct RootV3V4T {
   /* 58 / F600 / F60C / 15024 */ U32T<BE> ranged_special_table = 0xFFFFFFFF;
 } __packed_ws_be__(RootV3V4T, 0x5C);
 
-// All versions after v1 have a header before the actual data, which appears to be entirely unused by the game.
-// TODO: Figure out what these bytes mean.
+// All versions after v1 have a header before the actual data, which appears to be entirely unused by the game; it may
+// have been generated and used by Sega's authoring tools. The names in the Header structures below are guesses, though
+// many of them are very likely to be correct. The headers for each version are:
 // V2:     29274435 3A44807F
 // GC_NTE: FFFFFFFF 00000001 00010000 40400000 40C00000 FFFF0008 29274467 6C76807F 090C0D0F F0000000 00000003 00C80078 C8000000 00FA00C0 0000010C 00D20000
 // GC_V3:  FFFFFFFF 00000001 00010000 40400000 40C00000 FFFF0008 29274467 6C768040 3F090C0D 0FF00000 00000003 00C80078 C8000000 010A00C7 0000011F 00DC0000
@@ -2058,8 +1649,15 @@ struct RootV3V4T {
 struct EmptyHeader {};
 
 struct HeaderV2 {
-  le_uint32_t unknown_a1 = 0x35442729;
-  le_uint32_t unknown_a2 = 0x7F80443A;
+  /* 00 */ uint8_t v1_armor_count = 0x29;
+  /* 01 */ uint8_t v1_shield_count = 0x27;
+  /* 02 */ uint8_t v1_unit_count = 0x44;
+  /* 03 */ uint8_t v2_armor_count = 0x35;
+  /* 04 */ uint8_t v2_shield_count = 0x3A;
+  /* 05 */ uint8_t v2_unit_count = 0x44;
+  /* 06 */ uint8_t unidentified_weapon_flag = 0x80;
+  /* 07 */ uint8_t weapon_special_mask = 0x7F;
+  /* 08 */
 } __packed_ws__(HeaderV2, 0x08);
 
 struct HeaderGCNTE {
@@ -2070,15 +1668,34 @@ struct HeaderGCNTE {
   /* 10 */ be_float unknown_a5 = 6.0;
   /* 14 */ be_uint16_t unknown_a6 = 0xFFFF;
   /* 16 */ be_uint16_t unknown_a7 = 0x0008;
-  /* 18 */ parray<uint8_t, 0x10> unknown_a8 = {0x29, 0x27, 0x44, 0x67, 0x6C, 0x76, 0x80, 0x7F, 0x09, 0x0C, 0x0D, 0x0F, 0xF0, 0x00, 0x00, 0x00};
-  /* 28 */ be_uint32_t unknown_a9 = 0x00000003;
-  /* 2C */ be_uint16_t unknown_a10 = 0x00C8;
-  /* 2E */ be_uint16_t unknown_a11 = 0x0078;
-  /* 30 */ parray<uint8_t, 4> unknown_a12 = {0xC8, 0x00, 0x00, 0x00};
-  /* 34 */ parray<be_uint16_t, 6> unknown_a13 = {0x00FA, 0x00C0, 0x0000, 0x010C, 0x00D2, 0x0000};
+  /* 18 */ uint8_t v1_armor_count = 0x29;
+  /* 19 */ uint8_t v1_shield_count = 0x27;
+  /* 1A */ uint8_t v1_unit_count = 0x44;
+  /* 1B */ uint8_t max_armor_count = 0x67;
+  /* 1C */ uint8_t max_shield_count = 0x6C;
+  /* 1D */ uint8_t max_unit_count = 0x76;
+  /* 1E */ uint8_t unidentified_weapon_flag = 0x80;
+  /* 1F */ uint8_t weapon_special_mask = 0x7F;
+  /* 20 */ uint8_t rare_item_stars = 0x09;
+  /* 21 */ uint8_t max_item_stars = 0x0C;
+  /* 22 */ uint8_t unknown_a8 = 0x0D;
+  /* 23 */ uint8_t unknown_a9 = 0x0F;
+  /* 24 */ uint8_t unknown_a10 = 0xF0;
+  /* 25 */ parray<uint8_t, 3> unknown_a11 = 0x00; // Probably actually unused
+  /* 28 */ be_uint32_t unknown_a12 = 0x00000003;
+  /* 2C */ be_uint16_t max_mag_iq = 0x00C8;
+  /* 2E */ be_uint16_t max_mag_synchro = 0x0078;
+  /* 30 */ uint8_t max_mag_level = 0xC8;
+  /* 31 */ parray<uint8_t, 3> unknown_a13 = {0x00, 0x00, 0x00};
+  /* 34 */ be_uint16_t armor_shield_base_model_offset = 0x00FA;
+  /* 36 */ be_uint16_t mag_model_base_offset = 0x00C0;
+  /* 38 */ be_uint16_t tool_model_base = 0x0000;
+  /* 3A */ be_uint16_t armor_shield_texture_base = 0x010C;
+  /* 3C */ be_uint16_t mag_texture_base = 0x00D2;
+  /* 3E */ be_uint16_t tool_texture_base = 0x0000;
 } __packed_ws__(HeaderGCNTE, 0x40);
 
-template <bool BE>
+template <bool BE, bool IsV4>
 struct HeaderV3V4Base {
   /* 00 */ U32T<BE> unknown_a1 = 0xFFFFFFFF;
   /* 04 */ U32T<BE> unknown_a2 = 0x00000001;
@@ -2087,21 +1704,39 @@ struct HeaderV3V4Base {
   /* 10 */ F32T<BE> unknown_a5 = 6.0;
   /* 14 */ U16T<BE> unknown_a6 = 0xFFFF;
   /* 16 */ U16T<BE> unknown_a7 = 0x0008;
-  /* 18 */ parray<uint8_t, 0x10> unknown_a8 = {0x29, 0x27, 0x44, 0x67, 0x6C, 0x76, 0x80, 0x40, 0x3F, 0x09, 0x0C, 0x0D, 0x0F, 0xF0, 0x00, 0x00};
-  /* 28 */ U32T<BE> unknown_a9 = 0x00000003;
-  /* 2C */ U16T<BE> unknown_a10 = 0x00C8;
-  /* 2E */ U16T<BE> unknown_a11 = 0x0078;
-  /* 30 */ parray<uint8_t, 4> unknown_a12 = {0xC8, 0x00, 0x00, 0x00};
-} __packed_ws_be__(HeaderV3V4Base, 0x34);
-
-template <bool BE>
-struct HeaderV3 : HeaderV3V4Base<BE> {
-  /* 34 */ parray<U16T<BE>, 6> unknown_a13 = {0x010A, 0x00C7, 0x0000, 0x011F, 0x00DC, 0x0000};
-} __packed_ws_be__(HeaderV3, 0x40);
-
-struct HeaderV4 : HeaderV3V4Base<false> {
-  /* 34 */ parray<le_uint16_t, 6> unknown_a13 = {0x0162, 0x010F, 0x0000, 0x017A, 0x0127, 0x0000};
-} __packed_ws_be__(HeaderV3, 0x40);
+  /* 18 */ uint8_t v1_armor_count = 0x29;
+  /* 19 */ uint8_t v1_shield_count = 0x27;
+  /* 1A */ uint8_t v1_unit_count = 0x44;
+  /* 1B */ uint8_t max_armor_count = 0x67;
+  /* 1C */ uint8_t max_shield_count = 0x6C;
+  /* 1D */ uint8_t max_unit_count = 0x76;
+  /* 1E */ uint8_t unidentified_weapon_flag = 0x80;
+  /* 1F */ uint8_t wrapped_flag = 0x40;
+  /* 20 */ uint8_t weapon_special_mask = 0x3F;
+  /* 21 */ uint8_t rare_item_stars = 0x09;
+  /* 22 */ uint8_t max_item_stars = 0x0C;
+  /* 23 */ uint8_t unknown_a8 = 0x0D;
+  /* 24 */ uint8_t unknown_a9 = 0x0F;
+  /* 25 */ uint8_t unknown_a10 = 0xF0;
+  /* 26 */ parray<uint8_t, 2> unknown_a11 = 0x00; // Probably actually unused
+  /* 28 */ U32T<BE> unknown_a12 = 0x00000003;
+  /* 2C */ U16T<BE> max_mag_iq = 0x00C8;
+  /* 2E */ U16T<BE> max_mag_synchro = 0x0078;
+  /* 30 */ uint8_t max_mag_level = 0xC8;
+  /* 31 */ parray<uint8_t, 3> unknown_a13 = {0x00, 0x00, 0x00};
+  /* 34 */ U16T<BE> armor_shield_base_model_offset = IsV4 ? 0x0162 : 0x010A;
+  /* 36 */ U16T<BE> mag_model_base_offset = IsV4 ? 0x010F : 0x00C7;
+  /* 38 */ U16T<BE> tool_model_base = IsV4 ? 0x0000 : 0x0000;
+  /* 3A */ U16T<BE> armor_shield_texture_base = IsV4 ? 0x017A : 0x011F;
+  /* 3C */ U16T<BE> mag_texture_base = IsV4 ? 0x0127 : 0x00DC;
+  /* 3E */ U16T<BE> tool_texture_base = IsV4 ? 0x0000 : 0x0000;
+} __attribute__((packed));
+using HeaderGC = HeaderV3V4Base<true, false>;
+using HeaderXB = HeaderV3V4Base<false, false>;
+using HeaderBB = HeaderV3V4Base<false, true>;
+check_struct_size(HeaderGC, 0x40);
+check_struct_size(HeaderXB, 0x40);
+check_struct_size(HeaderBB, 0x40);
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Reader implementation
@@ -2701,12 +2336,26 @@ public:
     return ((special & 0x3F) && !(special & 0x80)) ? this->get_item_stars(special + SpecialStarsBeginIndex) : 0;
   }
 
-  virtual std::string_view get_unknown_a1() const {
-    if constexpr (requires { this->root->unknown_a1; }) {
-      return this->r.pread(
-          this->root->unknown_a1, get_rel_array_count<uint8_t>(this->all_start_offsets(), this->root->unknown_a1));
+  virtual size_t num_legacy_mag_evolution_rules() const {
+    if constexpr (requires { this->root->legacy_mag_evolution_rules_table; }) {
+      return this->num_mags() * 5;
     } else {
-      return "";
+      return 0;
+    }
+  }
+  virtual const LegacyMagEvolutionRule& get_legacy_mag_evolution_rule(size_t index) const {
+    if constexpr (requires { this->root->legacy_mag_evolution_rules_table; }) {
+      if (index >= this->num_legacy_mag_evolution_rules()) {
+        throw std::out_of_range("invalid legacy mag evolution rule index");
+      }
+      while (this->legacy_mag_evolution_rules.size() <= index) {
+        this->legacy_mag_evolution_rules.emplace_back(this->r.pget<EncodedLegacyMagEvolutionRule>(
+            this->root->legacy_mag_evolution_rules_table +
+            sizeof(EncodedLegacyMagEvolutionRule) * this->legacy_mag_evolution_rules.size()));
+      }
+      return this->legacy_mag_evolution_rules[index];
+    } else {
+      throw std::logic_error("legacy mag evolution rules table not available");
     }
   }
 
@@ -3059,9 +2708,12 @@ public:
 
     root.star_value_table = rel.write(pmt.get_star_value_table());
 
-    if constexpr (requires { root.unknown_a1; }) {
+    if constexpr (requires { root.legacy_mag_evolution_rules_table; }) {
       rel.align(2);
-      root.unknown_a1 = rel.write(pmt.get_unknown_a1());
+      root.legacy_mag_evolution_rules_table = rel.w.size();
+      for (size_t z = 0; z < pmt.num_legacy_mag_evolution_rules(); z++) {
+        rel.template put<EncodedLegacyMagEvolutionRule>(pmt.get_legacy_mag_evolution_rule(z));
+      }
     }
 
     rel.align(2);
@@ -3230,6 +2882,7 @@ protected:
   mutable std::vector<Mag> mags;
   mutable std::unordered_map<uint16_t, Tool> tools;
 
+  mutable std::vector<LegacyMagEvolutionRule> legacy_mag_evolution_rules;
   mutable std::vector<Special> specials;
   mutable std::vector<StatBoost> stat_boosts;
   mutable std::vector<PhotonColorEntry> photon_colors;
@@ -3317,7 +2970,7 @@ using ItemParameterTableGCNTE = BinaryItemParameterTableT<
     false, // bool HasServerHeader
     true>; // bool BE
 using ItemParameterTableGC = BinaryItemParameterTableT<
-    HeaderV3<true>, // typename HeaderT
+    HeaderGC, // typename HeaderT
     RootV3V4T<true>, // typename RootT
     WeaponGC, // typename WeaponT
     ArmorOrShieldGC, // typename ArmorOrShieldT
@@ -3331,7 +2984,7 @@ using ItemParameterTableGC = BinaryItemParameterTableT<
     false, // bool HasServerHeader
     true>; // bool BE
 using ItemParameterTableXB = BinaryItemParameterTableT<
-    HeaderV3<false>, // typename HeaderT
+    HeaderXB, // typename HeaderT
     RootV3V4T<false>, // typename RootT
     WeaponXB, // typename WeaponT
     ArmorOrShieldXB, // typename ArmorOrShieldT
@@ -3345,7 +2998,7 @@ using ItemParameterTableXB = BinaryItemParameterTableT<
     false, // bool HasServerHeader
     false>; // bool BE
 using ItemParameterTableV4 = BinaryItemParameterTableT<
-    HeaderV4, // typename HeaderT
+    HeaderBB, // typename HeaderT
     RootV3V4T<false>, // typename RootT
     WeaponV4, // typename WeaponT
     ArmorOrShieldV4, // typename ArmorOrShieldT
@@ -3358,6 +3011,387 @@ using ItemParameterTableV4 = BinaryItemParameterTableT<
     0x6A, // size_t SoundRemapRTTableSize
     true, // bool HasServerHeader
     false>; // bool BE
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// JSON implementation
+
+class JSONItemParameterTable : public ItemParameterTable {
+public:
+  JSONItemParameterTable() = delete;
+
+  explicit JSONItemParameterTable(const phosg::JSON& json) {
+    for (const auto& [key, item_json] : json.get_dict("Items")) {
+      auto item_code = phosg::parse_data_string(key);
+      if (item_code.size() < 2 || item_code.size() > 3) {
+        throw std::runtime_error("invalid item code in Items dict");
+      }
+      uint8_t data1_0 = item_code[0];
+      uint8_t data1_1 = item_code[1];
+      uint8_t data1_2 = (data1_0 != 2) ? item_code.at(2) : 0;
+      switch (data1_0) {
+        case 0: {
+          if (this->weapons.size() <= data1_1) {
+            this->weapons.resize(data1_1 + 1);
+          }
+          if (this->weapons[data1_1].size() <= data1_2) {
+            this->weapons[data1_1].resize(data1_2 + 1);
+          }
+          this->weapons[data1_1][data1_2] = Weapon::from_json(*item_json);
+          if (this->weapon_kinds.size() <= data1_1) {
+            this->weapon_kinds.resize(data1_1 + 1, 0);
+          }
+          this->weapon_kinds[data1_1] = item_json->get_int("WeaponKind");
+          auto sale_divisor_json = item_json->at("SaleDivisor");
+          if (!sale_divisor_json.is_null()) {
+            if (this->weapon_sale_divisors.size() <= data1_1) {
+              this->weapon_sale_divisors.resize(data1_1 + 1, 0);
+            }
+            this->weapon_sale_divisors[data1_1] = sale_divisor_json.as_float();
+          }
+          break;
+        }
+        case 1:
+          switch (item_code[1]) {
+            case 1:
+              if (this->armors.size() <= data1_2) {
+                this->armors.resize(data1_2 + 1);
+              }
+              this->armors[data1_2] = ArmorOrShield::from_json(*item_json);
+              break;
+            case 2:
+              if (this->shields.size() <= data1_2) {
+                this->shields.resize(data1_2 + 1);
+              }
+              this->shields[data1_2] = ArmorOrShield::from_json(*item_json);
+              break;
+            case 3:
+              if (this->units.size() <= data1_2) {
+                this->units.resize(data1_2 + 1);
+              }
+              this->units[data1_2] = Unit::from_json(*item_json);
+              break;
+            default:
+              throw std::runtime_error("invalid defensive item code in Items dict");
+          }
+          break;
+        case 2:
+          if (this->mags.size() <= data1_1) {
+            this->mags.resize(data1_1 + 1);
+          }
+          this->mags[data1_1] = Mag::from_json(*item_json);
+          break;
+        case 3:
+          if (this->tools.size() <= data1_1) {
+            this->tools.resize(data1_1 + 1);
+          }
+          if (this->tools[data1_1].size() <= data1_2) {
+            this->tools[data1_1].resize(data1_2 + 1);
+          }
+          this->tools[data1_1][data1_2] = Tool::from_json(*item_json);
+          this->tools_by_id.emplace(this->tools[data1_1][data1_2].id, std::make_pair(data1_1, data1_2));
+          break;
+        default:
+          throw std::runtime_error("invalid base item code in Items dict");
+      }
+    }
+
+    this->photon_colors = json.at("PhotonColors").as<std::vector<PhotonColorEntry>>();
+    this->weapon_ranges = json.at("WeaponRanges").as<std::vector<WeaponRange>>();
+    this->armor_sale_divisor = json.get_float("ArmorSaleDivisor");
+    this->shield_sale_divisor = json.get_float("ShieldSaleDivisor");
+    this->unit_sale_divisor = json.get_float("UnitSaleDivisor");
+    this->mag_sale_divisor = json.get_float("MagSaleDivisor");
+    this->mag_feed_results = json.at("MagFeedResults").as<std::array<std::array<MagFeedResult, 11>, 8>>();
+    this->star_value_start_index = json.get_int("StarValueBaseIndex");
+    this->special_stars_base_index = json.get_int("SpecialStarsBaseIndex");
+    this->star_value_table = json.at("StarValues").as<std::vector<uint8_t>>();
+
+    if (json.contains("UnknownA1")) {
+      phosg::StringReader r(json.at("UnknownA1").as_string());
+      this->legacy_mag_evolution_rules.reserve(r.size() / sizeof(EncodedLegacyMagEvolutionRule));
+      while (!r.eof()) {
+        this->legacy_mag_evolution_rules.emplace_back(r.get<EncodedLegacyMagEvolutionRule>());
+      }
+    } else {
+      this->legacy_mag_evolution_rules = json.at("LegacyMagEvolutionRules").as<std::vector<LegacyMagEvolutionRule>>();
+    }
+
+    this->specials = json.at("Specials").as<std::vector<Special>>();
+    this->weapon_effects = json.at("WeaponEffects").as<std::vector<WeaponEffect>>();
+    this->weapon_stat_boost_indexes = json.at("WeaponStatBoostIndexes").as<std::vector<uint8_t>>();
+    this->armor_stat_boost_indexes = json.at("ArmorStatBoostIndexes").as<std::vector<uint8_t>>();
+    this->shield_stat_boost_indexes = json.at("ShieldStatBoostIndexes").as<std::vector<uint8_t>>();
+    this->stat_boosts = json.at("StatBoosts").as<std::vector<StatBoost>>();
+    this->shield_effects = json.at("ShieldEffects").as<std::vector<ShieldEffect>>();
+
+    const auto& max_tech_levels_json = json.get_dict("MaxTechLevels");
+    for (size_t tech_num = 0; tech_num < 0x13; tech_num++) {
+      const auto& this_tech_json = max_tech_levels_json.at(name_for_technique(tech_num))->as_dict();
+      auto& this_tech_ret = this->max_tech_levels[tech_num];
+      for (size_t char_class = 0; char_class < 12; char_class++) {
+        this_tech_ret[char_class] = this_tech_json.at(name_for_char_class(char_class))->as_int();
+      }
+    }
+
+    this->item_combinations = json.at("ItemCombinations").as<std::vector<ItemCombination>>();
+    this->sound_remaps = json.at("SoundRemaps").as<std::vector<SoundRemaps>>();
+    this->tech_boosts = json.at("TechBoosts").as<std::vector<TechBoost>>();
+    this->unwrap_table = json.at("UnwrapTables").as<std::vector<std::vector<EventItem>>>();
+    this->unsealable_items = json.at("UnsealableItems").as<std::set<uint32_t>>();
+    this->ranged_specials = json.at("RangedSpecials").as<std::vector<RangedSpecial>>();
+  }
+
+  virtual ~JSONItemParameterTable() = default;
+
+  virtual size_t num_weapon_classes() const {
+    return this->weapons.size();
+  }
+  virtual size_t num_weapons_in_class(uint8_t data1_1) const {
+    return this->weapons.at(data1_1).size();
+  }
+  virtual const Weapon& get_weapon(uint8_t data1_1, uint8_t data1_2) const {
+    return this->weapons.at(data1_1).at(data1_2);
+  }
+
+  virtual size_t num_armors_or_shields_in_class(uint8_t data1_1) const {
+    if (data1_1 < 1 || data1_1 > 2) {
+      throw std::logic_error("invalid armor/shield class");
+    }
+    return (data1_1 > 1) ? this->shields.size() : this->armors.size();
+  }
+  virtual const ArmorOrShield& get_armor_or_shield(uint8_t data1_1, uint8_t data1_2) const {
+    if (data1_1 < 1 || data1_1 > 2) {
+      throw std::logic_error("invalid armor/shield class");
+    }
+    return (data1_1 > 1) ? this->shields.at(data1_2) : this->armors.at(data1_2);
+  }
+
+  virtual size_t num_units() const {
+    return this->units.size();
+  }
+  virtual const Unit& get_unit(uint8_t data1_2) const {
+    return this->units.at(data1_2);
+  }
+
+  virtual size_t num_tool_classes() const {
+    return this->tools.size();
+  }
+  virtual size_t num_tools_in_class(uint8_t data1_1) const {
+    return this->tools.at(data1_1).size();
+  }
+  virtual const Tool& get_tool(uint8_t data1_1, uint8_t data1_2) const {
+    return this->tools.at(data1_1).at(data1_2);
+  }
+  virtual std::pair<uint8_t, uint8_t> find_tool_by_id(uint32_t id) const {
+    return this->tools_by_id.at(id);
+  }
+
+  virtual size_t num_mags() const {
+    return this->mags.size();
+  }
+  virtual const Mag& get_mag(uint8_t data1_1) const {
+    return this->mags.at(data1_1);
+  }
+
+  virtual size_t num_weapon_kinds() const {
+    return this->weapon_kinds.size();
+  }
+  virtual uint8_t get_weapon_kind(uint8_t data1_1) const {
+    return this->weapon_kinds.at(data1_1);
+  }
+
+  virtual size_t num_photon_colors() const {
+    return this->photon_colors.size();
+  }
+  virtual const PhotonColorEntry& get_photon_color(size_t index) const {
+    return this->photon_colors.at(index);
+  }
+
+  virtual size_t num_weapon_ranges() const {
+    return this->weapon_ranges.size();
+  }
+  virtual const WeaponRange& get_weapon_range(size_t index) const {
+    return this->weapon_ranges.at(index);
+  }
+
+  virtual size_t num_weapon_sale_divisors() const {
+    return this->weapon_sale_divisors.size();
+  }
+
+  virtual float get_sale_divisor(uint8_t data1_0, uint8_t data1_1) const {
+    switch (data1_0) {
+      case 0:
+        return (data1_1 < this->weapon_sale_divisors.size()) ? this->weapon_sale_divisors[data1_1] : 0.0f;
+      case 1:
+        switch (data1_1) {
+          case 1:
+            return this->armor_sale_divisor;
+          case 2:
+            return this->shield_sale_divisor;
+          case 3:
+            return this->unit_sale_divisor;
+        }
+        throw std::runtime_error("invalid defensive item type");
+      case 2:
+        return this->mag_sale_divisor;
+      default:
+        throw std::runtime_error("item type does not have a sale divisor");
+    }
+  }
+
+  virtual const MagFeedResult& get_mag_feed_result(uint8_t table_index, uint8_t item_index) const {
+    return this->mag_feed_results.at(table_index).at(item_index);
+  }
+
+  virtual std::pair<uint32_t, uint32_t> get_star_value_index_range() const {
+    return std::make_pair(this->star_value_start_index, this->star_value_start_index + this->star_value_table.size());
+  }
+  virtual uint32_t get_special_stars_base_index() const {
+    return this->special_stars_base_index;
+  }
+  virtual uint8_t get_item_stars(uint32_t id) const {
+    size_t table_index = id - this->star_value_start_index;
+    return (table_index < this->star_value_table.size()) ? this->star_value_table[table_index] : 0;
+  }
+  virtual uint8_t get_special_stars(uint8_t special) const {
+    return ((special & 0x3F) && !(special & 0x80)) ? this->get_item_stars(special + this->special_stars_base_index) : 0;
+  }
+
+  virtual size_t num_legacy_mag_evolution_rules() const {
+    return this->legacy_mag_evolution_rules.size();
+  }
+  virtual const LegacyMagEvolutionRule& get_legacy_mag_evolution_rule(size_t index) const {
+    return this->legacy_mag_evolution_rules.at(index);
+  }
+
+  virtual size_t num_specials() const {
+    return this->specials.size();
+  }
+  virtual const Special& get_special(uint8_t special) const {
+    return this->specials.at(special);
+  }
+
+  virtual size_t num_weapon_effects() const {
+    return this->weapon_effects.size();
+  }
+  virtual const WeaponEffect& get_weapon_effect(size_t index) const {
+    return this->weapon_effects.at(index);
+  }
+
+  virtual size_t num_weapon_stat_boost_indexes() const {
+    return this->weapon_stat_boost_indexes.size();
+  }
+  virtual uint8_t get_weapon_stat_boost_index(size_t index) const {
+    return this->weapon_stat_boost_indexes.at(index);
+  }
+  virtual size_t num_armor_stat_boost_indexes() const {
+    return this->armor_stat_boost_indexes.size();
+  }
+  virtual uint8_t get_armor_stat_boost_index(size_t index) const {
+    return this->armor_stat_boost_indexes.at(index);
+  }
+  virtual size_t num_shield_stat_boost_indexes() const {
+    return this->shield_stat_boost_indexes.size();
+  }
+  virtual uint8_t get_shield_stat_boost_index(size_t index) const {
+    return this->shield_stat_boost_indexes.at(index);
+  }
+
+  virtual size_t num_stat_boosts() const {
+    return this->stat_boosts.size();
+  }
+  virtual const StatBoost& get_stat_boost(size_t index) const {
+    return this->stat_boosts.at(index);
+  }
+
+  virtual size_t num_shield_effects() const {
+    return this->shield_effects.size();
+  }
+  virtual const ShieldEffect& get_shield_effect(size_t index) const {
+    return this->shield_effects.at(index);
+  }
+
+  virtual uint8_t get_max_tech_level(uint8_t char_class, uint8_t tech_num) const {
+    return this->max_tech_levels.at(tech_num).at(char_class);
+  }
+
+  virtual size_t num_item_combinations() const {
+    return this->item_combinations.size();
+  }
+
+  virtual const ItemCombination& get_item_combination(size_t index) const {
+    return this->item_combinations.at(index);
+  }
+
+  virtual const std::vector<SoundRemaps>& get_all_sound_remaps() const {
+    return this->sound_remaps;
+  }
+
+  virtual size_t num_tech_boosts() const {
+    return this->tech_boosts.size();
+  }
+  virtual const TechBoost& get_tech_boost(size_t index) const {
+    return this->tech_boosts.at(index);
+  }
+
+  virtual size_t num_events() const {
+    return this->unwrap_table.size();
+  }
+  virtual std::pair<const EventItem*, size_t> get_event_items(uint8_t event_number) const {
+    const auto& event_table = this->unwrap_table.at(event_number);
+    return std::make_pair(event_table.data(), event_table.size());
+  }
+
+  virtual const std::set<uint32_t>& all_unsealable_items() const {
+    return this->unsealable_items;
+  }
+
+  virtual size_t num_ranged_specials() const {
+    return this->ranged_specials.size();
+  }
+  virtual const RangedSpecial& get_ranged_special(size_t index) const {
+    return this->ranged_specials.at(index);
+  }
+
+protected:
+  std::vector<std::vector<Weapon>> weapons;
+  std::vector<ArmorOrShield> armors;
+  std::vector<ArmorOrShield> shields;
+  std::vector<Unit> units;
+  std::vector<std::vector<Tool>> tools;
+  std::unordered_map<uint32_t, std::pair<uint8_t, uint8_t>> tools_by_id;
+  std::vector<Mag> mags;
+  std::vector<uint8_t> weapon_kinds;
+  std::vector<PhotonColorEntry> photon_colors;
+  std::vector<WeaponRange> weapon_ranges;
+  std::vector<float> weapon_sale_divisors;
+  float armor_sale_divisor;
+  float shield_sale_divisor;
+  float unit_sale_divisor;
+  float mag_sale_divisor;
+  std::array<std::array<MagFeedResult, 11>, 8> mag_feed_results;
+  std::vector<uint8_t> star_value_table;
+  size_t star_value_start_index;
+  size_t special_stars_base_index;
+  std::vector<LegacyMagEvolutionRule> legacy_mag_evolution_rules;
+  std::vector<Special> specials;
+  std::vector<WeaponEffect> weapon_effects;
+  std::vector<uint8_t> weapon_stat_boost_indexes;
+  std::vector<uint8_t> armor_stat_boost_indexes;
+  std::vector<uint8_t> shield_stat_boost_indexes;
+  std::vector<StatBoost> stat_boosts;
+  std::vector<ShieldEffect> shield_effects;
+  MaxTechniqueLevels max_tech_levels;
+  std::vector<ItemCombination> item_combinations;
+  std::vector<SoundRemaps> sound_remaps;
+  std::vector<TechBoost> tech_boosts;
+  std::vector<std::vector<EventItem>> unwrap_table;
+  std::set<uint32_t> unsealable_items;
+  std::vector<RangedSpecial> ranged_specials;
+};
+
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// Subclass dispatchers
 
 std::shared_ptr<ItemParameterTable> ItemParameterTable::from_binary(
     std::shared_ptr<const std::string> data, Version version) {

@@ -77,21 +77,20 @@ public:
     uint8_t special = 0;
     uint8_t ata = 0;
     uint8_t stat_boost_entry_index = 0;
-    parray<uint8_t, 3> v2_unknown_a9;
     uint8_t projectile = 0;
     int8_t trail1_x = 0;
     int8_t trail1_y = 0;
     int8_t trail2_x = 0;
     int8_t trail2_y = 0;
     int8_t color = 0;
-    parray<uint8_t, 3> unknown_a1 = 0;
+    parray<uint8_t, 3> no_fog_model_nodes = 0;
     uint8_t unknown_a4 = 0;
     uint8_t unknown_a5 = 0;
     uint8_t tech_boost_entry_index = 0;
     // Bits in behavior_flags:
     //   01 = disable combos (weapon can only be used once in a row)
-    //   02 = TODO (sets TItemWeapon flag 40000; used in TItemWeapon_v1E)
-    //   04 = TODO (sets TItemWeapon flag 80000; used in TItemWeapon_v1E)
+    //   02 = enable controller rumble when attacking (overrides 04)
+    //   04 = enable controller rumble when using special attack (if weapon is identified)
     //   08 = weapon cannot have attributes (they are ignored if present)
     uint8_t behavior_flags = 0;
 
@@ -117,11 +116,11 @@ public:
     uint8_t tech_boost_entry_index = 0;
     // TODO: Figure out what this does. Only a few values appear to do anything:
     // Armors:
-    //   01 sets item->flags |= 1 (used in TItemProArmor_v10)
-    //   02 constructs TItemProArmorParticle instead of TItemProArmor
+    //   01 = has dynamic bonuses (e.g. Love Heart); stats are recomputed every frame instead of only at equip time
+    //   02 = has particles when equipped
     // Shields:
-    //   01 sets item->flags |= 4 (used in TItemProShield_v10)
-    //   03 sets item->flags |= 8 (used in TItemProShield_v1A)
+    //   01 = has dynamic bonuses; stats are recomputed every frame instead of only at equip time
+    //   03 = render models on both feet (e.g. Secure Feet) instead of on left arm/hand
     uint8_t flags_type = 0;
     uint8_t unknown_a4 = 0;
 
@@ -159,7 +158,8 @@ public:
     //   0019 = immunity to slow (amount is ignored)
     //   001A = immunity to confusion (amount is ignored)
     //   001B = immunity to freeze (amount is ignored)
-    //   0027 = unknown (possibly unused / does nothing, but appears in Sega's ItemPMT file. TODO: investigate)
+    //   0027 = does nothing, but appears in Sega's ItemPMT file; appears to be used as a placeholder for effects
+    //          implemented in the unit's class instead
     uint16_t stat = 0;
     uint16_t amount = 0;
     int16_t modifier_amount = 0;
@@ -173,21 +173,21 @@ public:
     uint8_t photon_blast = 0;
     uint8_t activation = 0;
     // Internally, when a mag effect is about to activate, the game computes a byte with the following flags:
-    //   01 = HP low (causes effect in mag's on_low_hp if eligible, priority 2)
-    //   02 = died (causes effect in mag's on_death if eligible, priority 3)
-    //   04 = synchro < 30 (causes effect 5, priority 7)
-    //   08 = synchro > 100 (causes effect 4, priority 8)
-    //   10 = TODO (3OE1:80112B24) (causes effect 3, priority 6)
+    //   01 = player HP low (causes effect in mag's on_low_hp if eligible, priority 2)
+    //   02 = player died (causes effect in mag's on_death if eligible, priority 3)
+    //   04 = mag synchro < 30 (causes effect 5, priority 7)
+    //   08 = mag synchro > 100 (causes effect 4, priority 8)
+    //   10 = mag was fed (causes effect 3, priority 6)
     //   20 = player leveled up (causes effect 2, priority 5)
-    //   40 = PB meter filled (causes effect in mag's on_pb_full if eligible, priority 1)
-    //   80 = entered boss arena (causes effect in mag's on_boss if eligible, priority 4)
+    //   40 = player's PB meter filled (causes effect in mag's on_pb_full if eligible, priority 1)
+    //   80 = player entered boss arena (causes effect in mag's on_boss if eligible, priority 4)
     // Values for on_* trigger fields:
     //   0 = no effect
-    //   1 = TODO (used internally; not synced via 6x61; possibly just cancel previous effect?)
-    //   2 = TODO (used internally; seems to be effect 1, but delayed by 45 frames?)
-    //   3 = TODO (used internally; seems to be effect 1, but delayed by 90 frames?)
+    //   1 = neutral/idle animation
+    //   2 = level-up reaction animation (1.5 seconds)
+    //   3 = feed reaction animation (3 seconds)
     //   4 = Shifta + Deband (level = (IQ / 40) + 1; delayed by 90 frames)
-    //   5 = TODO (used internally; seems to be effect 1, but delayed by 90 frames?)
+    //   5 = low-synchro animation (3 seconds)
     //   6 = Resta (not synced via 6x61; level = (IQ / 40) + 1; delayed by 90 frames)
     //   7 = Reverser (not synced via 6x61; delayed by 90 frames)
     //   8 = invincibility (duration = (((IQ + synchro) / 3) + 40) * 30 frames, but this is capped at 30 seconds, so in
@@ -232,13 +232,13 @@ public:
     int32_t cost = 0; // If stackable, cost for 1x of the item
     // item_flags is only used on v2 and later; it's ignored on v1. Bits:
     //   00000001 - ever usable by player ("Use" appears in inventory menu)
-    //   00000002 - unknown
+    //   00000002 - can be dropped (v3+ only)
     //   00000004 - can be fed to mags
     //   00000008 - usable by android characters
     //   00000010 - usable in Pioneer 2 / Lab
     //   00000020 - usable in boss arenas
     //   00000040 - usable in Challenge mode
-    //   00000080 - is rare (renders as red box; V3+ only)
+    //   00000080 - is rare (renders as red box; v3+ only)
     uint32_t item_flags = 0;
 
     static Tool from_json(const phosg::JSON& json);
@@ -373,11 +373,11 @@ public:
     phosg::JSON json() const;
   };
 
-  struct UnknownA1 {
-    uint16_t unknown_a1 = 0;
-    uint16_t unknown_a2 = 0;
+  struct LegacyMagEvolutionRule {
+    uint16_t condition_flags = 0;
+    uint16_t result_mag_type = 0;
 
-    static UnknownA1 from_json(const phosg::JSON& json);
+    static LegacyMagEvolutionRule from_json(const phosg::JSON& json);
     phosg::JSON json() const;
   };
 
@@ -410,7 +410,7 @@ public:
     uint8_t data1_1 = 0;
     uint8_t data1_2 = 0; // May be FF if it applies to all weapons matching data1_1
     uint8_t weapon_range_index = 0;
-    uint8_t unknown_a1 = 0;
+    uint8_t override_mode = 0; // 0 = special attacks only (on BB, weapon must be identified); 1 = all attacks
 
     static RangedSpecial from_json(const phosg::JSON& json);
     phosg::JSON json() const;
@@ -485,8 +485,9 @@ public:
   virtual uint8_t get_special_stars(uint8_t special) const = 0;
   std::string get_star_value_table() const;
 
-  // unknown_a1 accessors
-  virtual std::string_view get_unknown_a1() const = 0;
+  // legacy_mag_evolution_rule accessors
+  virtual size_t num_legacy_mag_evolution_rules() const = 0;
+  virtual const LegacyMagEvolutionRule& get_legacy_mag_evolution_rule(size_t index) const = 0;
 
   // special_table accessors
   virtual size_t num_specials() const = 0;
