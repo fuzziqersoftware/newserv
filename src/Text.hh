@@ -51,6 +51,8 @@ public:
   std::string operator()(const void* src, size_t src_bytes);
   std::string operator()(std::string_view data);
 
+  static TextTranscoder* get_by_name(const std::string& name, bool to_utf8);
+
 protected:
   virtual std::string on_untranslatable(const void** src, size_t* size) const;
 

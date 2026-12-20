@@ -247,7 +247,10 @@ Action a_version(
     });
 
 Action a_run_static_tests(
-    "run-static-tests", nullptr,
+    "run-static-tests", "\
+  run-static-tests\n\
+    Run built-in unit tests. Generally only useful during the build process\n\
+    and continuous integration.\n",
     +[](phosg::Arguments&) {
       run_static_tests();
     });
@@ -587,7 +590,10 @@ Action a_decrypt_trivial_data("decrypt-trivial-data", "\
     a_encrypt_decrypt_trivial_fn);
 
 Action a_decrypt_registry_value(
-    "decrypt-registry-value", nullptr, +[](phosg::Arguments& args) {
+    "decrypt-registry-value", "\
+  decrypt-registry-value [INPUT-FILENAME [OUTPUT-FILENAME]]\n\
+    Decrypt a PSO PC (v2) encrypted registry key.\n",
+    +[](phosg::Arguments& args) {
       std::string data = read_input_data(args);
       std::string out_data = decrypt_v2_registry_value(data.data(), data.size());
       write_output_data(args, out_data, "dec");
@@ -689,13 +695,20 @@ Action a_generate_pc_v2_registry(
     });
 
 Action a_encrypt_challenge_time(
-    "encrypt-challenge-time", nullptr, +[](phosg::Arguments& args) {
+    "encrypt-challenge-time", "\
+  encrypt-challenge-time SECONDS\n\
+    Encrypt a Challenge mode time, as it would be stored in the save file.\n",
+    +[](phosg::Arguments& args) {
       uint16_t time = args.get<uint16_t>(1);
       uint32_t ret = encrypt_challenge_time(time);
       phosg::fwrite_fmt(stderr, "{} => {:08X}\n", phosg::format_duration(time * 1000000), ret);
     });
 Action a_decrypt_challenge_time(
-    "decrypt-challenge-time", nullptr, +[](phosg::Arguments& args) {
+    "decrypt-challenge-time", "\
+  decrypt-challenge-time VALUE\n\
+    Decrypt a Challenge Mode time from a save file. VALUE should be specified\n\
+    in hexadecimal.\n",
+    +[](phosg::Arguments& args) {
       uint32_t time = args.get<uint32_t>(1, phosg::Arguments::IntFormat::HEX);
       uint16_t ret = decrypt_challenge_time(time);
       phosg::fwrite_fmt(stderr, "{:08X} => {}\n", time, phosg::format_duration(ret * 1000000));
@@ -1111,9 +1124,23 @@ Action a_decrypt_xbox_save(
       write_output_data(args, data, "dec");
     });
 
-// TODO: Write usage text for these actions
 Action a_decrypt_save_data("decrypt-save-data", nullptr, a_encrypt_decrypt_save_data_fn);
-Action a_encrypt_save_data("encrypt-save-data", nullptr, a_encrypt_decrypt_save_data_fn);
+Action a_encrypt_save_data("encrypt-save-data", "\
+  decrypt-save-data [INPUT-FILENAME [OUTPUT-FILENAME]] [OPTIONS...]\n\
+  encrypt-save-data [INPUT-FILENAME [OUTPUT-FILENAME]] [OPTIONS...]\n\
+    Encrypt or decrypt a fixed-size data section from a PSO save file. This is\n\
+    the inner operation done before/after VMS/GCI encapsulation; use this if\n\
+    you have a raw data file without those system-specific headers. Options:\n\
+      --skip-checksum: When decrypting, don't check the checksum value.\n\
+      --big-endian: Treat the size and key fields as big-endian. Use this if\n\
+          the data is from (or for) PSO GC or Episode 3.\n\
+      --seed=SEED: Use this encryption seed for round 1 (required).\n\
+      --round2-seed=SEED: Use this encryption seed for round 2 regardless of\n\
+          the value stored in the encrypted section.\n\
+      --bytes=SIZE: Encrypt or decrypt only this much data. If not specified,\n\
+          the entire input data is encrypted/decrypted.This option is required\n\
+          for some save data types.\n",
+    a_encrypt_decrypt_save_data_fn);
 
 Action a_decrypt_dcv2_executable(
     "decrypt-dcv2-executable", "\
@@ -1928,38 +1955,18 @@ Action a_extract_ppk("extract-ppk", "\
     PC/BB format. For PPK archives, the --password= option is required.\n",
     a_extract_archive_fn);
 
-Action a_transcode_text("transcode-text", nullptr, +[](phosg::Arguments& args) {
-      TextTranscoder* tt_from = nullptr;
-      {
-        std::string from_name = args.get<std::string>("from");
-        if (from_name == "8859" || from_name == "iso8859") {
-          tt_from = &tt_8859_to_utf8;
-        } else if (from_name == "sjis") {
-          tt_from = &tt_sega_sjis_to_utf8;
-        } else if (from_name == "utf16") {
-          tt_from = &tt_utf16_to_utf8;
-        } else if (from_name == "ascii") {
-          tt_from = &tt_ascii_to_utf8;
-        } else if (from_name != "utf8") {
-          throw std::invalid_argument("invalid value for --from: " + from_name);
-        }
-      }
-
-      TextTranscoder* tt_to = nullptr;
-      {
-        std::string to_name = args.get<std::string>("to");
-        if (to_name == "8859" || to_name == "iso8859") {
-          tt_to = &tt_utf8_to_8859;
-        } else if (to_name == "sjis") {
-          tt_to = &tt_utf8_to_sega_sjis;
-        } else if (to_name == "utf16") {
-          tt_to = &tt_utf8_to_utf16;
-        } else if (to_name == "ascii") {
-          tt_to = &tt_utf8_to_ascii;
-        } else if (to_name != "utf8") {
-          throw std::invalid_argument("invalid value for --to: " + to_name);
-        }
-      }
+Action a_transcode_text("transcode-text", "\
+  transcode-text --from=CODEC --to=CODEC [INPUT-FILENAME [OUTPUT-FILENAME]]\n\
+    Translate text from one encoding to another. Values for CODEC:\n\
+      8859: ISO-8859 (used on console PSO versions for non-Japanese text)\n\
+      ISO8859: same as above\n\
+      SJIS: Shift-JIS (used on console PSO versions for Japanese text)\n\
+      ASCII: English-only subset of ISO-8859\n\
+      UTF16: UTF-16 (used on PSO PC v2 and BB)\n\
+      UTF8: UTF-8 (newserv uses this for all text internally)\n",
+    +[](phosg::Arguments& args) {
+      TextTranscoder* tt_from = TextTranscoder::get_by_name(args.get<std::string>("from"), true);
+      TextTranscoder* tt_to = TextTranscoder::get_by_name(args.get<std::string>("to"), false);
 
       std::string data = read_input_data(args);
       if (tt_from) {
@@ -2297,7 +2304,11 @@ Action a_convert_rare_item_set(
       }
     });
 Action a_compare_rare_item_set(
-    "compare-rare-item-set", nullptr,
+    "compare-rare-item-set", "\
+  compare-rare-item-set FILENAME1 FILENAME2\n\
+    Show the differences between two rare item sets. The input files must be\n\
+    in one of the supported input formats for the convert-rare-item-set\n\
+    action. A version option is required.\n",
     +[](phosg::Arguments& args) {
       std::string input_filename1 = args.get<std::string>(1, false);
       if (input_filename1.empty() || (input_filename1 == "-")) {
@@ -2374,7 +2385,15 @@ Action a_convert_common_item_set(
       }
     });
 Action a_compare_common_item_set(
-    "compare-common-item-set", nullptr,
+    "compare-common-item-set", "\
+  compare-rare-item-set FILENAME1 FILENAME2 [OPTIONS...]\n\
+    Show the differences between two common item sets. The input files must be\n\
+    in one of the supported input formats for the convert-common-item-set\n\
+    action. The --ct-filename1 and --ct-filename2 options can be used to\n\
+    specify the Challenge table filename, if needed for the corresponding\n\
+    input file's format. Additionally, the --big-endian1 and --big-endian2\n\
+    options can specify if each input file is big-endian. A version option is\n\
+    required.\n",
     +[](phosg::Arguments& args) {
       std::string input_filename1 = args.get<std::string>(1, false);
       if (input_filename1.empty() || (input_filename1 == "-")) {
@@ -2561,7 +2580,14 @@ Action a_encode_weapon_shop_random_set(
     });
 
 Action a_decode_level_table(
-    "decode-level-table", nullptr,
+    "decode-level-table", "\
+  decode-level-table [OPTIONS...] INPUT-FILENAME OUTPUT-FILENAME\n\
+    Decodes a level table from the game client, resulting in a JSON file\n\
+    compatible with newserv. A version option is required. Options:\n\
+      --decompressed: Expect the input file not to be PRS-compressed.\n\
+      --hex: Serialize integers in the resulting JSON file as hexadecimal. If\n\
+          this is used, the result will not be standard-compliant JSON, but\n\
+          it will work with newserv.\n",
     +[](phosg::Arguments& args) {
       auto input_data = read_input_data(args);
       std::shared_ptr<LevelTable> table;
@@ -2593,7 +2619,10 @@ Action a_decode_level_table(
     });
 
 Action a_encode_level_table(
-    "encode-level-table-v4", nullptr,
+    "encode-level-table-v4", "\
+  encode-level-table-v4 INPUT-FILENAME OUTPUT-FILENAME [--decompressed]\n\
+    Encode a level table (JSON file) as a PlyLevelTbl.prs file usable with PSO\n\
+    BB. If --decompressed is given, writes the output uncompressed.\n",
     +[](phosg::Arguments& args) {
       JSONLevelTable table(phosg::JSON::parse(read_input_data(args)));
       std::string data = table.serialize_binary_v4();
@@ -2604,7 +2633,12 @@ Action a_encode_level_table(
     });
 
 Action a_decode_battle_params(
-    "decode-battle-params", nullptr,
+    "decode-battle-params", "\
+  decode-battle-params ON1 ON2 ON4 OFF1 OFF2 OFF4 OUTPUT-FILENAME\n\
+    Convert a set of six BattleParamEntry files (with names ON1-OFF4) to a\n\
+    JSON file compatible with newserv. If --hex is given, integers in the\n\
+    resulting JSON are encoded in hexadecimal, which works with newserv but is\n\
+    not standard-compliant JSON.\n",
     +[](phosg::Arguments& args) {
       auto data_on_ep1 = std::make_shared<std::string>(phosg::load_file(args.get<std::string>(1)));
       auto data_on_ep2 = std::make_shared<std::string>(phosg::load_file(args.get<std::string>(2)));
@@ -2622,7 +2656,10 @@ Action a_decode_battle_params(
     });
 
 Action a_encode_battle_params(
-    "encode-battle-params", nullptr,
+    "encode-battle-params", "\
+  encode-battle-params INPUT-FILENAME OUTPUT-PREFIX\n\
+    Convert a JSON battle parameters file to six BattleParamEntry files usable\n\
+    with PSO.\n",
     +[](phosg::Arguments& args) {
       JSONBattleParamsIndex index(phosg::JSON::parse(read_input_data(args)));
       std::string pfx = args.get<std::string>(2);
@@ -2635,7 +2672,9 @@ Action a_encode_battle_params(
     });
 
 Action a_find_rel_section(
-    "find-rel-sections", nullptr,
+    "find-rel-sections", "\
+  find-rel-sections INPUT-FILENAME [--big-endian]\n\
+    Show all relocation offsets within the given REL file.\n",
     +[](phosg::Arguments& args) {
       auto data = read_input_data(args);
       auto offsets = args.get<bool>("big-endian")
@@ -3964,7 +4003,15 @@ Action a_print_quest_supermap(
     });
 
 Action a_check_quests(
-    "check-quests", nullptr,
+    "check-quests", "\
+  check-quests [--threads=NUM-THREADS] [--allow-commit]\n\
+    Load all quests, decompress them, disassemble them, reassemble them, and\n\
+    check that the reassembled data matches the input data. This action is\n\
+    used during testing, but the --allow-commit option make it interactive: if\n\
+    any reassembled .bin file doesn't match the original input, you will be\n\
+    shown a diff of the contents and asked if you want to overwrite the input\n\
+    file with the new data. This can be used for sweeping metadata updates,\n\
+    for example.\n",
     +[](phosg::Arguments& args) {
       size_t num_threads = args.get<size_t>("threads", 0);
       bool allow_commit = args.get<bool>("allow-commit");
@@ -3988,7 +4035,10 @@ Action a_check_quests(
     });
 
 Action a_check_ep3_maps(
-    "check-ep3-maps", nullptr,
+    "check-ep3-maps", "\
+  check-ep3-maps\n\
+    Load all Episode 3 maps and ensure they can be propely indexed. This\n\
+    action is used during testing.\n",
     +[](phosg::Arguments& args) {
       config_log.info_f("Collecting Episode 3 data");
       auto di = std::make_shared<DataIndex>(get_config_filename(args));
@@ -3997,7 +4047,9 @@ Action a_check_ep3_maps(
     });
 
 Action a_check_client_functions(
-    "check-client-functions", nullptr,
+    "check-client-functions", "\
+  check-client-functions\n\
+    Compile all client functions. This action is used during testing.\n",
     +[](phosg::Arguments&) {
       set_all_log_levels(phosg::LogLevel::L_DEBUG);
       ClientFunctionIndex index("system/client-functions", true);

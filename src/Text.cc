@@ -130,6 +130,23 @@ std::string TextTranscoder::on_untranslatable(const void**, size_t*) const {
   return "";
 }
 
+TextTranscoder* TextTranscoder::get_by_name(const std::string& name, bool to_utf8) {
+  std::string lower_name = phosg::tolower(name);
+  if ((lower_name == "8859") || (lower_name == "iso8859") || (lower_name == "iso-8859")) {
+    return to_utf8 ? &tt_8859_to_utf8 : &tt_utf8_to_8859;
+  } else if ((lower_name == "sjis") || (lower_name == "shiftjis") || (lower_name == "shift-jis")) {
+    return to_utf8 ? static_cast<TextTranscoder*>(&tt_sega_sjis_to_utf8) : &tt_utf8_to_sega_sjis;
+  } else if ((lower_name == "utf16") || (lower_name == "utf-16")) {
+    return to_utf8 ? &tt_utf16_to_utf8 : &tt_utf8_to_utf16;
+  } else if (lower_name == "ascii") {
+    return to_utf8 ? &tt_ascii_to_utf8 : &tt_utf8_to_ascii;
+  } else if ((lower_name == "utf8") || (lower_name == "utf-8")) {
+    return nullptr;
+  } else {
+    throw std::invalid_argument("invalid value for --from: " + lower_name);
+  }
+}
+
 TextTranscoderCustomSJISToUTF8::TextTranscoderCustomSJISToUTF8() : TextTranscoder("UTF-8", "SHIFT_JIS") {}
 
 std::string encode_utf8_char(uint32_t ch) {

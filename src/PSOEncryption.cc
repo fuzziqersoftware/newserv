@@ -103,7 +103,7 @@ PSOEncryption::Type PSOV2Encryption::type() const {
 
 uint32_t PSOV2Encryption::single(uint32_t seed) {
   // This function is an optimized implementation of `PSOV2Encryption(seed).next()`; that is, it allows the caller to
-  // get a single value from a PSOV2Encryption instance without actually constructing it. This method is 22x-100x
+  // get a single value from a PSOV2Encryption instance without actually constructing it. This method is 22x-120x
   // faster (depending on build configuration) than constructing a PSOV2Encryption and calling .next() on it once.
 
   // If fib(n) is the n'th Fibonacci number (starting with 1, 1, 2, 3, 5, etc.), then a closed form for the integer
