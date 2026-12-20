@@ -37,14 +37,22 @@ public:
     phosg::JSON json() const;
   } __packed_ws__(MotionReferences, 0x0C);
 
-  struct UnknownA3Entry {
+  struct NodeRotationEntry {
+    // Flag bits:
+    //   07 = TODO (identifies a model node somehow)
+    //   08 = Direction (1 = angular velocity is added each frame; 0 = it's subtracted)
+    //   10 = changes what updates do (TODO: describe this further)
+    //   20 = Rotate around X
+    //   40 = Rotate around Y
+    //   80 = Rotate around Z
+    // If all three rotation bits are set ((flags & 0xE0) == 0xE0), the entry does nothing (there is no motion).
     uint8_t flags;
-    uint8_t unknown_a2;
-    int16_t unknown_a3;
-    int16_t unknown_a4;
-    int16_t unknown_a5;
+    int8_t angular_velocity; // degrees/frame
+    le_int16_t initial_angle; // In degrees
+    le_int16_t min_angle;
+    le_int16_t max_angle;
 
-    static UnknownA3Entry from_json(const phosg::JSON& json);
+    static NodeRotationEntry from_json(const phosg::JSON& json);
     phosg::JSON json() const;
   };
 
@@ -55,10 +63,10 @@ public:
   virtual size_t num_motion_entries(bool use_second_table) const = 0;
   virtual const MotionReferences& get_motion_references(bool use_second_table, size_t index) const = 0;
 
-  virtual std::pair<uint8_t, uint8_t> get_unknown_a2(size_t index) const = 0;
+  virtual std::pair<uint8_t, uint8_t> get_node_rotation_indexes(size_t index) const = 0;
 
-  virtual size_t num_unknown_a3_entries() const = 0;
-  virtual const UnknownA3Entry& get_unknown_a3(size_t index) const = 0;
+  virtual size_t num_node_rotation_entries() const = 0;
+  virtual const NodeRotationEntry& get_node_rotation_entry(size_t index) const = 0;
 
   virtual uint8_t get_render_flags(size_t index) const = 0;
 

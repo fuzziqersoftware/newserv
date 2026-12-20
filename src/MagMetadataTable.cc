@@ -31,23 +31,23 @@ phosg::JSON MagMetadataTable::MotionReferences::json() const {
   return phosg::JSON::dict({{"Left", serialize_side(this->sides[0])}, {"Right", serialize_side(this->sides[1])}});
 }
 
-MagMetadataTable::UnknownA3Entry MagMetadataTable::UnknownA3Entry::from_json(const phosg::JSON& json) {
-  return UnknownA3Entry{
+MagMetadataTable::NodeRotationEntry MagMetadataTable::NodeRotationEntry::from_json(const phosg::JSON& json) {
+  return NodeRotationEntry{
       .flags = static_cast<uint8_t>(json.get_int("Flags")),
-      .unknown_a2 = static_cast<uint8_t>(json.get_int("UnknownA2")),
-      .unknown_a3 = static_cast<int16_t>(json.get_int("UnknownA3")),
-      .unknown_a4 = static_cast<int16_t>(json.get_int("UnknownA4")),
-      .unknown_a5 = static_cast<int16_t>(json.get_int("UnknownA5")),
+      .angular_velocity = static_cast<int8_t>(json.get_int("AngularVelocity")),
+      .initial_angle = static_cast<int16_t>(json.get_int("InitialAngle")),
+      .min_angle = static_cast<int16_t>(json.get_int("MinAngle")),
+      .max_angle = static_cast<int16_t>(json.get_int("MaxAngle")),
   };
 }
 
-phosg::JSON MagMetadataTable::UnknownA3Entry::json() const {
+phosg::JSON MagMetadataTable::NodeRotationEntry::json() const {
   return phosg::JSON::dict({
       {"Flags", this->flags},
-      {"UnknownA2", this->unknown_a2},
-      {"UnknownA3", this->unknown_a3},
-      {"UnknownA4", this->unknown_a4},
-      {"UnknownA5", this->unknown_a5},
+      {"AngularVelocity", this->angular_velocity},
+      {"InitialAngle", this->initial_angle.load()},
+      {"MinAngle", this->min_angle.load()},
+      {"MaxAngle", this->max_angle.load()},
   });
 }
 
@@ -56,8 +56,7 @@ static VectorXYZTF color_for_json(const phosg::JSON& json) {
       .x = json.get_float(0),
       .y = json.get_float(1),
       .z = json.get_float(2),
-      .t = json.get_float(3),
-  };
+      .t = json.get_float(3)};
 }
 
 static phosg::JSON json_for_color(const VectorXYZTF& color) {
@@ -113,39 +112,40 @@ struct ColorEntry {
 } __packed_ws_be__(ColorEntry, 0x10);
 
 template <bool BE>
-struct UnknownA3EntryT {
+struct NodeRotationEntryT {
   uint8_t flags;
-  uint8_t unknown_a2;
-  S16T<BE> unknown_a3;
-  S16T<BE> unknown_a4;
-  S16T<BE> unknown_a5;
-  UnknownA3EntryT(const MagMetadataTable::UnknownA3Entry& e)
+  int8_t angular_velocity;
+  S16T<BE> initial_angle;
+  S16T<BE> min_angle;
+  S16T<BE> max_angle;
+  NodeRotationEntryT(const MagMetadataTable::NodeRotationEntry& e)
       : flags(e.flags),
-        unknown_a2(e.unknown_a2),
-        unknown_a3(e.unknown_a3),
-        unknown_a4(e.unknown_a4),
-        unknown_a5(e.unknown_a5) {}
-  operator MagMetadataTable::UnknownA3Entry() const {
-    return MagMetadataTable::UnknownA3Entry{
-        this->flags, this->unknown_a2, this->unknown_a3, this->unknown_a4, this->unknown_a5};
+        angular_velocity(e.angular_velocity),
+        initial_angle(e.initial_angle),
+        min_angle(e.min_angle),
+        max_angle(e.max_angle) {}
+  operator MagMetadataTable::NodeRotationEntry() const {
+    return MagMetadataTable::NodeRotationEntry{
+        this->flags,
+        this->angular_velocity,
+        this->initial_angle.load(),
+        this->min_angle.load(),
+        this->max_angle.load()};
   }
-} __packed_ws_be__(UnknownA3EntryT, 0x08);
+} __packed_ws_be__(NodeRotationEntryT, 0x08);
 
 class JSONMagMetadataTable : public MagMetadataTable {
 public:
   explicit JSONMagMetadataTable(const phosg::JSON& json) {
     for (const auto& mag_json : json.at("Mags").as_list()) {
-      const auto& unknown_a2_json = mag_json->at("UnknownA2").as_list();
       auto& mag = this->mags.emplace_back();
-      mag.first_motion_refs = MotionReferences::from_json(mag_json->at("MotionRefs1"));
-      mag.second_motion_refs = MotionReferences::from_json(mag_json->at("MotionRefs2"));
-      mag.unknown_a2 = std::make_pair(unknown_a2_json.at(0)->as_int(), unknown_a2_json.at(1)->as_int());
+      mag.first_motion_refs = mag_json->at("MotionRefs1").as<MotionReferences>();
+      mag.second_motion_refs = mag_json->at("MotionRefs2").as<MotionReferences>();
+      mag.node_rotation_indexes = mag_json->at("NodeRotationIndexes").as<std::pair<uint8_t, uint8_t>>();
       mag.render_flags = mag_json->at("RenderFlags").as_int();
       mag.evolution_number = mag_json->at("EvolutionNumber").as_int();
     }
-    for (const auto& a3_json : json.at("UnknownA3").as_list()) {
-      this->unknown_a3.emplace_back(UnknownA3Entry::from_json(*a3_json));
-    }
+    this->node_rotation_entries = json.at("NodeRotationEntries").as<std::vector<NodeRotationEntry>>();
     for (const auto& color_json : json.at("Colors").as_list()) {
       this->colors.emplace_back(color_for_json(*color_json));
     }
@@ -165,15 +165,15 @@ public:
     return use_second_table ? mag.second_motion_refs : mag.first_motion_refs;
   }
 
-  virtual std::pair<uint8_t, uint8_t> get_unknown_a2(size_t data1_1) const {
-    return this->mags.at(data1_1).unknown_a2;
+  virtual std::pair<uint8_t, uint8_t> get_node_rotation_indexes(size_t data1_1) const {
+    return this->mags.at(data1_1).node_rotation_indexes;
   }
 
-  virtual size_t num_unknown_a3_entries() const {
-    return this->unknown_a3.size();
+  virtual size_t num_node_rotation_entries() const {
+    return this->node_rotation_entries.size();
   }
-  virtual const UnknownA3Entry& get_unknown_a3(size_t index) const {
-    return this->unknown_a3.at(index);
+  virtual const NodeRotationEntry& get_node_rotation_entry(size_t index) const {
+    return this->node_rotation_entries.at(index);
   }
 
   virtual uint8_t get_render_flags(size_t data1_1) const {
@@ -195,35 +195,44 @@ protected:
   struct Mag {
     MotionReferences first_motion_refs;
     MotionReferences second_motion_refs;
-    std::pair<uint8_t, uint8_t> unknown_a2 = std::make_pair(0, 0);
+    std::pair<uint8_t, uint8_t> node_rotation_indexes = std::make_pair(0, 0);
     uint8_t render_flags = 0;
     uint8_t evolution_number = 0;
   };
   std::vector<Mag> mags;
-  std::vector<UnknownA3Entry> unknown_a3;
+  std::vector<NodeRotationEntry> node_rotation_entries;
   std::vector<VectorXYZTF> colors;
 };
 
+// There is a header before the actual data, which appears to be entirely unused by the game; it may have been
+// generated and used by Sega's authoring tools. The names in the Header structures below are guesses, though some of
+// them are very likely to be correct. The headers for each version are:
+
 struct HeaderV1 {
-  parray<uint8_t, 4> unknown_a1 = {0x0F, 0xF0, 0x00, 0x00};
-  le_uint32_t unknown_a2 = 0x00000003;
-  le_uint16_t unknown_a3 = 0x00C8;
-  le_uint16_t unknown_a4 = 0x0078;
-  // unknown_a5 added in V2
+  uint8_t unknown_a1 = 0x0F;
+  uint8_t unknown_a2 = 0xF0;
+  parray<uint8_t, 2> unknown_a3 = 0x00;
+  le_uint32_t unknown_a4 = 0x00000003;
+  le_uint16_t max_iq = 0x00C8;
+  le_uint16_t max_synchro = 0x0078;
+  // max_level and unknown_a5 added in V2
   le_float unknown_a6 = 0.25; // 3E800000
-  le_float unknown_a7 = 0.099999994; // 3DCCCCCC
+  le_float low_hp_threshold = 0.099999994; // 3DCCCCCC
   le_uint32_t unknown_a8 = 0x00000C00;
 } __packed_ws__(HeaderV1, 0x18);
 
 template <bool BE>
 struct HeaderV2V3V4 {
-  parray<uint8_t, 4> unknown_a1 = {0x0F, 0xF0, 0x00, 0x00};
-  U32T<BE> unknown_a2 = 0x00000003;
-  U16T<BE> unknown_a3 = 0x00C8;
-  U16T<BE> unknown_a4 = 0x0078;
-  parray<uint8_t, 4> unknown_a5 = {0xC8, 0x00, 0x00, 0x00};
+  uint8_t unknown_a1 = 0x0F;
+  uint8_t unknown_a2 = 0xF0;
+  parray<uint8_t, 2> unknown_a3 = 0x00;
+  U32T<BE> unknown_a4 = 0x00000003;
+  U16T<BE> max_iq = 0x00C8;
+  U16T<BE> max_synchro = 0x0078;
+  uint8_t max_level = 0xC8;
+  parray<uint8_t, 3> unknown_a5 = 0x00;
   F32T<BE> unknown_a6 = 0.25; // 3E800000
-  F32T<BE> unknown_a7 = 0.099999994; // 3DCCCCCC
+  F32T<BE> low_hp_threshold = 0.099999994; // 3DCCCCCC
   U32T<BE> unknown_a8 = 0x00000C00;
 } __packed_ws_be__(HeaderV2V3V4, 0x1C);
 
@@ -232,8 +241,8 @@ struct HeaderV2V3V4 {
 // 0018 / 0018 / 001C / 001C / 001C   motion_tables.first_ref_table // -> MotionReferences[NumMags]
 // 0228 / 0228 / 02D4 / 001C / 001C   motion_tables.second_ref_table // -> MotionReferences[NumMags]
 // 0438 / 0438 / 05BC / 0340 / 0400 * motion_tables; // -> MotionReferenceTables
-// 0440 / 0440 / 0594 / 0348 / 0408 * unknown_a2; // -> (uint8_t[2])[NumMags] (references into unknown_a3)
-// 0498 / 0498 / 0608 / 03CE / 04AE * unknown_a3; // -> UnknownA3Entry[max(unknown_a2) + 1]
+// 0440 / 0440 / 0594 / 0348 / 0408 * node_rotation_indexes; // -> (uint8_t[2])[NumMags]
+// 0498 / 0498 / 0608 / 03CE / 04AE * node_rotation_table; // -> NodeRotationEntry[max(node_rotation_indexes) + 1]
 // 0510 / 0520 / 06B0 / 0476 / 0556 * render_flags; // -> uint8_t[NumMags]
 // 053C / 054C / 06EC / 04BC / 05AC * color_table; // -> ColorEntry[NumColors]
 // ---- / ---- / 077C / 05DC / 06CC * evolution_number_table; // -> uint8_t[NumMags]
@@ -241,8 +250,8 @@ struct HeaderV2V3V4 {
 template <bool BE>
 struct RootV1 {
   U32T<BE> motion_tables;
-  U32T<BE> unknown_a2;
-  U32T<BE> unknown_a3;
+  U32T<BE> node_rotation_index_table;
+  U32T<BE> node_rotation_table;
   U32T<BE> render_flags;
   U32T<BE> color_table;
 } __packed_ws_be__(RootV1, 0x14);
@@ -297,23 +306,24 @@ public:
     return this->r.pget<MotionReferences>(array_offset + sizeof(MotionReferences) * index);
   }
 
-  virtual std::pair<uint8_t, uint8_t> get_unknown_a2(size_t index) const {
+  virtual std::pair<uint8_t, uint8_t> get_node_rotation_indexes(size_t index) const {
     if (index >= this->num_mags()) {
-      throw std::logic_error("Invalid unknown_a2 index");
+      throw std::logic_error("Invalid node rotation indexes index");
     }
-    uint32_t base_offset = this->root->unknown_a2 + (index * 2);
+    uint32_t base_offset = this->root->node_rotation_index_table + (index * 2);
     return std::make_pair(this->r.pget_u8(base_offset), this->r.pget_u8(base_offset + 1));
   }
 
-  virtual size_t num_unknown_a3_entries() const {
-    return get_rel_array_count<UnknownA3EntryT<BE>>(this->all_start_offsets(), this->root->unknown_a3);
+  virtual size_t num_node_rotation_entries() const {
+    return get_rel_array_count<NodeRotationEntryT<BE>>(this->all_start_offsets(), this->root->node_rotation_table);
   }
 
-  virtual const UnknownA3Entry& get_unknown_a3(size_t index) const {
-    if (index >= this->num_unknown_a3_entries()) {
-      throw std::logic_error("Invalid unknown_a2 index");
+  virtual const NodeRotationEntry& get_node_rotation_entry(size_t index) const {
+    if (index >= this->num_node_rotation_entries()) {
+      throw std::logic_error("Invalid node rotation index");
     }
-    return this->add_to_vector_cache<UnknownA3EntryT<BE>>(this->unknown_a3_entries, this->root->unknown_a3, index);
+    return this->add_to_vector_cache<NodeRotationEntryT<BE>>(
+        this->node_rotation_entries, this->root->node_rotation_table, index);
   }
 
   virtual uint8_t get_render_flags(size_t index) const {
@@ -383,16 +393,16 @@ public:
     rel.relocations.emplace(root.motion_tables);
     rel.relocations.emplace(root.motion_tables + 4);
 
-    root.unknown_a2 = rel.w.size();
+    root.node_rotation_index_table = rel.w.size();
     for (size_t z = 0; z < table.num_mags(); z++) {
-      auto [left, right] = table.get_unknown_a2(z);
+      auto [left, right] = table.get_node_rotation_indexes(z);
       rel.template put<uint8_t>(left);
       rel.template put<uint8_t>(right);
     }
 
-    root.unknown_a3 = rel.w.size();
-    for (size_t z = 0; z < table.num_unknown_a3_entries(); z++) {
-      rel.template put<UnknownA3EntryT<BE>>(table.get_unknown_a3(z));
+    root.node_rotation_table = rel.w.size();
+    for (size_t z = 0; z < table.num_node_rotation_entries(); z++) {
+      rel.template put<NodeRotationEntryT<BE>>(table.get_node_rotation_entry(z));
     }
 
     root.render_flags = rel.w.size();
@@ -427,7 +437,7 @@ protected:
   phosg::StringReader r;
   const RootT* root;
   mutable std::set<uint32_t> start_offsets;
-  mutable std::vector<UnknownA3Entry> unknown_a3_entries;
+  mutable std::vector<NodeRotationEntry> node_rotation_entries;
   mutable std::vector<VectorXYZTF> colors;
 };
 
@@ -447,14 +457,14 @@ public:
     throw std::runtime_error("Mag tables not available on DC NTE");
   }
 
-  virtual std::pair<uint8_t, uint8_t> get_unknown_a2(size_t) const {
+  virtual std::pair<uint8_t, uint8_t> get_node_rotation_indexes(size_t) const {
     throw std::runtime_error("Mag tables not available on DC NTE");
   }
 
-  virtual size_t num_unknown_a3_entries() const {
+  virtual size_t num_node_rotation_entries() const {
     return 0;
   }
-  virtual const UnknownA3Entry& get_unknown_a3(size_t) const {
+  virtual const NodeRotationEntry& get_node_rotation_entry(size_t) const {
     throw std::runtime_error("Mag tables not available on DC NTE");
   }
 
@@ -525,19 +535,19 @@ phosg::JSON MagMetadataTable::json() const {
 
   auto mags_json = phosg::JSON::list();
   for (size_t z = 0; z < this->num_mags(); z++) {
-    auto mag_json = phosg::JSON::dict();
-    mag_json.emplace("MotionRefs1", this->get_motion_references(false, z).json());
-    mag_json.emplace("MotionRefs2", this->get_motion_references(true, z).json());
-    auto unknown_a2 = this->get_unknown_a2(z);
-    mag_json.emplace("UnknownA2", phosg::JSON::list({unknown_a2.first, unknown_a2.second}));
-    mag_json.emplace("RenderFlags", this->get_render_flags(z));
-    mag_json.emplace("EvolutionNumber", this->get_evolution_number(z));
+    auto mag_json = phosg::JSON::dict({
+        {"MotionRefs1", this->get_motion_references(false, z).json()},
+        {"MotionRefs2", this->get_motion_references(true, z).json()},
+        {"NodeRotationIndexes", this->get_node_rotation_indexes(z)},
+        {"RenderFlags", this->get_render_flags(z)},
+        {"EvolutionNumber", this->get_evolution_number(z)},
+    });
     mags_json.emplace_back(std::move(mag_json));
   }
 
-  auto unknown_a3_json = phosg::JSON::list();
-  for (size_t z = 0; z < this->num_unknown_a3_entries(); z++) {
-    unknown_a3_json.emplace_back(this->get_unknown_a3(z).json());
+  auto node_rotation_table_json = phosg::JSON::list();
+  for (size_t z = 0; z < this->num_node_rotation_entries(); z++) {
+    node_rotation_table_json.emplace_back(this->get_node_rotation_entry(z).json());
   }
 
   auto colors_json = phosg::JSON::list();
@@ -547,7 +557,7 @@ phosg::JSON MagMetadataTable::json() const {
 
   return phosg::JSON::dict({
       {"Mags", std::move(mags_json)},
-      {"UnknownA3", std::move(unknown_a3_json)},
+      {"NodeRotationEntries", std::move(node_rotation_table_json)},
       {"Colors", std::move(colors_json)},
   });
 }

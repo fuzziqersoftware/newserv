@@ -30,8 +30,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 10, "Eff2": 13, "Eff3": 10, "Eff48": 13, "Eff5": 10, "Eff67": 13}
       },
-      "RenderFlags": 0,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 0
     },
     {
       "EvolutionNumber": 1,
@@ -43,8 +43,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 4, "Eff3": 13, "Eff48": 13, "Eff5": 4, "Eff67": 13}
       },
-      "RenderFlags": 2,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 2
     },
     {
       "EvolutionNumber": 2,
@@ -56,8 +56,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 2, "Eff2": 2, "Eff3": 2, "Eff48": 72, "Eff5": 2, "Eff67": 72}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 2,
@@ -69,8 +69,8 @@
         "Left": {"Eff1": 67, "Eff2": 67, "Eff3": 67, "Eff48": 71, "Eff5": 67, "Eff67": 71},
         "Right": {"Eff1": 14, "Eff2": 14, "Eff3": 14, "Eff48": 70, "Eff5": 14, "Eff67": 70}
       },
-      "RenderFlags": 2,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 2
     },
     {
       "EvolutionNumber": 3,
@@ -82,8 +82,8 @@
         "Left": {"Eff1": 7, "Eff2": 7, "Eff3": 7, "Eff48": 42, "Eff5": 7, "Eff67": 42},
         "Right": {"Eff1": 6, "Eff2": 6, "Eff3": 6, "Eff48": 41, "Eff5": 6, "Eff67": 41}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 3,
@@ -95,8 +95,8 @@
         "Left": {"Eff1": 0, "Eff2": 0, "Eff3": 0, "Eff48": 43, "Eff5": 0, "Eff67": 43},
         "Right": {"Eff1": 1, "Eff2": 1, "Eff3": 1, "Eff48": 44, "Eff5": 1, "Eff67": 44}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 3,
@@ -108,8 +108,8 @@
         "Left": {"Eff1": 30, "Eff2": 30, "Eff3": 30, "Eff48": 49, "Eff5": 30, "Eff67": 49},
         "Right": {"Eff1": 29, "Eff2": 29, "Eff3": 29, "Eff48": 48, "Eff5": 29, "Eff67": 48}
       },
-      "RenderFlags": 2,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 2
     },
     {
       "EvolutionNumber": 3,
@@ -121,8 +121,8 @@
         "Left": {"Eff1": 32, "Eff2": 32, "Eff3": 32, "Eff48": 61, "Eff5": 32, "Eff67": 61},
         "Right": {"Eff1": 31, "Eff2": 31, "Eff3": 31, "Eff48": 60, "Eff5": 31, "Eff67": 60}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 3,
@@ -134,8 +134,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 3, "Eff2": 3, "Eff3": 3, "Eff48": 62, "Eff5": 3, "Eff67": 62}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 3,
@@ -147,8 +147,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 26, "Eff2": 26, "Eff3": 11, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [6, 7]
+      "NodeRotationIndexes": [6, 7],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 3,
@@ -160,8 +160,8 @@
         "Left": {"Eff1": 28, "Eff2": 28, "Eff3": 28, "Eff48": 51, "Eff5": 28, "Eff67": 51},
         "Right": {"Eff1": 27, "Eff2": 27, "Eff3": 27, "Eff48": 50, "Eff5": 27, "Eff67": 50}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 3,
@@ -173,8 +173,8 @@
         "Left": {"Eff1": 16, "Eff2": 16, "Eff3": 16, "Eff48": 64, "Eff5": 16, "Eff67": 64},
         "Right": {"Eff1": 15, "Eff2": 15, "Eff3": 15, "Eff48": 63, "Eff5": 15, "Eff67": 63}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 3,
@@ -186,8 +186,8 @@
         "Left": {"Eff1": 18, "Eff2": 18, "Eff3": 18, "Eff48": 66, "Eff5": 18, "Eff67": 66},
         "Right": {"Eff1": 17, "Eff2": 17, "Eff3": 17, "Eff48": 65, "Eff5": 17, "Eff67": 65}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 1,
@@ -199,8 +199,8 @@
         "Left": {"Eff1": 35, "Eff2": 35, "Eff3": 35, "Eff48": 74, "Eff5": 35, "Eff67": 74},
         "Right": {"Eff1": 36, "Eff2": 36, "Eff3": 36, "Eff48": 73, "Eff5": 36, "Eff67": 73}
       },
-      "RenderFlags": 0,
-      "UnknownA2": [0, 255]
+      "NodeRotationIndexes": [0, 255],
+      "RenderFlags": 0
     },
     {
       "EvolutionNumber": 2,
@@ -212,8 +212,8 @@
         "Left": {"Eff1": 34, "Eff2": 34, "Eff3": 34, "Eff48": 69, "Eff5": 34, "Eff67": 69},
         "Right": {"Eff1": 33, "Eff2": 33, "Eff3": 33, "Eff48": 68, "Eff5": 33, "Eff67": 68}
       },
-      "RenderFlags": 0,
-      "UnknownA2": [0, 255]
+      "NodeRotationIndexes": [0, 255],
+      "RenderFlags": 0
     },
     {
       "EvolutionNumber": 2,
@@ -225,8 +225,8 @@
         "Left": {"Eff1": 34, "Eff2": 34, "Eff3": 34, "Eff48": 69, "Eff5": 34, "Eff67": 69},
         "Right": {"Eff1": 33, "Eff2": 33, "Eff3": 33, "Eff48": 68, "Eff5": 33, "Eff67": 68}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [0, 255]
+      "NodeRotationIndexes": [0, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 3,
@@ -238,8 +238,8 @@
         "Left": {"Eff1": 7, "Eff2": 7, "Eff3": 7, "Eff48": 42, "Eff5": 7, "Eff67": 42},
         "Right": {"Eff1": 6, "Eff2": 6, "Eff3": 6, "Eff48": 41, "Eff5": 6, "Eff67": 41}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 3,
@@ -251,8 +251,8 @@
         "Left": {"Eff1": 9, "Eff2": 9, "Eff3": 9, "Eff48": 76, "Eff5": 9, "Eff67": 76},
         "Right": {"Eff1": 8, "Eff2": 8, "Eff3": 8, "Eff48": 75, "Eff5": 8, "Eff67": 75}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 3,
@@ -264,8 +264,8 @@
         "Left": {"Eff1": 40, "Eff2": 40, "Eff3": 40, "Eff48": 46, "Eff5": 40, "Eff67": 46},
         "Right": {"Eff1": 39, "Eff2": 39, "Eff3": 39, "Eff48": 45, "Eff5": 39, "Eff67": 45}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 3,
@@ -277,8 +277,8 @@
         "Left": {"Eff1": 20, "Eff2": 20, "Eff3": 20, "Eff48": 53, "Eff5": 20, "Eff67": 53},
         "Right": {"Eff1": 19, "Eff2": 19, "Eff3": 19, "Eff48": 52, "Eff5": 19, "Eff67": 52}
       },
-      "RenderFlags": 0,
-      "UnknownA2": [1, 255]
+      "NodeRotationIndexes": [1, 255],
+      "RenderFlags": 0
     },
     {
       "EvolutionNumber": 3,
@@ -290,8 +290,8 @@
         "Left": {"Eff1": 23, "Eff2": 23, "Eff3": 23, "Eff48": 53, "Eff5": 23, "Eff67": 53},
         "Right": {"Eff1": 22, "Eff2": 22, "Eff3": 22, "Eff48": 52, "Eff5": 22, "Eff67": 52}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 3,
@@ -303,8 +303,8 @@
         "Left": {"Eff1": 23, "Eff2": 23, "Eff3": 23, "Eff48": 53, "Eff5": 23, "Eff67": 53},
         "Right": {"Eff1": 22, "Eff2": 22, "Eff3": 22, "Eff48": 52, "Eff5": 22, "Eff67": 52}
       },
-      "RenderFlags": 2,
-      "UnknownA2": [2, 255]
+      "NodeRotationIndexes": [2, 255],
+      "RenderFlags": 2
     },
     {
       "EvolutionNumber": 3,
@@ -316,8 +316,8 @@
         "Left": {"Eff1": 25, "Eff2": 25, "Eff3": 25, "Eff48": 56, "Eff5": 25, "Eff67": 56},
         "Right": {"Eff1": 24, "Eff2": 24, "Eff3": 24, "Eff48": 55, "Eff5": 24, "Eff67": 55}
       },
-      "RenderFlags": 2,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 2
     },
     {
       "EvolutionNumber": 3,
@@ -329,8 +329,8 @@
         "Left": {"Eff1": 20, "Eff2": 20, "Eff3": 20, "Eff48": 58, "Eff5": 20, "Eff67": 58},
         "Right": {"Eff1": 19, "Eff2": 19, "Eff3": 19, "Eff48": 57, "Eff5": 19, "Eff67": 57}
       },
-      "RenderFlags": 2,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 2
     },
     {
       "EvolutionNumber": 3,
@@ -342,8 +342,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 78, "Eff2": 78, "Eff3": 78, "Eff48": 54, "Eff5": 78, "Eff67": 54}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 1,
@@ -355,8 +355,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 4, "Eff3": 13, "Eff48": 13, "Eff5": 12, "Eff67": 13}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 2,
@@ -368,8 +368,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 4, "Eff3": 11, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 2,
@@ -381,8 +381,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 5, "Eff2": 5, "Eff3": 77, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 2,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 2
     },
     {
       "EvolutionNumber": 3,
@@ -394,8 +394,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 37, "Eff2": 37, "Eff3": 37, "Eff48": 47, "Eff5": 37, "Eff67": 47}
       },
-      "RenderFlags": 6,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 6
     },
     {
       "EvolutionNumber": 4,
@@ -407,8 +407,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 4, "Eff3": 11, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 2,
-      "UnknownA2": [8, 9]
+      "NodeRotationIndexes": [8, 9],
+      "RenderFlags": 2
     },
     {
       "EvolutionNumber": 3,
@@ -420,8 +420,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 77, "Eff3": 77, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 2,
-      "UnknownA2": [10, 11]
+      "NodeRotationIndexes": [10, 11],
+      "RenderFlags": 2
     },
     {
       "EvolutionNumber": 3,
@@ -433,8 +433,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 38, "Eff2": 38, "Eff3": 59, "Eff48": 59, "Eff5": 38, "Eff67": 59}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 3,
@@ -446,8 +446,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 37, "Eff2": 37, "Eff3": 37, "Eff48": 47, "Eff5": 37, "Eff67": 47}
       },
-      "RenderFlags": 3,
-      "UnknownA2": [3, 255]
+      "NodeRotationIndexes": [3, 255],
+      "RenderFlags": 3
     },
     {
       "EvolutionNumber": 4,
@@ -459,8 +459,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 4, "Eff3": 11, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [12, 13]
+      "NodeRotationIndexes": [12, 13],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 4,
@@ -472,8 +472,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 4, "Eff3": 11, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 3,
@@ -485,8 +485,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 4, "Eff3": 11, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 3,
@@ -498,8 +498,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 37, "Eff2": 37, "Eff3": 37, "Eff48": 47, "Eff5": 37, "Eff67": 47}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 3,
@@ -511,8 +511,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 5, "Eff2": 5, "Eff3": 77, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 2,
-      "UnknownA2": [14, 255]
+      "NodeRotationIndexes": [14, 255],
+      "RenderFlags": 2
     },
     {
       "EvolutionNumber": 3,
@@ -524,8 +524,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 4, "Eff3": 11, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [12, 255]
+      "NodeRotationIndexes": [12, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 4,
@@ -537,8 +537,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 4, "Eff3": 11, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 2,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 2
     },
     {
       "EvolutionNumber": 4,
@@ -550,8 +550,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 4, "Eff3": 11, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [15, 16]
+      "NodeRotationIndexes": [15, 16],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -563,8 +563,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 4, "Eff3": 11, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [2, 4]
+      "NodeRotationIndexes": [2, 4],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -576,8 +576,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 4, "Eff3": 11, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [2, 4]
+      "NodeRotationIndexes": [2, 4],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -589,8 +589,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 4, "Eff3": 11, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [5, 8]
+      "NodeRotationIndexes": [5, 8],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -602,8 +602,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 4, "Eff3": 11, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -615,21 +615,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 4, "Eff3": 11, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
-    },
-    {
-      "EvolutionNumber": 4,
-      "MotionRefs1": {
-        "Left": {"Eff1": 81, "Eff2": 81, "Eff3": 81, "Eff48": 81, "Eff5": 81, "Eff67": 81},
-        "Right": {"Eff1": 80, "Eff2": 80, "Eff3": 80, "Eff48": 80, "Eff5": 80, "Eff67": 80}
-      },
-      "MotionRefs2": {
-        "Left": {"Eff1": 81, "Eff2": 81, "Eff3": 81, "Eff48": 81, "Eff5": 81, "Eff67": 81},
-        "Right": {"Eff1": 80, "Eff2": 80, "Eff3": 80, "Eff48": 80, "Eff5": 80, "Eff67": 80}
-      },
-      "RenderFlags": 255,
-      "UnknownA2": [17, 18]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -641,8 +628,21 @@
         "Left": {"Eff1": 81, "Eff2": 81, "Eff3": 81, "Eff48": 81, "Eff5": 81, "Eff67": 81},
         "Right": {"Eff1": 80, "Eff2": 80, "Eff3": 80, "Eff48": 80, "Eff5": 80, "Eff67": 80}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [19, 20]
+      "NodeRotationIndexes": [17, 18],
+      "RenderFlags": 255
+    },
+    {
+      "EvolutionNumber": 4,
+      "MotionRefs1": {
+        "Left": {"Eff1": 81, "Eff2": 81, "Eff3": 81, "Eff48": 81, "Eff5": 81, "Eff67": 81},
+        "Right": {"Eff1": 80, "Eff2": 80, "Eff3": 80, "Eff48": 80, "Eff5": 80, "Eff67": 80}
+      },
+      "MotionRefs2": {
+        "Left": {"Eff1": 81, "Eff2": 81, "Eff3": 81, "Eff48": 81, "Eff5": 81, "Eff67": 81},
+        "Right": {"Eff1": 80, "Eff2": 80, "Eff3": 80, "Eff48": 80, "Eff5": 80, "Eff67": 80}
+      },
+      "NodeRotationIndexes": [19, 20],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -654,8 +654,8 @@
         "Left": {"Eff1": 0, "Eff2": 0, "Eff3": 0, "Eff48": 43, "Eff5": 0, "Eff67": 43},
         "Right": {"Eff1": 1, "Eff2": 1, "Eff3": 1, "Eff48": 44, "Eff5": 1, "Eff67": 44}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -667,8 +667,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 3, "Eff2": 3, "Eff3": 3, "Eff48": 62, "Eff5": 3, "Eff67": 62}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -680,8 +680,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 3, "Eff2": 3, "Eff3": 3, "Eff48": 62, "Eff5": 3, "Eff67": 62}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -693,8 +693,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 3, "Eff2": 3, "Eff3": 3, "Eff48": 62, "Eff5": 3, "Eff67": 62}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -706,8 +706,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 3, "Eff2": 3, "Eff3": 3, "Eff48": 62, "Eff5": 3, "Eff67": 62}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -719,8 +719,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 3, "Eff2": 3, "Eff3": 3, "Eff48": 62, "Eff5": 3, "Eff67": 62}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -732,8 +732,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 26, "Eff2": 26, "Eff3": 11, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [6, 7]
+      "NodeRotationIndexes": [6, 7],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 4,
@@ -745,8 +745,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 82, "Eff2": 82, "Eff3": 82, "Eff48": 82, "Eff5": 82, "Eff67": 82}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -758,8 +758,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 82, "Eff2": 82, "Eff3": 82, "Eff48": 82, "Eff5": 82, "Eff67": 82}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -771,8 +771,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 37, "Eff2": 37, "Eff3": 37, "Eff48": 47, "Eff5": 37, "Eff67": 47}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 4,
@@ -784,8 +784,8 @@
         "Left": {"Eff1": 16, "Eff2": 16, "Eff3": 16, "Eff48": 64, "Eff5": 16, "Eff67": 64},
         "Right": {"Eff1": 15, "Eff2": 15, "Eff3": 15, "Eff48": 63, "Eff5": 15, "Eff67": 63}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 4,
@@ -797,8 +797,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 4, "Eff3": 11, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [12, 255]
+      "NodeRotationIndexes": [12, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 4,
@@ -810,8 +810,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 4, "Eff3": 11, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [12, 255]
+      "NodeRotationIndexes": [12, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 4,
@@ -823,8 +823,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 4, "Eff3": 11, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [12, 13]
+      "NodeRotationIndexes": [12, 13],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 4,
@@ -836,8 +836,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 3, "Eff2": 3, "Eff3": 3, "Eff48": 62, "Eff5": 3, "Eff67": 62}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 4,
@@ -849,8 +849,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 37, "Eff2": 37, "Eff3": 37, "Eff48": 47, "Eff5": 37, "Eff67": 47}
       },
-      "RenderFlags": 10,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 10
     },
     {
       "EvolutionNumber": 4,
@@ -862,8 +862,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 4, "Eff2": 77, "Eff3": 77, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 3,
-      "UnknownA2": [10, 11]
+      "NodeRotationIndexes": [10, 11],
+      "RenderFlags": 3
     },
     {
       "EvolutionNumber": 4,
@@ -875,8 +875,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 5, "Eff2": 5, "Eff3": 77, "Eff48": 13, "Eff5": 12, "Eff67": 11}
       },
-      "RenderFlags": 2,
-      "UnknownA2": [14, 255]
+      "NodeRotationIndexes": [14, 255],
+      "RenderFlags": 2
     },
     {
       "EvolutionNumber": 4,
@@ -888,8 +888,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 10, "Eff2": 13, "Eff3": 10, "Eff48": 13, "Eff5": 10, "Eff67": 13}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -901,8 +901,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 10, "Eff2": 13, "Eff3": 10, "Eff48": 13, "Eff5": 10, "Eff67": 13}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -914,8 +914,8 @@
         "Left": {"Eff1": 16, "Eff2": 16, "Eff3": 16, "Eff48": 64, "Eff5": 16, "Eff67": 64},
         "Right": {"Eff1": 15, "Eff2": 15, "Eff3": 15, "Eff48": 63, "Eff5": 15, "Eff67": 63}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -927,8 +927,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 3, "Eff2": 3, "Eff3": 3, "Eff48": 62, "Eff5": 3, "Eff67": 62}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -940,8 +940,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 10, "Eff2": 13, "Eff3": 10, "Eff48": 13, "Eff5": 10, "Eff67": 13}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -953,8 +953,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 10, "Eff2": 13, "Eff3": 10, "Eff48": 13, "Eff5": 10, "Eff67": 13}
       },
-      "RenderFlags": 0,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 0
     },
     {
       "EvolutionNumber": 4,
@@ -966,8 +966,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 10, "Eff2": 13, "Eff3": 10, "Eff48": 13, "Eff5": 10, "Eff67": 13}
       },
-      "RenderFlags": 0,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 0
     },
     {
       "EvolutionNumber": 4,
@@ -979,8 +979,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 10, "Eff2": 13, "Eff3": 10, "Eff48": 13, "Eff5": 10, "Eff67": 13}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -992,8 +992,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 78, "Eff2": 78, "Eff3": 78, "Eff48": 54, "Eff5": 78, "Eff67": 54}
       },
-      "RenderFlags": 1,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 1
     },
     {
       "EvolutionNumber": 4,
@@ -1005,8 +1005,8 @@
         "Left": {"Eff1": 84, "Eff2": 84, "Eff3": 84, "Eff48": 86, "Eff5": 84, "Eff67": 86},
         "Right": {"Eff1": 83, "Eff2": 83, "Eff3": 83, "Eff48": 85, "Eff5": 83, "Eff67": 85}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -1018,8 +1018,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 21, "Eff2": 21, "Eff3": 21, "Eff48": 21, "Eff5": 21, "Eff67": 21}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -1031,8 +1031,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 10, "Eff2": 13, "Eff3": 10, "Eff48": 13, "Eff5": 10, "Eff67": 13}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -1044,8 +1044,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 10, "Eff2": 13, "Eff3": 10, "Eff48": 13, "Eff5": 10, "Eff67": 13}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -1057,8 +1057,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 10, "Eff2": 13, "Eff3": 10, "Eff48": 13, "Eff5": 10, "Eff67": 13}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -1070,8 +1070,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 10, "Eff2": 13, "Eff3": 10, "Eff48": 13, "Eff5": 10, "Eff67": 13}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -1083,8 +1083,8 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 10, "Eff2": 13, "Eff3": 10, "Eff48": 13, "Eff5": 10, "Eff67": 13}
       },
-      "RenderFlags": 255,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 255
     },
     {
       "EvolutionNumber": 4,
@@ -1096,31 +1096,31 @@
         "Left": {"Eff1": 255, "Eff2": 255, "Eff3": 255, "Eff48": 255, "Eff5": 255, "Eff67": 255},
         "Right": {"Eff1": 10, "Eff2": 13, "Eff3": 10, "Eff48": 13, "Eff5": 10, "Eff67": 13}
       },
-      "RenderFlags": 0,
-      "UnknownA2": [255, 255]
+      "NodeRotationIndexes": [255, 255],
+      "RenderFlags": 0
     }
   ],
-  "UnknownA3": [
-    {"Flags": 33, "UnknownA2": 1, "UnknownA3": 0, "UnknownA4": 0, "UnknownA5": 20},
-    {"Flags": 130, "UnknownA2": 1, "UnknownA3": 0, "UnknownA4": 0, "UnknownA5": 20},
-    {"Flags": 129, "UnknownA2": 2, "UnknownA3": 0, "UnknownA4": 0, "UnknownA5": 24},
-    {"Flags": 34, "UnknownA2": 1, "UnknownA3": 0, "UnknownA4": 0, "UnknownA5": 20},
-    {"Flags": 130, "UnknownA2": 2, "UnknownA3": 0, "UnknownA4": -24, "UnknownA5": 0},
-    {"Flags": 66, "UnknownA2": 15, "UnknownA3": 0, "UnknownA4": 0, "UnknownA5": 60},
-    {"Flags": 34, "UnknownA2": 1, "UnknownA3": 0, "UnknownA4": -20, "UnknownA5": 0},
-    {"Flags": 35, "UnknownA2": 1, "UnknownA3": 0, "UnknownA4": -20, "UnknownA5": 0},
-    {"Flags": 65, "UnknownA2": 15, "UnknownA3": 0, "UnknownA4": -60, "UnknownA5": 0},
-    {"Flags": 68, "UnknownA2": 15, "UnknownA3": 0, "UnknownA4": 0, "UnknownA5": 60},
-    {"Flags": 65, "UnknownA2": 2, "UnknownA3": 0, "UnknownA4": -40, "UnknownA5": 0},
-    {"Flags": 68, "UnknownA2": 2, "UnknownA3": 0, "UnknownA4": 0, "UnknownA5": 40},
-    {"Flags": 34, "UnknownA2": 2, "UnknownA3": 0, "UnknownA4": 0, "UnknownA5": 16},
-    {"Flags": 35, "UnknownA2": 1, "UnknownA3": 0, "UnknownA4": 0, "UnknownA5": 30},
-    {"Flags": 33, "UnknownA2": 2, "UnknownA3": 0, "UnknownA4": 0, "UnknownA5": 16},
-    {"Flags": 129, "UnknownA2": 246, "UnknownA3": 0, "UnknownA4": 0, "UnknownA5": 40},
-    {"Flags": 66, "UnknownA2": 216, "UnknownA3": 0, "UnknownA4": 0, "UnknownA5": 40},
-    {"Flags": 64, "UnknownA2": 6, "UnknownA3": 0, "UnknownA4": 10, "UnknownA5": 50},
-    {"Flags": 64, "UnknownA2": 6, "UnknownA3": 0, "UnknownA4": -50, "UnknownA5": -10},
-    {"Flags": 64, "UnknownA2": 15, "UnknownA3": 0, "UnknownA4": 0, "UnknownA5": 80},
-    {"Flags": 64, "UnknownA2": 15, "UnknownA3": 0, "UnknownA4": -80, "UnknownA5": 0}
+  "NodeRotationEntries": [
+    {"AngularVelocity": 1, "Flags": 33, "InitialAngle": 0, "MaxAngle": 20, "MinAngle": 0},
+    {"AngularVelocity": 1, "Flags": 130, "InitialAngle": 0, "MaxAngle": 20, "MinAngle": 0},
+    {"AngularVelocity": 2, "Flags": 129, "InitialAngle": 0, "MaxAngle": 24, "MinAngle": 0},
+    {"AngularVelocity": 1, "Flags": 34, "InitialAngle": 0, "MaxAngle": 20, "MinAngle": 0},
+    {"AngularVelocity": 2, "Flags": 130, "InitialAngle": 0, "MaxAngle": 0, "MinAngle": -24},
+    {"AngularVelocity": 15, "Flags": 66, "InitialAngle": 0, "MaxAngle": 60, "MinAngle": 0},
+    {"AngularVelocity": 1, "Flags": 34, "InitialAngle": 0, "MaxAngle": 0, "MinAngle": -20},
+    {"AngularVelocity": 1, "Flags": 35, "InitialAngle": 0, "MaxAngle": 0, "MinAngle": -20},
+    {"AngularVelocity": 15, "Flags": 65, "InitialAngle": 0, "MaxAngle": 0, "MinAngle": -60},
+    {"AngularVelocity": 15, "Flags": 68, "InitialAngle": 0, "MaxAngle": 60, "MinAngle": 0},
+    {"AngularVelocity": 2, "Flags": 65, "InitialAngle": 0, "MaxAngle": 0, "MinAngle": -40},
+    {"AngularVelocity": 2, "Flags": 68, "InitialAngle": 0, "MaxAngle": 40, "MinAngle": 0},
+    {"AngularVelocity": 2, "Flags": 34, "InitialAngle": 0, "MaxAngle": 16, "MinAngle": 0},
+    {"AngularVelocity": 1, "Flags": 35, "InitialAngle": 0, "MaxAngle": 30, "MinAngle": 0},
+    {"AngularVelocity": 2, "Flags": 33, "InitialAngle": 0, "MaxAngle": 16, "MinAngle": 0},
+    {"AngularVelocity": -10, "Flags": 129, "InitialAngle": 0, "MaxAngle": 40, "MinAngle": 0},
+    {"AngularVelocity": -40, "Flags": 66, "InitialAngle": 0, "MaxAngle": 40, "MinAngle": 0},
+    {"AngularVelocity": 6, "Flags": 64, "InitialAngle": 0, "MaxAngle": 50, "MinAngle": 10},
+    {"AngularVelocity": 6, "Flags": 64, "InitialAngle": 0, "MaxAngle": -10, "MinAngle": -50},
+    {"AngularVelocity": 15, "Flags": 64, "InitialAngle": 0, "MaxAngle": 80, "MinAngle": 0},
+    {"AngularVelocity": 15, "Flags": 64, "InitialAngle": 0, "MaxAngle": 0, "MinAngle": -80}
   ]
 }
