@@ -1072,7 +1072,7 @@ asio::awaitable<void> IPStackSimulator::on_client_tcp_frame(std::shared_ptr<IPSS
 
       // Connection is NOT new; this is probably a resend of an earlier SYN
       if (!conn->awaiting_first_ack) {
-        throw std::logic_error("SYN received on already-open connection after initial phase");
+        throw std::runtime_error("SYN received on already-open connection after initial phase");
       }
       // TODO: We should check the syn/ack numbers here instead of just assuming they're correct
       conn_str = this->str_for_tcp_connection(c, conn);

@@ -237,7 +237,6 @@ struct PSOBBBaseTeamMembership {
   /* 11 */ uint8_t team_member_count = 0;
   /* 12 */ parray<uint8_t, 2> unused = 0;
   /* 14 */ pstring<TextEncoding::UTF16_ALWAYS_MARKED, 0x10> team_name;
-  /* 34 */
 } __packed_ws__(PSOBBBaseTeamMembership, 0x34);
 
 struct PSOBBFullTeamMembership {
@@ -259,7 +258,6 @@ struct PSOPCCreationTimeFile { // PSO______FLS
   /* 0000 */ parray<uint8_t, 0x624> unused1;
   /* 0624 */ le_uint32_t creation_timestamp = 0;
   /* 0628 */ parray<uint8_t, 0xDD8> unused2;
-  /* 1400 */
 } __packed_ws__(PSOPCCreationTimeFile, 0x1400);
 
 struct PSOPCSystemFile { // PSO______COM
@@ -270,11 +268,10 @@ struct PSOPCSystemFile { // PSO______COM
   /* 0006 */ int8_t sound_volume = 0;
   /* 0007 */ Language language = Language::ENGLISH;
   /* 0008 */ le_int32_t server_time_delta_frames = 1728000;
-  /* 000C */ parray<le_uint16_t, 0x10> joystick_button_mapping; // Last one is always 0x1234 to mark this as valid
+  /* 000C */ parray<le_uint16_t, 0x10> pad_button_mapping; // Last one is always 0x1234 to mark this as valid
   /* 002C */ parray<uint8_t, 0x100> event_flags;
   /* 012C */ le_uint32_t round1_seed = 0;
   /* 0130 */ parray<uint8_t, 0xD0> end_padding;
-  /* 0200 */
 } __packed_ws__(PSOPCSystemFile, 0x200);
 
 struct PSOGCSystemFile {
@@ -292,7 +289,6 @@ struct PSOGCSystemFile {
   // This timestamp is the number of seconds since 12:00AM on 1 January 2000. This field is also used as the round1
   // seed for encrypting the character and Guild Card files.
   /* 0118 */ be_uint32_t creation_timestamp = 0;
-  /* 011C */
 } __packed_ws__(PSOGCSystemFile, 0x11C);
 
 struct PSOGCEp3SystemFile {
@@ -300,7 +296,6 @@ struct PSOGCEp3SystemFile {
   /* 011C */ int8_t ep12_files_memcard_slot = -1; // 0 if found on slot A, -1 if not found
   /* 011D */ parray<uint8_t, 11> unknown_a2; // Probably actually unused
   /* 0128 */ be_uint32_t ep12_system_file_creation_timestamp = 0; // Used to decrypt Ep1&2 system file
-  /* 012C */
 } __packed_ws__(PSOGCEp3SystemFile, 0x12C);
 
 struct PSOXBSystemFile {
@@ -324,11 +319,9 @@ struct PSOXBSystemFile {
     /* 20 */ le_uint32_t last_write_second;
     /* 24 */ le_uint32_t flags = 1; // 1 = not present
     /* 28 */ pstring<TextEncoding::ASCII, 0x10> gamertag;
-    /* 38 */
   } __packed_ws__(UserEntry, 0x38);
   /* 0118 */ parray<UserEntry, 4> users;
   /* 01F8 */ le_uint32_t creation_timestamp = 0;
-  /* 01FC */
 } __packed_ws__(PSOXBSystemFile, 0x1FC);
 
 struct PSOBBMinimalSystemFile {
@@ -341,12 +334,79 @@ struct PSOBBMinimalSystemFile {
   /* 000E */ be_uint16_t surround_sound_enabled = 0;
   /* 0010 */ parray<uint8_t, 0x0100> event_flags;
   /* 0110 */ le_uint32_t creation_timestamp = 0;
-  /* 0114 */
 } __packed_ws__(PSOBBMinimalSystemFile, 0x114);
 
+struct PSOBBKeyBinding {
+  /* 00 */ uint8_t device = 0; // 0 = keyboard, 1 = mouse
+  /* 01 */ parray<uint8_t, 3> unused;
+  /* 04 */ le_uint32_t code = 0;
+} __packed_ws__(PSOBBKeyBinding, 8);
+
+struct PSOBBKeyboardConfig {
+  /* 0000 */ PSOBBKeyBinding forward = {0, 0, 0x26};
+  /* 0008 */ PSOBBKeyBinding backward = {0, 0, 0x22};
+  /* 0010 */ PSOBBKeyBinding left = {0, 0, 0x10};
+  /* 0018 */ PSOBBKeyBinding right = {0, 0, 0x13};
+  /* 0020 */ PSOBBKeyBinding run_forward_lock = {0, 0, 0x00};
+  /* 0028 */ PSOBBKeyBinding walk_forward_lock = {0, 0, 0x00};
+  /* 0030 */ PSOBBKeyBinding decide = {0, 0, 0x61};
+  /* 0038 */ PSOBBKeyBinding cancel = {0, 0, 0x50};
+  /* 0040 */ PSOBBKeyBinding open_close_menu = {0, 0, 0x06};
+  /* 0048 */ PSOBBKeyBinding start_input = {0, 0, 0x59};
+  /* 0050 */ PSOBBKeyBinding select_up = {0, 0, 0x5E};
+  /* 0058 */ PSOBBKeyBinding select_down = {0, 0, 0x5D};
+  /* 0060 */ PSOBBKeyBinding select_left = {0, 0, 0x5C};
+  /* 0068 */ PSOBBKeyBinding select_right = {0, 0, 0x5F};
+  /* 0070 */ PSOBBKeyBinding open_symbol_chat = {0, 0, 0x07};
+  /* 0078 */ PSOBBKeyBinding center_action_palette = {0, 0, 0x5D};
+  /* 0080 */ PSOBBKeyBinding left_action_palette = {0, 0, 0x5C};
+  /* 0088 */ PSOBBKeyBinding right_action_palette = {0, 0, 0x5F};
+  /* 0090 */ PSOBBKeyBinding alternate_action_palette = {0, 0, 0x56};
+  /* 0098 */ PSOBBKeyBinding center_camera = {0, 0, 0x5E};
+  /* 00A0 */ parray<PSOBBKeyBinding, 12> function_key_shortcuts = {
+      {0, 0, 0x40}, {0, 0, 0x41}, {0, 0, 0x42}, {0, 0, 0x43}, {0, 0, 0x44}, {0, 0, 0x45},
+      {0, 0, 0x46}, {0, 0, 0x47}, {0, 0, 0x48}, {0, 0, 0x49}, {0, 0, 0x4A}, {0, 0, 0x4B}};
+  /* 0100 */ PSOBBKeyBinding unknown_a1 = {0, 0, 0x00};
+  /* 0108 */ PSOBBKeyBinding unknown_a2 = {0, 0, 0x00};
+  /* 0110 */ PSOBBKeyBinding unknown_a3 = {0, 0, 0x00};
+  // In number_key_shortcuts, the keys 1-9 come first; the 0 key is last
+  /* 0118 */ parray<PSOBBKeyBinding, 10> number_key_shortcuts = {
+      {0, 0, 0x2A}, {0, 0, 0x2B}, {0, 0, 0x2C}, {0, 0, 0x2D}, {0, 0, 0x2E},
+      {0, 0, 0x2F}, {0, 0, 0x30}, {0, 0, 0x31}, {0, 0, 0x32}, {0, 0, 0x33}};
+  /* 0168 */ le_uint32_t initialized = 1; // Any value other than 1 causes the client to use all default values
+} __packed_ws__(PSOBBKeyboardConfig, 0x16C);
+
+struct PSOBBPadConfig {
+  // Axis values:
+  //   0x00-0x02: x, y, z
+  //   0x03-0x05: x, y, z rotation
+  //   0x06: slider
+  //   0x07-0x09: inverted x, y, z
+  //   0x0A-0x0C: inverted x, y, z rotation
+  //   0x0D: inverted slider
+  //   0xFF: nothing (disabled)
+  /* 00 */ uint8_t movement_x_axis = 0;
+  /* 01 */ uint8_t movement_y_axis = 1;
+  /* 02 */ uint8_t right_stick_x_axis = 0xFF;
+  /* 03 */ uint8_t right_stick_y_axis = 0xFF;
+  /* 04 */ le_uint32_t select_up = 0x00010000;
+  /* 08 */ le_uint32_t select_down = 0x00020000;
+  /* 0C */ le_uint32_t select_left = 0x00040000;
+  /* 10 */ le_uint32_t select_right = 0x00080000;
+  /* 14 */ le_uint32_t palette_middle_or_decide = 0x00000001;
+  /* 18 */ le_uint32_t palette_right_or_cancel = 0x00000004;
+  /* 1C */ le_uint32_t palette_left_or_detail = 0x00000002;
+  /* 20 */ le_uint32_t palette_top = 0x00000008;
+  /* 24 */ le_uint32_t menu_open_close = 0x00000200;
+  /* 28 */ le_uint32_t previous_page_or_camera = 0x00000020;
+  /* 2C */ le_uint32_t next_page_or_palette_change = 0x00000080;
+  /* 30 */ le_uint32_t menu_open_or_decide = 0x00000100;
+  /* 34 */ le_uint32_t initialized = 1; // Any value other than 1 causes the client to use all default values
+} __packed_ws__(PSOBBPadConfig, 0x38);
+
 struct PSOBBBaseSystemFile : PSOBBMinimalSystemFile {
-  /* 0114 */ parray<uint8_t, 0x16C> key_config;
-  /* 0280 */ parray<uint8_t, 0x38> joystick_config;
+  /* 0114 */ PSOBBKeyboardConfig key_config;
+  /* 0280 */ PSOBBPadConfig pad_config;
   /* 02B8 */
 
   PSOBBBaseSystemFile();
@@ -387,7 +447,6 @@ struct PSODCNTECharacterFile {
   } __packed_ws__(Character, 0xAB0);
   /* 0004 */ Character character;
   /* 0AB4 */ le_uint32_t round2_seed = 0;
-  /* 0AB8 */
 } __packed_ws__(PSODCNTECharacterFile, 0xAB8);
 
 struct PSODC112000CharacterFile {

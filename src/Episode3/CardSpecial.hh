@@ -10,14 +10,7 @@
 
 namespace Episode3 {
 
-struct InterferenceProbabilityEntry {
-  uint16_t card_id;
-  uint8_t attack_probability;
-  uint8_t defense_probability;
-};
-
-const InterferenceProbabilityEntry* get_interference_probability_entry(
-    uint16_t row_card_id, uint16_t column_card_id, bool is_attack);
+uint8_t get_interference_probability(uint16_t row_card_id, uint16_t column_card_id, bool is_attack);
 
 class CardSpecial {
 public:
@@ -154,7 +147,7 @@ public:
   size_t count_action_cards_with_condition_for_current_attack(
       std::shared_ptr<const Card> card, ConditionType cond_type, uint16_t card_ref) const;
   size_t count_cards_with_card_id_except_card_ref(uint16_t card_id, uint16_t card_ref) const;
-  std::vector<std::shared_ptr<const Card>> get_all_set_cards_by_team_and_class(
+  std::vector<std::shared_ptr<Card>> get_all_set_cards_by_team_and_class(
       CardClass card_class, uint8_t team_id, bool exclude_destroyed_cards) const;
   ActionState create_attack_state_from_card_action_chain(std::shared_ptr<const Card> attacker_card) const;
   ActionState create_defense_state_for_card_pair_action_chains(
@@ -191,13 +184,6 @@ public:
       std::shared_ptr<const Card> card1, uint16_t default_card_id, std::shared_ptr<const Card> card2) const;
   static void get_effective_ap_tp(
       StatSwapType type, int16_t* effective_ap, int16_t* effective_tp, int16_t hp, int16_t ap, int16_t tp);
-  std::vector<std::shared_ptr<const Card>> get_targeted_cards_for_condition(
-      uint16_t card_ref,
-      uint8_t def_effect_index,
-      uint16_t setter_card_ref,
-      const ActionState& as,
-      int16_t p_target_type,
-      bool apply_usability_filters) const;
   std::vector<std::shared_ptr<Card>> get_targeted_cards_for_condition(
       uint16_t card_ref,
       uint8_t def_effect_index,
@@ -205,8 +191,7 @@ public:
       const ActionState& as,
       int16_t p_target_type,
       bool apply_usability_filters);
-  bool is_card_targeted_by_condition(
-      const Condition& cond, const ActionState& as, std::shared_ptr<const Card> card) const;
+  bool is_card_targeted_by_condition(const Condition& cond, const ActionState& as, std::shared_ptr<const Card> card);
   void on_card_set(std::shared_ptr<PlayerState> ps, uint16_t card_ref);
   const CardDefinition::Effect* original_definition_for_condition(const Condition& cond) const;
   bool card_ref_has_ability_trap(const Condition& eff) const;
@@ -228,7 +213,7 @@ public:
       uint16_t sc_card_ref) const;
   bool should_return_card_ref_to_hand_on_destruction(uint16_t card_ref) const;
   size_t sum_last_attack_damage(
-      std::vector<std::shared_ptr<const Card>>* out_cards, int32_t* out_damage_sum, size_t* out_damage_count) const;
+      std::vector<std::shared_ptr<Card>>* out_cards, int32_t* out_damage_sum, size_t* out_damage_count) const;
   void update_condition_orders(std::shared_ptr<Card> card);
   int16_t max_all_attack_bonuses(size_t* out_count) const;
   void apply_effects_after_card_move(std::shared_ptr<Card> card);
@@ -241,27 +226,27 @@ public:
       uint16_t sc_card_ref,
       bool apply_defense_condition_to_all_cards = true,
       uint16_t apply_defense_condition_to_card_ref = 0xFFFF);
-  std::vector<std::shared_ptr<const Card>> get_all_set_cards() const;
-  std::vector<std::shared_ptr<const Card>> find_cards_by_condition_inc_exc(
+  std::vector<std::shared_ptr<Card>> get_all_set_cards() const;
+  std::vector<std::shared_ptr<Card>> find_cards_by_condition_inc_exc(
       ConditionType include_cond,
       ConditionType exclude_cond = ConditionType::NONE,
       AssistEffect include_eff = AssistEffect::NONE,
       AssistEffect exclude_eff = AssistEffect::NONE) const;
   void clear_invalid_conditions_on_card(std::shared_ptr<Card> card, const ActionState& as);
   void on_card_destroyed(std::shared_ptr<Card> attacker_card, std::shared_ptr<Card> destroyed_card);
-  std::vector<std::shared_ptr<const Card>> find_cards_in_hp_range(int16_t min, int16_t max) const;
-  std::vector<std::shared_ptr<const Card>> find_all_cards_by_aerial_attribute(bool is_aerial) const;
-  std::vector<std::shared_ptr<const Card>> find_cards_damaged_by_at_least(int16_t damage) const;
-  std::vector<std::shared_ptr<const Card>> find_all_set_cards_on_client_team(uint8_t client_id) const;
-  std::vector<std::shared_ptr<const Card>> find_all_cards_on_same_or_other_team(
+  std::vector<std::shared_ptr<Card>> find_cards_in_hp_range(int16_t min, int16_t max) const;
+  std::vector<std::shared_ptr<Card>> find_all_cards_by_aerial_attribute(bool is_aerial) const;
+  std::vector<std::shared_ptr<Card>> find_cards_damaged_by_at_least(int16_t damage) const;
+  std::vector<std::shared_ptr<Card>> find_all_set_cards_on_client_team(uint8_t client_id) const;
+  std::vector<std::shared_ptr<Card>> find_all_cards_on_same_or_other_team(
       uint8_t client_id, bool same_team) const;
-  std::shared_ptr<const Card> sc_card_for_client_id(uint8_t client_id) const;
-  std::shared_ptr<const Card> get_attacker_card(const ActionState& as) const;
-  std::vector<std::shared_ptr<const Card>> get_attacker_card_and_sc_if_item(const ActionState& as) const;
-  std::vector<std::shared_ptr<const Card>> find_all_set_cards_with_cost_in_range(
+  std::shared_ptr<Card> sc_card_for_client_id(uint8_t client_id) const;
+  std::shared_ptr<Card> get_attacker_card(const ActionState& as) const;
+  std::vector<std::shared_ptr<Card>> get_attacker_card_and_sc_if_item(const ActionState& as) const;
+  std::vector<std::shared_ptr<Card>> find_all_set_cards_with_cost_in_range(
       uint8_t min_cost, uint8_t max_cost) const;
-  std::vector<std::shared_ptr<const Card>> filter_cards_by_range(
-      const std::vector<std::shared_ptr<const Card>>& cards,
+  std::vector<std::shared_ptr<Card>> filter_cards_by_range(
+      const std::vector<std::shared_ptr<Card>>& cards,
       std::shared_ptr<const Card> card1,
       const Location& card1_loc,
       std::shared_ptr<const Card> card2) const;
@@ -288,7 +273,7 @@ public:
   void apply_effects_after_attack(std::shared_ptr<Card> card);
   bool client_has_atk_dice_boost_condition(uint8_t client_id);
   void apply_defense_action_card_effects(std::shared_ptr<Card> unknown_p2, std::shared_ptr<Card> unknown_p3);
-  std::vector<std::shared_ptr<const Card>> find_all_sc_cards_of_class(CardClass card_class) const;
+  std::vector<std::shared_ptr<Card>> find_all_sc_cards_of_class(CardClass card_class) const;
 
 private:
   std::weak_ptr<Server> w_server;

@@ -188,9 +188,11 @@ void player_use_item(std::shared_ptr<Client> c, size_t item_index, std::shared_p
     if (sum == 0) {
       throw std::runtime_error("no unwrap results available for event");
     }
-    // TODO: It seems that on non-BB, clients don't synchronize this at all, so they could end up thinking the
-    // unwrapped item is something completely different. (They don't even use a fixed random seed, like for rares; they
-    // just call rand().) How does this actually work on console PSO?
+    // On non-BB, clients don't synchronize this at all, so they could end up thinking the unwrapped item is something
+    // completely different. (They don't even use a fixed random seed, like for rares; they just call rand().) On
+    // console PSO, then, there isn't a good way to handle this; we just pick a random item and hope it's the one the
+    // client chose (though it probably isn't), or hope that they don't do anything with it before selling it,
+    // depositing it in the bank, or leaving the game.
     size_t det = rand_crypt->next() % sum;
     for (size_t z = 0; z < table.second; z++) {
       const auto& entry = table.first[z];

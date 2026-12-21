@@ -35,9 +35,9 @@
 0035 * = TBoss4Type2 defeated; unlocks Hard if set in Normal
 0036 * = TBoss4Type3 encountered
 0037 * = TBoss4Type3 defeated; unlocks Very Hard or Ultimate if set in Hard or Very Hard respectively
-0046 * = First CCA door lock unlocked (TODO: Cleared by 59NL:006585E4; is this triggered anywhere?)
-0047 * = Second CCA door lock unlocked (TODO: Cleared by 59NL:006585E4; is this triggered anywhere?)
-0048 * = Third CCA door lock unlocked (TODO: Cleared by 59NL:006585E4; is this triggered anywhere?)
+0046 * = First CCA door lock unlocked
+0047 * = Second CCA door lock unlocked
+0048 * = Third CCA door lock unlocked
 0049   = Entered Laboratory
 004A   = Lab Assistant Start
 004B * = Has been to VR Temple Beta
@@ -220,7 +220,7 @@
 03FA   = P2 Menu 7, G-Counter // Talked to Momoka
 03FB   = Nol start
 03FC   = Cleared Ep2 government on ultimate
-03FE * = TODO (3OE1:8019BA34, 3OE1:80218F74, 59NL:0066A287)
+03FE * = Has seen Episode 1's special ending (all 25 original offline quests completed before the ending)
 
 Quest unlock conditions:
   QUESTNUM  NAMEIDX SDESCIDX LDESCIDX ENFL CPFL    FLAGS FILE

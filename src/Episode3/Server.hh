@@ -168,8 +168,7 @@ public:
   void action_phase_after();
   void draw_phase_before();
   std::shared_ptr<const CardIndex::CardEntry> definition_for_card_ref(uint16_t card_ref) const;
-  std::shared_ptr<Card> card_for_set_card_ref(uint16_t card_ref);
-  std::shared_ptr<const Card> card_for_set_card_ref(uint16_t card_ref) const;
+  std::shared_ptr<Card> card_for_set_card_ref(uint16_t card_ref) const;
   uint16_t card_id_for_card_ref(uint16_t card_ref) const;
   bool card_ref_is_empty_or_has_valid_card_id(uint16_t card_ref) const;
   bool check_for_battle_end();
@@ -268,8 +267,6 @@ public:
       std::shared_ptr<const MapIndex::Map> map, Language language, bool is_nte);
   void send_6xB6x41_to_all_clients() const;
   G_SetTrapTileLocations_Ep3_6xB4x50 prepare_6xB4x50_trap_tile_locations() const;
-
-  std::vector<std::shared_ptr<Card>> const_cast_set_cards_v(const std::vector<std::shared_ptr<const Card>>& cards);
 
 private:
   typedef void (Server::*handler_t)(std::shared_ptr<Client>, const std::string&);

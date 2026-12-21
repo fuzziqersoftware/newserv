@@ -3421,13 +3421,11 @@ struct C_UpdateChatShortcuts_BB_03ED {
 } __packed_ws__(C_UpdateChatShortcuts_BB_03ED, 0xA40);
 
 struct C_UpdateKeyConfig_BB_04ED {
-  // TODO: Define this structure instead of treating it as raw data
-  parray<uint8_t, 0x16C> key_config;
+  PSOBBKeyboardConfig key_config;
 } __packed_ws__(C_UpdateKeyConfig_BB_04ED, 0x16C);
 
 struct C_UpdatePadConfig_BB_05ED {
-  // TODO: Define this structure instead of treating it as raw data
-  parray<uint8_t, 0x38> pad_config;
+  PSOBBPadConfig pad_config;
 } __packed_ws__(C_UpdatePadConfig_BB_05ED, 0x38);
 
 struct C_UpdateTechMenu_BB_06ED {
@@ -3435,8 +3433,8 @@ struct C_UpdateTechMenu_BB_06ED {
 } __packed_ws__(C_UpdateTechMenu_BB_06ED, 0x28);
 
 struct C_UpdateCustomizeMenu_BB_07ED {
-  // TODO: Define this structure instead of treating it as raw data
-  parray<uint8_t, 0xE8> customize;
+  /* 00 */ PaletteSetV4 default_menu;
+  /* 74 */ PaletteSetV4 photon_blast_menu;
 } __packed_ws__(C_UpdateCustomizeMenu_BB_07ED, 0xE8);
 
 struct C_UpdateChallengeRecords_BB_08ED {
@@ -3745,7 +3743,7 @@ struct G_UpdateEnemyStateT_6x0A {
   G_EntityIDHeader header;
   le_uint16_t enemy_index = 0; // [0, 0xB50)
   le_uint16_t total_damage = 0;
-  // The bits in game_flags mean (all addresses in TODOs are for 3OE1):
+  // The bits in game_flags are:
   //   00000001 = is poisoned
   //   00000002 = is paralyzed
   //   00000004 = is shocked
@@ -3753,7 +3751,9 @@ struct G_UpdateEnemyStateT_6x0A {
   //   00000010 = is confused
   //   00000020 = is frozen
   //   00000040 = cures and prevents all negative status effects
-  //   00000080 = appears to be unused, at least on v3 (TODO: look for any usage of this flag in other versions)
+  //   00000080 = seems to be a legacy condition caused by certain attacks (there is a codepath in DC NTE, 11/2000, and
+  //              v1 that sets this bit, but it's not clear how to activate that codepath, and it seems nothing checks
+  //              this bit even if it were set; all versions after v1 don't use this bit at all)
   //   00000100 = missed by attack (often set immediately before showing red "MISS" text)
   //   00000200 = hit by attack (causes flinch for most enemies)
   //   00000400 = last hit did damage greater than 25% of enemy's max HP (some enemies don't clear this)
@@ -3762,21 +3762,20 @@ struct G_UpdateEnemyStateT_6x0A {
   //   00002000 = is charging (Grass Assassin and Ill Gill when HP is low; see their descriptions in Map.cc)
   //   00004000 = Photon Blast suspension (effect 14 in status effect slot 4); pauses enemy movement/behavior
   //   00008000 = immune to freeze
-  //   00010000 = used to force players to do certain actions/phases? (TODO: see 801BA1F8)
+  //   00010000 = is in a hold (e.g. at a shop), or doing a scripted action (e.g. interacting with a switch)
   //   00020000 = can't attack, cast techs, or use items (e.g. Vol Opt cage and Ruins falling traps set this)
   //   00040000 = untargetable (e.g. TObjEneBeast sets this at construction time; it's cleared when it roars)
-  //   00080000 = appears to be unused, at least on v3 (TODO: look for any usage of this flag in other versions)
+  //   00080000 = appears to be unused in all known client versions
   //   00100000 = for players, is near enemy; for some enemies, is activated (not set if in idle animations, e.g. for
-  //              TObjEneBeast and related classes) (unverified on v2)
+  //              TObjEneBeast and related classes)
   //   00200000 = is attacking (enemies only)
   //   00400000 = is casting a technique or performing a Photon Blast (players only)
   //   00800000 = is on ground (vertical speed is 0; Y coordinate aligned with floor height)
-  //   01000000 = immune to shock and freeze and paralysis (for Canadine/Mothmant/etc, only set when they're higher
-  //              than player level; TODO: maybe other things too; also used by TObjPlayer, see 801B84B4; also has a
-  //              meaning for weapons, see TItemWeapon_v10) (unverified on v2)
+  //   01000000 = immune to shock and freeze and paralysis, and can't be targeted by some enemies (for Canadine,
+  //              Mothmant, etc., only set when they're higher than player level)
   //   02000000 = invisible (also suppresses particles, some sounds, and hit/miss text)
-  //   04000000 = temporarily invincible (e.g. Dragon while it roars to advance to phase 2) (unverified on v2)
-  //   08000000 = skip rendering? (TODO; see 80113384, TItemMag_v1B, TItemMag_v1A, 801182B0, TObjPlayer_render)
+  //   04000000 = temporarily invincible (e.g. Dragon while it roars to advance to phase 2)
+  //   08000000 = is culled off-camera
   //   10000000 = entity is player
   //   20000000 = entity is enemy
   //   40000000 = entity is object (some entities have both this and 20000000 set; this appears to make TWindowLockOn

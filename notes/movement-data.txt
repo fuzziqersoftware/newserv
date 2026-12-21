@@ -21,19 +21,21 @@ fparam1 = idle move speed (when returning to initial position)
 fparam2 = idle walking animation speed
 fparam3 = engaged move speed (when approaching a player)
 fparam4 = engaged animation speed
-fparam5 = MERILLIA, MERILTAS; TODO: 3OE1:800D5750; poison cloud damage
-fparam5 = DOLMOLM, DOLMDARL; TODO: 3OE1:802FFA70; max distance to notice player?; NNF: Possibly frames before getting trapped
-fparam5 = BOOTA, ZE_BOOTA, BA_BOOTA; TODO: 59NL:005A56B5, 59NL:005A5361
-fparam5 = GORAN, PYRO_GORAN, GORAN_DETONATOR; TODO: 59NL:005ACDD2
-fparam6 = MERILLIA, MERILTAS; TODO: 3OE1:800D7074; NNF: run away speed
-fparam6 = GORAN, PYRO_GORAN, GORAN_DETONATOR; TODO: 59NL:005AD31E, 59NL:005ACC23, 59NL:005ACB4A; length of a vector (speed?)
+fparam5 = MERILLIA, MERILTAS; poison-cloud base power; damage is ((max(fparam5, 0) + 0.5 * enemy_mst) / 5), followed by a separate poison effect
+fparam5 = DOLMOLM, DOLMDARL; maximum horizontal distance for jump attack
+fparam5 = ZE_BOOTA; forward charge speed
+fparam5 = BA_BOOTA; cooldown frames after casting Foie
+fparam5 = GORAN, PYRO_GORAN, GORAN_DETONATOR; evasive teleport interval in seconds (during chase phase)
+fparam6 = MERILLIA, MERILTAS; retreat movement speed
+fparam6 = GORAN, PYRO_GORAN, GORAN_DETONATOR; invisible teleport-travel speed; TODO: there seem to be more uses - see 59NL:005ACB4A, 59NL:005ACC23, 59NL:005AD31E
 iparam1 = MERILLIA, MERILTAS; low HP threshold percentage (0-100); controls how often it runs away
-iparam1 = DOLMOLM, DOLMDARL; TODO: 3OE1:802FFFBC; NNF: Angle to use Trap (Cannot exceed Attack data angle)
-iparam1 = BOOTA, ZE_BOOTA, BA_BOOTA; TODO: 59NL:005A53D7, 59NL:005A531C, 59NL:005A5092 (special case for 01 only apparently?)
-iparam1 = GORAN, PYRO_GORAN, GORAN_DETONATOR; TODO: 59NL:005AD0CF, 59NL:005ACE95; looks like an angle in degrees (range [0, 359])
-iparam2 = DOLMOLM, DOLMDARL; TODO: 3OE1:80300154; NNF: Length of time in seconds Dolmolm trap lasts
-iparam2 = BOOTA, ZE_BOOTA, BA_BOOTA; TODO: 59NL:005A5580
-iparam2 = GORAN, PYRO_GORAN, GORAN_DETONATOR; TODO: 59NL:005ACD0F
+iparam1 = DOLMOLM, DOLMDARL; maximum facing angle delta toward target for starting jump attack
+iparam1 = ZE_BOOTA; charge attempt cadence in frames, staggered by entity ID (frame_count % iparam1 == entity_id % iparam1); must be nonzero
+iparam1 = BA_BOOTA; Foie level; as usual, 0 = level 1 ... 29 = level 30
+iparam1 = GORAN, PYRO_GORAN, GORAN_DETONATOR; maximum angle (in degrees) away from target's facing direction for enemy to do evasive teleport
+iparam2 = DOLMOLM, DOLMDARL; immobilize duration in seconds
+iparam2 = ZE_BOOTA; max frames to continue charging while target is more than 0x100 angle units away from charge direction
+iparam2 = GORAN, PYRO_GORAN, GORAN_DETONATOR; maximum invisible teleport travel time in frames
 
 MOVEMENT DATA 00 (MOTHMANT)
 fparam1 = speed when low to the ground (chase mode)

@@ -1231,3 +1231,6 @@ Use specified section ID for client-side drops
 3OE1 => 040FD7A4 3860000X
 3OE2 => 040FD678 3860000X
 3OP0 => 040FD868 3860000X
+
+Dying Grass Assassin baby count modifier
+3OE1 => 040B8DA0 3B20XXXX

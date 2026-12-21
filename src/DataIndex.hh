@@ -183,8 +183,6 @@ struct DataIndex {
   std::unordered_set<uint32_t> notify_server_for_item_primary_identifiers_v4;
   bool notify_server_for_max_level_achieved = false;
   std::vector<std::shared_ptr<const PSOBBEncryption::KeyFile>> bb_private_keys;
-  std::shared_ptr<const parray<uint8_t, 0x16C>> bb_default_keyboard_config;
-  std::shared_ptr<const parray<uint8_t, 0x38>> bb_default_joystick_config;
   std::shared_ptr<const ClientFunctionIndex> client_functions;
   std::shared_ptr<const PatchFileIndex> pc_patch_file_index;
   std::shared_ptr<const PatchFileIndex> bb_patch_file_index;
@@ -391,7 +389,6 @@ struct DataIndex {
   void load_config_early();
   void load_config_late();
   void load_bb_private_keys();
-  void load_bb_system_defaults();
   void load_patch_indexes();
   void load_maps();
   void load_battle_params();

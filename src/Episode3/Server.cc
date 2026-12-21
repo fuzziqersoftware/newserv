@@ -423,7 +423,7 @@ std::shared_ptr<const CardIndex::CardEntry> Server::definition_for_card_ref(uint
   }
 }
 
-std::shared_ptr<Card> Server::card_for_set_card_ref(uint16_t card_ref) {
+std::shared_ptr<Card> Server::card_for_set_card_ref(uint16_t card_ref) const {
   if (card_ref == 0xFFFF) {
     return nullptr;
   }
@@ -446,10 +446,6 @@ std::shared_ptr<Card> Server::card_for_set_card_ref(uint16_t card_ref) {
     }
   }
   return nullptr;
-}
-
-std::shared_ptr<const Card> Server::card_for_set_card_ref(uint16_t card_ref) const {
-  return const_cast<Server*>(this)->card_for_set_card_ref(card_ref);
 }
 
 uint16_t Server::card_id_for_card_ref(uint16_t card_ref) const {
@@ -3131,20 +3127,6 @@ void Server::recompute_attacking_team_action_chains() {
       }
     }
   }
-}
-
-std::vector<std::shared_ptr<Card>> Server::const_cast_set_cards_v(
-    const std::vector<std::shared_ptr<const Card>>& cards) {
-  // TODO: This is dumb. Figure out a not-dumb way to do this.
-  std::vector<std::shared_ptr<Card>> ret;
-  for (auto const_card : cards) {
-    auto mutable_card = this->card_for_set_card_ref(const_card->get_card_ref());
-    if (mutable_card.get() != const_card.get()) {
-      throw std::logic_error("inconsistent set cards index");
-    }
-    ret.emplace_back(mutable_card);
-  }
-  return ret;
 }
 
 void Server::send_6xB4x39() const {

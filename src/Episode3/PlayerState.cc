@@ -873,11 +873,7 @@ uint16_t PlayerState::get_sc_card_id() const {
   return this->sc_card_id;
 }
 
-std::shared_ptr<Card> PlayerState::get_sc_card() {
-  return this->sc_card;
-}
-
-std::shared_ptr<const Card> PlayerState::get_sc_card() const {
+std::shared_ptr<Card> PlayerState::get_sc_card() const {
   return this->sc_card;
 }
 
@@ -889,11 +885,7 @@ CardType PlayerState::get_sc_card_type() const {
   return this->sc_card_type;
 }
 
-std::shared_ptr<Card> PlayerState::get_set_card(size_t set_index) {
-  return (set_index < 8) ? this->set_cards[set_index] : nullptr;
-}
-
-std::shared_ptr<const Card> PlayerState::get_set_card(size_t set_index) const {
+std::shared_ptr<Card> PlayerState::get_set_card(size_t set_index) const {
   return (set_index < 8) ? this->set_cards[set_index] : nullptr;
 }
 

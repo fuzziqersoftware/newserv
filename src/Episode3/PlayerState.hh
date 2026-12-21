@@ -79,12 +79,10 @@ public:
   uint8_t get_dice_result(size_t which) const;
   size_t get_hand_size() const;
   uint16_t get_sc_card_id() const;
-  std::shared_ptr<Card> get_sc_card();
-  std::shared_ptr<const Card> get_sc_card() const;
+  std::shared_ptr<Card> get_sc_card() const;
   uint16_t get_sc_card_ref() const;
   CardType get_sc_card_type() const;
-  std::shared_ptr<Card> get_set_card(size_t set_index);
-  std::shared_ptr<const Card> get_set_card(size_t set_index) const;
+  std::shared_ptr<Card> get_set_card(size_t set_index) const;
   uint16_t get_set_ref(size_t set_index) const;
   uint8_t get_team_id() const;
   ssize_t hand_index_for_card_ref(uint16_t card_ref) const;

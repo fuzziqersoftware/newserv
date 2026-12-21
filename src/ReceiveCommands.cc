@@ -276,7 +276,7 @@ asio::awaitable<void> start_login_server_procedure(std::shared_ptr<Client> c) {
 
   if (c->version() == Version::BB_V4) {
     // This implicitly loads the client's account and player data from disk
-    send_complete_player_bb(c);
+    send_save_file_data_bb(c);
     c->should_update_play_time = true;
   } else if (!is_pre_v1(c->version())) {
     // send_get_player_info is required to differentiate Ep3 from Ep3 NTE. We send it early in the login procedure
@@ -3443,7 +3443,7 @@ static void on_61_98(std::shared_ptr<Client> c, Channel::Message& msg) {
 
   // If the player is BB and has just left a game, sync their save file to the client to make sure it's up to date
   if ((c->version() == Version::BB_V4) && (msg.command == 0x98)) {
-    send_complete_player_bb(c);
+    send_save_file_data_bb(c);
   }
 
   if (c->character_data_ready_promise) {
@@ -3898,7 +3898,7 @@ static void on_ED_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
     }
     case 0x05ED: {
       const auto& cmd = check_size_t<C_UpdatePadConfig_BB_05ED>(msg.data);
-      sys->joystick_config = cmd.pad_config;
+      sys->pad_config = cmd.pad_config;
       c->save_system_file();
       break;
     }
@@ -3909,7 +3909,9 @@ static void on_ED_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
     }
     case 0x07ED: {
       const auto& cmd = check_size_t<C_UpdateCustomizeMenu_BB_07ED>(msg.data);
-      c->character_file()->disp.config = cmd.customize;
+      auto p = c->character_file();
+      p->disp.default_customize_menu = cmd.default_menu;
+      p->disp.photon_blast_customize_menu = cmd.photon_blast_menu;
       break;
     }
     case 0x08ED: {

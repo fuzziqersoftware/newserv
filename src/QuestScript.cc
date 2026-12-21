@@ -1168,7 +1168,7 @@ std::vector<QuestOpcodeIndex::OpcodeDefinition> QuestOpcodeIndex::create_default
 
   // Loads quest texture data from the memory card file named PSO______099. Does nothing if the player is not in the
   // city (Pioneer 2 or Lab).
-  // TODO: On BB, this reads fron the local filesystem. Figure out the path pattern and document it here.
+  // TODO: On BB, this reads from the local filesystem. Figure out the path pattern and document it here.
   add_opcode(0xDC, {"load_pvr"}, {}, F_V1_V4);
   // TODO: Document this
   // Does nothing on all non-DC versions.

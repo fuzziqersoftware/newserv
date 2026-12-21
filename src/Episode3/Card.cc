@@ -32,11 +32,9 @@ void Card::init() {
   this->team_id = ps->get_team_id();
   this->def_entry = s->definition_for_card_id(this->card_id);
   if (!this->def_entry) {
-    // The original implementation replaces the card ID and definition with 0009
-    // (Saber) if the SC is Hunters-side, and 0056 (Booma) if the SC is
-    // Arkz-side. This could break things later on in the battle, and even if it
-    // doesn't, it certainly isn't behavior that the player would expect, so we
-    // prevent it instead.
+    // The original implementation replaces the card ID and definition with 0009 (Saber) if the SC is Hunters-side, and
+    // 0056 (Booma) if the SC is Arkz-side. This could break things later on in the battle, and even if it doesn't, it
+    // certainly isn't behavior that the player would expect, so we prevent it instead.
     throw std::runtime_error("card definition is missing");
   }
   this->sc_card_ref = ps->get_sc_card_ref();
@@ -69,8 +67,7 @@ void Card::init() {
   this->action_chain.chain.card_ap = this->ap;
   this->action_chain.chain.card_tp = this->tp;
   this->loc.direction = ps->start_facing_direction;
-  // Ep3 NTE always sends 6xB4x0A at construction time; final only does for
-  // non-SC cards
+  // Ep3 NTE always sends 6xB4x0A at construction time; final only does for non-SC cards
   if (s->options.is_nte() || (this->sc_card_ref != this->card_ref)) {
     this->send_6xB4x4E_4C_4D_if_needed();
   }
@@ -465,10 +462,9 @@ void Card::destroy_set_card(std::shared_ptr<Card> attacker_card) {
 }
 
 int32_t Card::error_code_for_move_to_location(const Location& loc) const {
-  // TODO: NTE has different logic here, which appears to be similar enough to
-  // the final logic that I didn't bother to reverse-engineer it completely.
-  // Eventually, we should revisit this, but I suspect doing so would be a lot
-  // of tedium for little to no benefit.
+  // TODO: NTE has different logic here, which appears to be similar enough to the final logic that I didn't bother to
+  // reverse-engineer it completely. Eventually, we should revisit this, but I suspect doing so would be a lot of
+  // tedium for little to no benefit.
 
   if (this->player_state()->assist_flags & AssistFlag::IS_SKIPPING_TURN) {
     return -0x76;
@@ -479,8 +475,8 @@ int32_t Card::error_code_for_move_to_location(const Location& loc) const {
   if (!this->server()->ruler_server->card_ref_can_move(this->client_id, this->card_ref, 1)) {
     return -0x7B;
   }
-  // Note: The original code passes non-null pointers here but ignores the
-  // values written to them; we use nulls since the behavior should be the same.
+  // Note: The original code passes non-null pointers here but ignores the values written to them; we use nulls since
+  // the behavior should be the same.
   if (!this->server()->ruler_server->get_move_path_length_and_cost(
           this->client_id, this->card_ref, loc, nullptr, nullptr)) {
     return -0x79;
@@ -1329,11 +1325,10 @@ void Card::dice_phase_before() {
         cond.remaining_turns = 1;
       }
       if (cond.remaining_turns < 99) {
-        // Note: There is at least one case in the original implementation where
-        // remaining_turns can go negative: Creinu's HP Assist. The condition is
-        // applied with remaining_turns=0 to all affected cards (so it should be
-        // immediately removed here). But since remaining_turns is unsigned in
-        // our implementation, we have to check for underflow here.
+        // Note: There is at least one case in the original implementation where remaining_turns can go negative:
+        // Creinu's HP Assist. The condition is applied with remaining_turns=0 to all affected cards (so it should be
+        // immediately removed here). But since remaining_turns is unsigned in our implementation, we have to check for
+        // underflow here.
         if (cond.remaining_turns > 0) {
           cond.remaining_turns--;
         }

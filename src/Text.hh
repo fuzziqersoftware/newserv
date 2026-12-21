@@ -312,9 +312,18 @@ struct parray {
       this->items[x] = ItemT();
     }
   }
-  void clear_after(size_t position, ItemT v = 0) {
+  template <typename ArgT = ItemT>
+    requires(std::is_arithmetic_v<ArgT> || phosg::is_converted_endian_sc_v<ArgT>)
+  void clear_after(size_t position, ArgT v = 0) {
     for (size_t x = position; x < Count; x++) {
       this->items[x] = v;
+    }
+  }
+  template <typename ArgT = ItemT>
+    requires(!(std::is_arithmetic_v<ArgT> || phosg::is_converted_endian_sc_v<ArgT>))
+  void clear_after(size_t position) {
+    for (size_t x = position; x < Count; x++) {
+      this->items[x] = ArgT();
     }
   }
 

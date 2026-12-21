@@ -716,7 +716,7 @@ void send_approve_player_choice_bb(std::shared_ptr<Client> c) {
   send_command_t(c, 0x00E4, 0x00000000, cmd);
 }
 
-void send_complete_player_bb(std::shared_ptr<Client> c) {
+void send_save_file_data_bb(std::shared_ptr<Client> c) {
   if (!c->login) {
     throw std::logic_error("cannot send player for client who is not logged in");
   }
@@ -3939,7 +3939,8 @@ void send_open_quest_file(
 void send_quest_variant(std::shared_ptr<Client> c, std::shared_ptr<const Quest> q, const Quest::Variant& var) {
   uint32_t quest_num = q->gmeta.quest_number;
   const auto& name = var.vmeta.name;
-  c->log.info_f("Sending quest {} ({}) variant {}", quest_num, name, phosg::name_for_enum(var.vmeta.language));
+  c->log.info_f("Sending quest {} ({}) variant {}:{}",
+      quest_num, name, phosg::name_for_enum(var.vmeta.version), phosg::name_for_enum(var.vmeta.language));
 
   if (!var.vmeta.preamble.empty()) {
     c->channel->send(var.vmeta.preamble);

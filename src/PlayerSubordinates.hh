@@ -368,10 +368,60 @@ PlayerVisualConfigV4 PlayerVisualConfigV123T<BE>::to_v4(Language to_language, La
 }
 
 template <bool BE>
+struct PaletteEntryT {
+  // Values for kind:
+  //   0 = nothing
+  //   1 = interaction (e.g. switch, talk to NPC)
+  //   2 = attack (value: 0 = normal, 1 = hard, 2 = special)
+  //   3 = technique (value = tech number)
+  //   4 = item
+  //   5 = photon blast (value = PB number)
+  //   6 = quest callback
+  uint8_t kind = 0;
+  uint8_t value = 0;
+  U16T<BE> unused = 0;
+
+  operator PaletteEntryT<!BE>() const {
+    return PaletteEntryT<!BE>{this->kind, this->value, this->unused.load()};
+  }
+} __packed_ws_be__(PaletteEntryT, 4);
+
+template <size_t Count, bool BE>
+struct PaletteSetT {
+  U32T<BE> selected_list = 0; // 0 = front, nonzero = back
+  // The slots in both front and back are:
+  //   [0] = used internally
+  //   [1] = center palette action
+  //   [2] = left palette action
+  //   [3] = right palette action
+  //   [4]-[13] = number-key actions (BB only; ordered 1-9, then 0)
+  parray<PaletteEntryT<BE>, Count> front;
+  parray<PaletteEntryT<BE>, Count> back;
+
+  template <size_t RetCount, bool RetBE>
+  operator PaletteSetT<RetCount, RetBE>() const {
+    PaletteSetT<RetCount, RetBE> ret;
+    ret.selected_list = this->selected_list;
+    for (size_t z = 0; z < std::min<size_t>(Count, RetCount); z++) {
+      ret.front[z] = this->front[z];
+      ret.back[z] = this->back[z];
+    }
+    return ret;
+  }
+} __attribute__((packed));
+using PaletteSetV123 = PaletteSetT<4, false>;
+using PaletteSetV123BE = PaletteSetT<4, true>;
+using PaletteSetV4 = PaletteSetT<14, false>;
+check_struct_size(PaletteSetV123, 0x24);
+check_struct_size(PaletteSetV123BE, 0x24);
+check_struct_size(PaletteSetV4, 0x74);
+
+template <bool BE>
 struct PlayerDispDataV123T {
   /* 00 */ PlayerStatsT<BE> stats;
   /* 24 */ PlayerVisualConfigV123T<BE> visual;
-  /* 74 */ parray<uint8_t, 0x48> config;
+  /* 74 */ PaletteSetT<4, BE> default_customize_menu;
+  /* 98 */ PaletteSetT<4, BE> photon_blast_customize_menu;
   /* BC */ parray<uint8_t, 0x14> technique_levels_v1;
   /* D0 */
 
@@ -398,7 +448,8 @@ struct PlayerDispDataV4Preview {
 struct PlayerDispDataV4 {
   /* 0000 */ PlayerStats stats;
   /* 0024 */ PlayerVisualConfigV4 visual;
-  /* 0094 */ parray<uint8_t, 0xE8> config;
+  /* 0094 */ PaletteSetV4 default_customize_menu;
+  /* 0108 */ PaletteSetV4 photon_blast_customize_menu;
   /* 017C */ parray<uint8_t, 0x14> technique_levels_v1;
   /* 0190 */
 
@@ -412,7 +463,8 @@ struct PlayerDispDataV4 {
     PlayerDispDataV123T<BE> ret;
     ret.stats = this->stats;
     ret.visual = this->visual.to_v123<BE>(to_language, from_language);
-    ret.config = this->config;
+    ret.default_customize_menu = this->default_customize_menu;
+    ret.photon_blast_customize_menu = this->photon_blast_customize_menu;
     ret.technique_levels_v1 = this->technique_levels_v1;
     return ret;
   }
@@ -423,7 +475,8 @@ PlayerDispDataV4 PlayerDispDataV123T<BE>::to_v4(Language to_language, Language f
   PlayerDispDataV4 bb;
   bb.stats = this->stats;
   bb.visual = this->visual.to_v4(to_language, from_language);
-  bb.config = this->config;
+  bb.default_customize_menu = this->default_customize_menu;
+  bb.photon_blast_customize_menu = this->photon_blast_customize_menu;
   bb.technique_levels_v1 = this->technique_levels_v1;
   return bb;
 }

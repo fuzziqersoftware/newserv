@@ -1299,31 +1299,16 @@ void DataIndex::load_config_late() {
 
 void DataIndex::load_bb_private_keys() {
   std::vector<std::shared_ptr<const PSOBBEncryption::KeyFile>> new_keys;
-  for (const auto& item : std::filesystem::directory_iterator("system/blueburst/keys")) {
+  for (const auto& item : std::filesystem::directory_iterator("system/blueburst-keys")) {
     std::string filename = item.path().filename().string();
     if (!filename.ends_with(".nsk")) {
       continue;
     }
     new_keys.emplace_back(std::make_shared<PSOBBEncryption::KeyFile>(
-        phosg::load_object_file<PSOBBEncryption::KeyFile>("system/blueburst/keys/" + filename)));
+        phosg::load_object_file<PSOBBEncryption::KeyFile>("system/blueburst-keys/" + filename)));
     config_log.debug_f("Loaded Blue Burst key file: {}", filename);
   }
   this->bb_private_keys = std::move(new_keys);
-}
-
-void DataIndex::load_bb_system_defaults() {
-  try {
-    this->bb_default_keyboard_config = std::make_shared<parray<uint8_t, 0x16C>>(
-        phosg::load_object_file<parray<uint8_t, 0x16C>>("system/blueburst/default-keyboard-config.bin"));
-    config_log.info_f("Default Blue Burst keyboard config is present");
-  } catch (const phosg::cannot_open_file&) {
-  }
-  try {
-    this->bb_default_joystick_config = std::make_shared<parray<uint8_t, 0x38>>(
-        phosg::load_object_file<parray<uint8_t, 0x38>>("system/blueburst/default-joystick-config.bin"));
-    config_log.info_f("Default Blue Burst joystick config is present");
-  } catch (const phosg::cannot_open_file&) {
-  }
 }
 
 void DataIndex::load_patch_indexes() {
@@ -2135,7 +2120,6 @@ void DataIndex::load_all(size_t max_threads) {
   auto s_collect_network_addresses = g.add_step([this]() -> void { this->collect_network_addresses(); });
   auto s_load_config_early = g.add_step([this]() -> void { this->load_config_early(); });
   auto s_load_bb_private_keys = g.add_step([this]() -> void { this->load_bb_private_keys(); });
-  auto s_load_bb_system_defaults = g.add_step([this]() -> void { this->load_bb_system_defaults(); });
   auto s_load_patch_indexes = g.add_step([this]() -> void { this->load_patch_indexes(); });
   auto s_load_ep3_cards = g.add_step([this]() -> void { this->load_ep3_cards(); });
   auto s_load_ep3_maps = g.add_step([this]() -> void { this->load_ep3_maps(); });
@@ -2157,7 +2141,6 @@ void DataIndex::load_all(size_t max_threads) {
 
   s_root->add_next(s_collect_network_addresses);
   s_root->add_next(s_load_bb_private_keys);
-  s_root->add_next(s_load_bb_system_defaults);
   s_root->add_next(s_load_patch_indexes);
   s_root->add_next(s_load_ep3_cards);
   s_root->add_next(s_load_ep3_maps);

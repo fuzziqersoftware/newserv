@@ -37,6 +37,7 @@ hook_again:
   cmplwi    r3, 0
   beq       hook_skip_player
   lwz       r6, [r3 + 0x0334]  # player_flags
+  lwz       r7, [r3 + 0x0030]  # game_flags
   lwz       r4, [r13 - 0x5280]  # local_client_id
   cmp       r4, r30
   bne       hook_not_local_player
@@ -53,7 +54,7 @@ hook_player_flags_ok:
   ori       r3, r3, 0x000B
   add       r3, r3, r30
   bl        hook_get_fmt_string
-  .binary   "Player %2d: %08X"00000000
+  .binary   "%2d: %08X %08X"0000
 hook_get_fmt_string:
   mflr      r4
   mr        r5, r30

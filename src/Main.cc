@@ -488,7 +488,7 @@ static void a_encrypt_decrypt_fn(phosg::Arguments& args) {
         throw std::runtime_error("the --key option is required for BB");
       }
       seed = phosg::parse_data_string(seed, nullptr, phosg::ParseDataFlags::ALLOW_FILES);
-      auto key = phosg::load_object_file<PSOBBEncryption::KeyFile>("system/blueburst/keys/" + key_name + ".nsk");
+      auto key = phosg::load_object_file<PSOBBEncryption::KeyFile>("system/blueburst-keys/" + key_name + ".nsk");
       crypt = std::make_shared<PSOBBEncryption>(key, seed.data(), seed.size());
       break;
     }
@@ -535,7 +535,7 @@ Action a_decrypt_data("decrypt-data", "\
     overridden with the --pc or --bb options. The --seed=SEED option specifies\n\
     the encryption seed (4 hex bytes for PC or GC, or 48 hex bytes for BB). For\n\
     BB, the --key=KEY-NAME option is required as well, and refers to a .nsk\n\
-    file in system/blueburst/keys (without the directory or .nsk extension).\n\
+    file in system/blueburst-keys (without the directory or .nsk extension).\n\
     For non-BB ciphers, the --big-endian option applies the cipher masks as\n\
     big-endian instead of little-endian, which is necessary for some GameCube\n\
     file formats.\n",
@@ -2142,7 +2142,7 @@ Action a_download_files(
           throw std::runtime_error("a key filename is required for BB client emulation");
         }
         key = std::make_shared<PSOBBEncryption::KeyFile>(
-            phosg::load_object_file<PSOBBEncryption::KeyFile>("system/blueburst/keys/" + key_file_name + ".nsk"));
+            phosg::load_object_file<PSOBBEncryption::KeyFile>("system/blueburst-keys/" + key_file_name + ".nsk"));
       }
       auto [remote_host, remote_port] = phosg::parse_netloc(args.get<std::string>(1));
 

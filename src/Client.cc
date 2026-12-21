@@ -75,7 +75,6 @@ void Client::set_flags_for_version(Version version, int64_t sub_version) {
           // get sub_version
           break;
         case Version::XB_V3:
-          // TODO: Do all versions of XB need this flag? US does, at least.
           this->set_flag(Flag::NO_D6_AFTER_LOBBY);
           this->set_flag(Flag::HAS_SEND_FUNCTION_CALL);
           this->set_flag(Flag::SEND_FUNCTION_CALL_ACTUALLY_RUNS_CODE);
@@ -644,7 +643,8 @@ void Client::create_character_file(
   std::filesystem::remove(this->bank_filename());
 }
 
-void Client::create_battle_overlay(std::shared_ptr<const BattleRules> rules, std::shared_ptr<const LevelTable> level_table) {
+void Client::create_battle_overlay(
+    std::shared_ptr<const BattleRules> rules, std::shared_ptr<const LevelTable> level_table) {
   this->overlay_character_data = std::make_shared<PSOBBCharacterFile>(*this->character_file(true, false));
 
   if (rules->weapon_and_armor_mode != BattleRules::WeaponAndArmorMode::ALLOW) {
@@ -658,9 +658,10 @@ void Client::create_battle_overlay(std::shared_ptr<const BattleRules> rules, std
     this->overlay_character_data->inventory.remove_all_items_of_type(3);
   }
   if (rules->replace_char) {
-    // TODO: Shouldn't we clear other material usage here? Looks like the original code doesn't, but that seems wrong.
-    this->overlay_character_data->inventory.hp_from_materials = 0;
-    this->overlay_character_data->inventory.tp_from_materials = 0;
+    // On BB, the client clears all material usage when creating a battle overlay; on other versions, it clears only
+    // HP/TP material usage. We implement the BB behavior for all clients, since this is more permissive and the
+    // overlay is temporary anyway.
+    this->overlay_character_data->clear_all_material_usage();
 
     uint32_t target_level = std::clamp<uint32_t>(rules->char_level, 0, 199);
     uint8_t char_class = this->overlay_character_data->disp.visual.sh.char_class;
@@ -673,10 +674,10 @@ void Client::create_battle_overlay(std::shared_ptr<const BattleRules> rules, std
     stats.meseta = 300;
   }
   if (rules->tech_disk_mode == BattleRules::TechDiskMode::LIMIT_LEVEL) {
-    // TODO: Verify this is what the game actually does.
+    // Despite the name, this mode sets all technique levels to the specified level (except those the character doesn't
+    // have), even if the existing level is lower than the specified level.
     for (uint8_t tech_num = 0; tech_num < 0x13; tech_num++) {
-      uint8_t existing_level = this->overlay_character_data->get_technique_level(tech_num);
-      if ((existing_level != 0xFF) && (existing_level > rules->max_tech_level)) {
+      if (this->overlay_character_data->get_technique_level(tech_num) != 0xFF) {
         this->overlay_character_data->set_technique_level(tech_num, rules->max_tech_level);
       }
     }
@@ -1005,12 +1006,6 @@ void Client::load_all_files() {
   // guild_card_data are always non-null, but character_data may still be null
   if (!this->system_data) {
     this->system_data = std::make_shared<PSOBBBaseSystemFile>();
-    if (this->s->data->bb_default_keyboard_config) {
-      this->system_data->key_config = *this->s->data->bb_default_keyboard_config;
-    }
-    if (this->s->data->bb_default_joystick_config) {
-      this->system_data->joystick_config = *this->s->data->bb_default_joystick_config;
-    }
     this->log.info_f("Created new system data");
   }
   if (!this->guild_card_data) {

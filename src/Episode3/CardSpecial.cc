@@ -1331,15 +1331,15 @@ size_t CardSpecial::count_cards_with_card_id_except_card_ref(uint16_t card_id, u
   return ret;
 }
 
-std::vector<std::shared_ptr<const Card>> CardSpecial::get_all_set_cards_by_team_and_class(
+std::vector<std::shared_ptr<Card>> CardSpecial::get_all_set_cards_by_team_and_class(
     CardClass card_class, uint8_t team_id, bool exclude_destroyed_cards) const {
   auto s = this->server();
   if (s->options.is_nte()) {
     team_id = 0xFF;
     exclude_destroyed_cards = false;
   }
-  std::vector<std::shared_ptr<const Card>> ret;
-  auto check_card = [&](std::shared_ptr<const Card> card) -> void {
+  std::vector<std::shared_ptr<Card>> ret;
+  auto check_card = [&](std::shared_ptr<Card> card) -> void {
     if (card &&
         (!exclude_destroyed_cards || !(card->card_flags & 2)) &&
         (card->get_definition()->def.card_class() == card_class) &&
@@ -1362,8 +1362,7 @@ std::vector<std::shared_ptr<const Card>> CardSpecial::get_all_set_cards_by_team_
   return ret;
 }
 
-ActionState CardSpecial::create_attack_state_from_card_action_chain(
-    std::shared_ptr<const Card> attacker_card) const {
+ActionState CardSpecial::create_attack_state_from_card_action_chain(std::shared_ptr<const Card> attacker_card) const {
   ActionState ret;
   if (attacker_card) {
     ret.attacker_card_ref = this->send_6xB4x06_if_card_ref_invalid(attacker_card->get_card_ref(), 4);
@@ -2722,13 +2721,13 @@ void CardSpecial::get_effective_ap_tp(
   }
 }
 
-std::vector<std::shared_ptr<const Card>> CardSpecial::get_targeted_cards_for_condition(
+std::vector<std::shared_ptr<Card>> CardSpecial::get_targeted_cards_for_condition(
     uint16_t card_ref,
     uint8_t def_effect_index,
     uint16_t setter_card_ref,
     const ActionState& as,
     int16_t p_target_type,
-    bool apply_usability_filters) const {
+    bool apply_usability_filters) {
   auto s = this->server();
   auto log = s->log_stack(std::format(
       "get_targeted_cards_for_condition(@{:04X}, {}, @{:04X}): ", card_ref, def_effect_index, setter_card_ref));
@@ -2736,7 +2735,7 @@ std::vector<std::shared_ptr<const Card>> CardSpecial::get_targeted_cards_for_con
       "card_ref=@{:04X}, def_effect_index={:02X}, setter_card_ref=@{:04X}, as, p_target_type={}, apply_usability_filters={}",
       card_ref, def_effect_index, setter_card_ref, p_target_type, apply_usability_filters ? "true" : "false");
 
-  std::vector<std::shared_ptr<const Card>> ret;
+  std::vector<std::shared_ptr<Card>> ret;
 
   uint8_t client_id = client_id_for_card_ref(card_ref);
   auto card1 = s->card_for_set_card_ref(card_ref);
@@ -3175,7 +3174,7 @@ std::vector<std::shared_ptr<const Card>> CardSpecial::get_targeted_cards_for_con
       break;
     }
     case 0x2A: { // p42
-      auto check_card = [&](std::shared_ptr<const Card> result_card) -> void {
+      auto check_card = [&](std::shared_ptr<Card> result_card) -> void {
         if (result_card) {
           ret.emplace_back(result_card);
           auto ce = result_card->get_definition();
@@ -3356,7 +3355,7 @@ std::vector<std::shared_ptr<const Card>> CardSpecial::get_targeted_cards_for_con
   }
 
   if (apply_usability_filters) {
-    std::vector<std::shared_ptr<const Card>> filtered_ret;
+    std::vector<std::shared_ptr<Card>> filtered_ret;
     for (auto c : ret) {
       if (s->ruler_server->check_usability_or_apply_condition_for_card_refs(
               card_ref, setter_card_ref, c->get_card_ref(), def_effect_index, attack_medium)) {
@@ -3372,19 +3371,8 @@ std::vector<std::shared_ptr<const Card>> CardSpecial::get_targeted_cards_for_con
   }
 }
 
-std::vector<std::shared_ptr<Card>> CardSpecial::get_targeted_cards_for_condition(
-    uint16_t card_ref,
-    uint8_t def_effect_index,
-    uint16_t setter_card_ref,
-    const ActionState& as,
-    int16_t p_target_type,
-    bool apply_usability_filters) {
-  return this->server()->const_cast_set_cards_v(std::as_const(*this).get_targeted_cards_for_condition(
-      card_ref, def_effect_index, setter_card_ref, as, p_target_type, apply_usability_filters));
-}
-
 bool CardSpecial::is_card_targeted_by_condition(
-    const Condition& cond, const ActionState& as, std::shared_ptr<const Card> card) const {
+    const Condition& cond, const ActionState& as, std::shared_ptr<const Card> card) {
   auto s = this->server();
   auto log = s->log_stack("is_card_targeted_by_condition: ");
 
@@ -3653,11 +3641,11 @@ bool CardSpecial::should_return_card_ref_to_hand_on_destruction(
 }
 
 size_t CardSpecial::sum_last_attack_damage(
-    std::vector<std::shared_ptr<const Card>>* out_cards, int32_t* out_damage_sum, size_t* out_damage_count) const {
+    std::vector<std::shared_ptr<Card>>* out_cards, int32_t* out_damage_sum, size_t* out_damage_count) const {
   auto log = this->server()->log_stack("sum_last_attack_damage: ");
 
   size_t damage_count = 0;
-  auto check_card = [&](std::shared_ptr<const Card> c) -> void {
+  auto check_card = [&](std::shared_ptr<Card> c) -> void {
     if (c && (c->last_attack_final_damage > 0)) {
       log.debug_f("check_card @{:04X} #{:04X} => {}", c->get_card_ref(), c->get_card_id(), c->last_attack_final_damage);
       if (out_damage_sum) {
@@ -3835,8 +3823,8 @@ void CardSpecial::check_for_defense_interference(
   if (target_ps->defense_interference_count >= 1) {
     return;
   }
-  auto entry = get_interference_probability_entry(target_card_id, ally_sc_card_id, false);
-  if (!entry || (s->get_random(99) >= entry->defense_probability)) {
+  uint8_t interference_prob = get_interference_probability(target_card_id, ally_sc_card_id, false);
+  if (!interference_prob || (s->get_random(99) >= interference_prob)) {
     return;
   }
 
@@ -4079,8 +4067,8 @@ void CardSpecial::evaluate_and_apply_effects(
   }
 }
 
-std::vector<std::shared_ptr<const Card>> CardSpecial::get_all_set_cards() const {
-  std::vector<std::shared_ptr<const Card>> ret;
+std::vector<std::shared_ptr<Card>> CardSpecial::get_all_set_cards() const {
+  std::vector<std::shared_ptr<Card>> ret;
   for (size_t client_id = 0; client_id < 4; client_id++) {
     auto ps = this->server()->get_player_state(client_id);
     if (ps) {
@@ -4095,13 +4083,13 @@ std::vector<std::shared_ptr<const Card>> CardSpecial::get_all_set_cards() const 
   return ret;
 }
 
-std::vector<std::shared_ptr<const Card>> CardSpecial::find_cards_by_condition_inc_exc(
+std::vector<std::shared_ptr<Card>> CardSpecial::find_cards_by_condition_inc_exc(
     ConditionType include_cond,
     ConditionType exclude_cond,
     AssistEffect include_eff,
     AssistEffect exclude_eff) const {
-  std::vector<std::shared_ptr<const Card>> ret;
-  auto check_card = [&](uint8_t client_id, std::shared_ptr<const Card> c) -> void {
+  std::vector<std::shared_ptr<Card>> ret;
+  auto check_card = [&](uint8_t client_id, std::shared_ptr<Card> c) -> void {
     if (c) {
       bool should_include = false;
       bool should_exclude = false;
@@ -4169,180 +4157,80 @@ void CardSpecial::clear_invalid_conditions_on_card(
   }
 }
 
-const InterferenceProbabilityEntry* get_interference_probability_entry(
-    uint16_t row_card_id,
-    uint16_t column_card_id,
-    bool is_attack) {
-  static const InterferenceProbabilityEntry entries[] = {
-      {0x0004, 0xFF, 0xFF},
-      {0x0002, 0x04, 0x00},
-      {0x0002, 0x00, 0x0F},
-      {0x0003, 0x03, 0x00},
-      {0x0003, 0x00, 0x0A},
-      {0x0006, 0x01, 0x00},
-      {0x0006, 0x00, 0x05},
-      {0x0111, 0x01, 0x00},
-      {0x0111, 0x00, 0x05},
-      {0x0001, 0x03, 0x00},
-      {0x0001, 0x00, 0x0A},
-      {0x0002, 0xFF, 0xFF},
-      {0x0004, 0x04, 0x00},
-      {0x0004, 0x00, 0x0F},
-      {0x0003, 0x06, 0x00},
-      {0x0003, 0x00, 0x14},
-      {0x0006, 0x04, 0x00},
-      {0x0006, 0x00, 0x0F},
-      {0x0003, 0xFF, 0xFF},
-      {0x0004, 0x04, 0x00},
-      {0x0004, 0x00, 0x0F},
-      {0x0002, 0x04, 0x00},
-      {0x0002, 0x00, 0x0F},
-      {0x0006, 0xFF, 0xFF},
-      {0x0002, 0x06, 0x00},
-      {0x0002, 0x00, 0x14},
-      {0x0111, 0xFF, 0xFF},
-      {0x0004, 0x01, 0x00},
-      {0x0004, 0x00, 0x05},
-      {0x0001, 0x06, 0x00},
-      {0x0001, 0x00, 0x14},
-      {0x0001, 0xFF, 0xFF},
-      {0x0111, 0x04, 0x00},
-      {0x0111, 0x00, 0x0F},
-      {0x0112, 0xFF, 0xFF},
-      {0x0113, 0x06, 0x00},
-      {0x0113, 0x00, 0x14},
-      {0x0110, 0x06, 0x00},
-      {0x0110, 0x00, 0x14},
-      {0x0114, 0x01, 0x00},
-      {0x0114, 0x00, 0x05},
-      {0x011D, 0x02, 0x00},
-      {0x011D, 0x00, 0x07},
-      {0x0113, 0xFF, 0xFF},
-      {0x0003, 0x03, 0x00},
-      {0x0003, 0x00, 0x0A},
-      {0x0112, 0x03, 0x00},
-      {0x0112, 0x00, 0x0A},
-      {0x0110, 0xFF, 0xFF},
-      {0x0005, 0x03, 0x00},
-      {0x0005, 0x00, 0x0A},
-      {0x0112, 0x04, 0x00},
-      {0x0112, 0x00, 0x0F},
-      {0x0005, 0xFF, 0xFF},
-      {0x0110, 0x03, 0x00},
-      {0x0110, 0x00, 0x0A},
-      {0x0114, 0xFF, 0xFF},
-      {0x0005, 0x03, 0x00},
-      {0x0005, 0x00, 0x0A},
-      {0x0110, 0x01, 0x00},
-      {0x0110, 0x00, 0x05},
-      {0x0115, 0x06, 0x00},
-      {0x0115, 0x00, 0x14},
-      {0x0115, 0xFF, 0xFF},
-      {0x0004, 0x01, 0x00},
-      {0x0004, 0x00, 0x05},
-      {0x0003, 0x01, 0x00},
-      {0x0003, 0x00, 0x05},
-      {0x0006, 0x01, 0x00},
-      {0x0006, 0x00, 0x05},
-      {0x0112, 0x01, 0x00},
-      {0x0112, 0x00, 0x05},
-      {0x0110, 0x01, 0x00},
-      {0x0110, 0x00, 0x05},
-      {0x0114, 0x04, 0x00},
-      {0x0114, 0x00, 0x0F},
-      {0x0008, 0xFF, 0xFF},
-      {0x0007, 0x06, 0x00},
-      {0x0007, 0x00, 0x14},
-      {0x0116, 0x01, 0x00},
-      {0x0116, 0x00, 0x05},
-      {0x011E, 0x03, 0x00},
-      {0x011E, 0x00, 0x0A},
-      {0x0118, 0x06, 0x00},
-      {0x0118, 0x00, 0x14},
-      {0x0007, 0xFF, 0xFF},
-      {0x0008, 0x06, 0x00},
-      {0x0008, 0x00, 0x14},
-      {0x0118, 0x01, 0x00},
-      {0x0118, 0x00, 0x05},
-      {0x011B, 0x03, 0x00},
-      {0x011B, 0x00, 0x0A},
-      {0x0116, 0xFF, 0xFF},
-      {0x0008, 0x01, 0x00},
-      {0x0008, 0x00, 0x05},
-      {0x011C, 0x03, 0x00},
-      {0x011C, 0x00, 0x0A},
-      {0x011A, 0xFF, 0xFF},
-      {0x0119, 0x04, 0x00},
-      {0x0119, 0x00, 0x0F},
-      {0x011D, 0x04, 0x00},
-      {0x011D, 0x00, 0x0F},
-      {0x0119, 0xFF, 0xFF},
-      {0x011A, 0x04, 0x00},
-      {0x011A, 0x00, 0x0F},
-      {0x011D, 0x04, 0x00},
-      {0x011D, 0x00, 0x0F},
-      {0x011D, 0xFF, 0xFF},
-      {0x0119, 0x04, 0x00},
-      {0x0119, 0x00, 0x0F},
-      {0x011A, 0x04, 0x00},
-      {0x011A, 0x00, 0x0F},
-      {0x0112, 0x01, 0x00},
-      {0x0112, 0x00, 0x07},
-      {0x011E, 0xFF, 0xFF},
-      {0x0008, 0x03, 0x00},
-      {0x0008, 0x00, 0x0A},
-      {0x0118, 0x06, 0x00},
-      {0x0118, 0x00, 0x14},
-      {0x011C, 0xFF, 0xFF},
-      {0x0116, 0x04, 0x00},
-      {0x0116, 0x00, 0x0F},
-      {0x011E, 0x01, 0x00},
-      {0x011E, 0x00, 0x05},
-      {0x0118, 0xFF, 0xFF},
-      {0x011E, 0x06, 0x00},
-      {0x011E, 0x00, 0x14},
-      {0x011B, 0xFF, 0xFF},
-      {0x0007, 0x03, 0x00},
-      {0x0007, 0x00, 0x0A},
-      {0x0117, 0x03, 0x00},
-      {0x0117, 0x00, 0x0A},
-      {0x011F, 0x06, 0x00},
-      {0x011F, 0x00, 0x14},
-      {0x0117, 0xFF, 0xFF},
-      {0x011F, 0x03, 0x00},
-      {0x011F, 0x00, 0x0A},
-      {0x011B, 0x04, 0x00},
-      {0x011B, 0x00, 0x0F},
-      {0x011F, 0xFF, 0xFF},
-      {0x0007, 0x01, 0x00},
-      {0x0007, 0x00, 0x05},
-      {0x011B, 0x06, 0x00},
-      {0x011B, 0x00, 0x14},
-      {0x0117, 0x04, 0x00},
-      {0x0117, 0x00, 0x0F},
+uint8_t get_interference_probability(uint16_t row_card_id, uint16_t column_card_id, bool is_attack) {
+  struct Entry {
+    uint8_t attack_prob;
+    uint8_t defense_prob;
   };
-  constexpr size_t num_entries = sizeof(entries) / sizeof(entries[0]);
 
-  const InterferenceProbabilityEntry* ret_entry = nullptr;
-  int16_t current_max = -1;
-  uint16_t current_row_card_id = 0xFFFF;
-  for (size_t z = 0; z < num_entries; z++) {
-    const auto& entry = entries[z];
-    uint16_t current_column_card_id = entry.card_id;
-    if ((entry.attack_probability != 0xFF) || (entry.defense_probability != 0xFF)) {
-      if ((row_card_id == current_row_card_id) && (column_card_id == current_column_card_id)) {
-        uint8_t v = is_attack ? entry.attack_probability : entry.defense_probability;
-        if (current_max <= v) {
-          ret_entry = &entry;
-          current_max = v;
-        }
-      }
-    } else {
-      current_row_card_id = current_column_card_id;
-    }
+  static const std::unordered_map<uint32_t, Entry> entries{
+      {0x00040002, {0x04, 0x0F}}, // Sil'fer + Kranz: attack=4% defense=15%
+      {0x00040003, {0x03, 0x0A}}, // Sil'fer + Ino'lis: attack=3% defense=10%
+      {0x00040006, {0x01, 0x05}}, // Sil'fer + Kylria: attack=1% defense=5%
+      {0x00040111, {0x01, 0x05}}, // Sil'fer + Relmitos: attack=1% defense=5%
+      {0x00040001, {0x03, 0x0A}}, // Sil'fer + Orland: attack=3% defense=10%
+      {0x00020004, {0x04, 0x0F}}, // Kranz + Sil'fer: attack=4% defense=15%
+      {0x00020003, {0x06, 0x14}}, // Kranz + Ino'lis: attack=6% defense=20%
+      {0x00020006, {0x04, 0x0F}}, // Kranz + Kylria: attack=4% defense=15%
+      {0x00030004, {0x04, 0x0F}}, // Ino'lis + Sil'fer: attack=4% defense=15%
+      {0x00030002, {0x04, 0x0F}}, // Ino'lis + Kranz: attack=4% defense=15%
+      {0x00060002, {0x06, 0x14}}, // Kylria + Kranz: attack=6% defense=20%
+      {0x01110004, {0x01, 0x05}}, // Relmitos + Sil'fer: attack=1% defense=5%
+      {0x01110001, {0x06, 0x14}}, // Relmitos + Orland: attack=6% defense=20%
+      {0x00010111, {0x04, 0x0F}}, // Orland + Relmitos: attack=4% defense=15%
+      {0x01120113, {0x06, 0x14}}, // Viviana + Teifu: attack=6% defense=20%
+      {0x01120110, {0x06, 0x14}}, // Viviana + Saligun: attack=6% defense=20%
+      {0x01120114, {0x01, 0x05}}, // Viviana + Stella: attack=1% defense=5%
+      {0x0112011D, {0x02, 0x07}}, // Viviana + Memoru: attack=2% defense=7%
+      {0x01130003, {0x03, 0x0A}}, // Teifu + Ino'lis: attack=3% defense=10%
+      {0x01130112, {0x03, 0x0A}}, // Teifu + Viviana: attack=3% defense=10%
+      {0x01100005, {0x03, 0x0A}}, // Saligun + Guykild: attack=3% defense=10%
+      {0x01100112, {0x04, 0x0F}}, // Saligun + Viviana: attack=4% defense=15%
+      {0x00050110, {0x03, 0x0A}}, // Guykild + Saligun: attack=3% defense=10%
+      {0x01140005, {0x03, 0x0A}}, // Stella + Guykild: attack=3% defense=10%
+      {0x01140110, {0x01, 0x05}}, // Stella + Saligun: attack=1% defense=5%
+      {0x01140115, {0x06, 0x14}}, // Stella + Glustar: attack=6% defense=20%
+      {0x01150004, {0x01, 0x05}}, // Glustar + Sil'fer: attack=1% defense=5%
+      {0x01150003, {0x01, 0x05}}, // Glustar + Ino'lis: attack=1% defense=5%
+      {0x01150006, {0x01, 0x05}}, // Glustar + Kylria: attack=1% defense=5%
+      {0x01150112, {0x01, 0x05}}, // Glustar + Viviana: attack=1% defense=5%
+      {0x01150110, {0x01, 0x05}}, // Glustar + Saligun: attack=1% defense=5%
+      {0x01150114, {0x04, 0x0F}}, // Glustar + Stella: attack=4% defense=15%
+      {0x00080007, {0x06, 0x14}}, // Break + Lura: attack=6% defense=20%
+      {0x00080116, {0x01, 0x05}}, // Break + Endu: attack=1% defense=5%
+      {0x0008011E, {0x03, 0x0A}}, // Break + K.C.: attack=3% defense=10%
+      {0x00080118, {0x06, 0x14}}, // Break + Rufina: attack=6% defense=20%
+      {0x00070008, {0x06, 0x14}}, // Lura + Break: attack=6% defense=20%
+      {0x00070118, {0x01, 0x05}}, // Lura + Rufina: attack=1% defense=5%
+      {0x0007011B, {0x03, 0x0A}}, // Lura + Reiz: attack=3% defense=10%
+      {0x01160008, {0x01, 0x05}}, // Endu + Break: attack=1% defense=5%
+      {0x0116011C, {0x03, 0x0A}}, // Endu + Rio: attack=3% defense=10%
+      {0x011A0119, {0x04, 0x0F}}, // Creinu + Peko: attack=4% defense=15%
+      {0x011A011D, {0x04, 0x0F}}, // Creinu + Memoru: attack=4% defense=15%
+      {0x0119011A, {0x04, 0x0F}}, // Peko + Creinu: attack=4% defense=15%
+      {0x0119011D, {0x04, 0x0F}}, // Peko + Memoru: attack=4% defense=15%
+      {0x011D0119, {0x04, 0x0F}}, // Memoru + Peko: attack=4% defense=15%
+      {0x011D011A, {0x04, 0x0F}}, // Memoru + Creinu: attack=4% defense=15%
+      {0x011D0112, {0x01, 0x07}}, // Memoru + Viviana: attack=1% defense=7%
+      {0x011E0008, {0x03, 0x0A}}, // K.C. + Break: attack=3% defense=10%
+      {0x011E0118, {0x06, 0x14}}, // K.C. + Rufina: attack=6% defense=20%
+      {0x011C0116, {0x04, 0x0F}}, // Rio + Endu: attack=4% defense=15%
+      {0x011C011E, {0x01, 0x05}}, // Rio + K.C.: attack=1% defense=5%
+      {0x0118011E, {0x06, 0x14}}, // Rufina + K.C.: attack=6% defense=20%
+      {0x011B0007, {0x03, 0x0A}}, // Reiz + Lura: attack=3% defense=10%
+      {0x011B0117, {0x03, 0x0A}}, // Reiz + Hyze: attack=3% defense=10%
+      {0x011B011F, {0x06, 0x14}}, // Reiz + Ohgun: attack=6% defense=20%
+      {0x0117011F, {0x03, 0x0A}}, // Hyze + Ohgun: attack=3% defense=10%
+      {0x0117011B, {0x04, 0x0F}}, // Hyze + Reiz: attack=4% defense=15%
+      {0x011F0007, {0x01, 0x05}}, // Ohgun + Lura: attack=1% defense=5%
+      {0x011F011B, {0x06, 0x14}}, // Ohgun + Reiz: attack=6% defense=20%
+      {0x011F0117, {0x04, 0x0F}}, // Ohgun + Hyze: attack=4% defense=15%
+  };
+  if (auto it = entries.find(static_cast<uint32_t>(row_card_id << 16) | column_card_id); it != entries.end()) {
+    return is_attack ? it->second.attack_prob : it->second.defense_prob;
+  } else {
+    return 0;
   }
-
-  return ret_entry;
 }
 
 void CardSpecial::on_card_destroyed(std::shared_ptr<Card> attacker_card, std::shared_ptr<Card> destroyed_card) {
@@ -4368,8 +4256,8 @@ void CardSpecial::on_card_destroyed(std::shared_ptr<Card> attacker_card, std::sh
   this->send_6xB4x06_for_card_destroyed(destroyed_card, attack_as.attacker_card_ref);
 }
 
-std::vector<std::shared_ptr<const Card>> CardSpecial::find_cards_in_hp_range(int16_t min, int16_t max) const {
-  std::vector<std::shared_ptr<const Card>> ret;
+std::vector<std::shared_ptr<Card>> CardSpecial::find_cards_in_hp_range(int16_t min, int16_t max) const {
+  std::vector<std::shared_ptr<Card>> ret;
   for (size_t client_id = 0; client_id < 4; client_id++) {
     auto ps = this->server()->get_player_state(client_id);
     if (ps) {
@@ -4394,8 +4282,8 @@ std::vector<std::shared_ptr<const Card>> CardSpecial::find_cards_in_hp_range(int
   return ret;
 }
 
-std::vector<std::shared_ptr<const Card>> CardSpecial::find_all_cards_by_aerial_attribute(bool is_aerial) const {
-  std::vector<std::shared_ptr<const Card>> ret;
+std::vector<std::shared_ptr<Card>> CardSpecial::find_all_cards_by_aerial_attribute(bool is_aerial) const {
+  std::vector<std::shared_ptr<Card>> ret;
   for (size_t client_id = 0; client_id < 4; client_id++) {
     auto ps = this->server()->get_player_state(client_id);
     if (ps) {
@@ -4414,8 +4302,8 @@ std::vector<std::shared_ptr<const Card>> CardSpecial::find_all_cards_by_aerial_a
   return ret;
 }
 
-std::vector<std::shared_ptr<const Card>> CardSpecial::find_cards_damaged_by_at_least(int16_t damage) const {
-  std::vector<std::shared_ptr<const Card>> ret;
+std::vector<std::shared_ptr<Card>> CardSpecial::find_cards_damaged_by_at_least(int16_t damage) const {
+  std::vector<std::shared_ptr<Card>> ret;
   for (size_t client_id = 0; client_id < 4; client_id++) {
     auto ps = this->server()->get_player_state(client_id);
     if (ps) {
@@ -4436,8 +4324,8 @@ std::vector<std::shared_ptr<const Card>> CardSpecial::find_cards_damaged_by_at_l
   return ret;
 }
 
-std::vector<std::shared_ptr<const Card>> CardSpecial::find_all_set_cards_on_client_team(uint8_t client_id) const {
-  std::vector<std::shared_ptr<const Card>> ret;
+std::vector<std::shared_ptr<Card>> CardSpecial::find_all_set_cards_on_client_team(uint8_t client_id) const {
+  std::vector<std::shared_ptr<Card>> ret;
   auto ps = this->server()->get_player_state(client_id);
   if (!ps) {
     return ret;
@@ -4456,8 +4344,9 @@ std::vector<std::shared_ptr<const Card>> CardSpecial::find_all_set_cards_on_clie
   return ret;
 }
 
-std::vector<std::shared_ptr<const Card>> CardSpecial::find_all_cards_on_same_or_other_team(uint8_t client_id, bool same_team) const {
-  std::vector<std::shared_ptr<const Card>> ret;
+std::vector<std::shared_ptr<Card>> CardSpecial::find_all_cards_on_same_or_other_team(
+    uint8_t client_id, bool same_team) const {
+  std::vector<std::shared_ptr<Card>> ret;
   auto ps = this->server()->get_player_state(client_id);
   if (!ps) {
     return ret;
@@ -4493,12 +4382,12 @@ std::vector<std::shared_ptr<const Card>> CardSpecial::find_all_cards_on_same_or_
   return ret;
 }
 
-std::shared_ptr<const Card> CardSpecial::sc_card_for_client_id(uint8_t client_id) const {
+std::shared_ptr<Card> CardSpecial::sc_card_for_client_id(uint8_t client_id) const {
   auto ps = this->server()->get_player_state(client_id);
   return ps ? ps->get_sc_card() : nullptr;
 }
 
-std::shared_ptr<const Card> CardSpecial::get_attacker_card(const ActionState& as) const {
+std::shared_ptr<Card> CardSpecial::get_attacker_card(const ActionState& as) const {
   uint32_t card_ref = as.attacker_card_ref;
   if (card_ref == 0xFFFF) {
     card_ref = as.original_attacker_card_ref;
@@ -4514,8 +4403,8 @@ std::shared_ptr<const Card> CardSpecial::get_attacker_card(const ActionState& as
   return nullptr;
 }
 
-std::vector<std::shared_ptr<const Card>> CardSpecial::get_attacker_card_and_sc_if_item(const ActionState& as) const {
-  std::vector<std::shared_ptr<const Card>> ret;
+std::vector<std::shared_ptr<Card>> CardSpecial::get_attacker_card_and_sc_if_item(const ActionState& as) const {
+  std::vector<std::shared_ptr<Card>> ret;
   uint16_t card_ref = as.attacker_card_ref;
   if (card_ref == 0xFFFF) {
     card_ref = as.original_attacker_card_ref;
@@ -4540,8 +4429,9 @@ std::vector<std::shared_ptr<const Card>> CardSpecial::get_attacker_card_and_sc_i
   return ret;
 }
 
-std::vector<std::shared_ptr<const Card>> CardSpecial::find_all_set_cards_with_cost_in_range(uint8_t min_cost, uint8_t max_cost) const {
-  std::vector<std::shared_ptr<const Card>> ret;
+std::vector<std::shared_ptr<Card>> CardSpecial::find_all_set_cards_with_cost_in_range(
+    uint8_t min_cost, uint8_t max_cost) const {
+  std::vector<std::shared_ptr<Card>> ret;
   for (size_t client_id = 0; client_id < 4; client_id++) {
     auto ps = this->server()->get_player_state(client_id);
     if (ps) {
@@ -4559,8 +4449,8 @@ std::vector<std::shared_ptr<const Card>> CardSpecial::find_all_set_cards_with_co
   return ret;
 }
 
-std::vector<std::shared_ptr<const Card>> CardSpecial::filter_cards_by_range(
-    const std::vector<std::shared_ptr<const Card>>& cards,
+std::vector<std::shared_ptr<Card>> CardSpecial::filter_cards_by_range(
+    const std::vector<std::shared_ptr<Card>>& cards,
     std::shared_ptr<const Card> card1,
     const Location& card1_loc,
     std::shared_ptr<const Card> card2) const {
@@ -4581,7 +4471,7 @@ std::vector<std::shared_ptr<const Card>> CardSpecial::filter_cards_by_range(
     }
   }
 
-  std::vector<std::shared_ptr<const Card>> ret;
+  std::vector<std::shared_ptr<Card>> ret;
   if (!card1 || cards.empty()) {
     log.debug_f("card1 missing or input list is blank");
     return ret;
@@ -4866,8 +4756,10 @@ void CardSpecial::apply_action_card_registration_effects(const ActionState& pa, 
 }
 
 void CardSpecial::check_for_attack_interference(std::shared_ptr<Card> unknown_p2) {
+  auto s = this->server();
+
   // Note: This check is not part of the original implementation.
-  if (this->server()->options.behavior_flags & BehaviorFlag::DISABLE_INTERFERENCE) {
+  if (s->options.behavior_flags & BehaviorFlag::DISABLE_INTERFERENCE) {
     return;
   }
 
@@ -4875,7 +4767,7 @@ void CardSpecial::check_for_attack_interference(std::shared_ptr<Card> unknown_p2
     return;
   }
 
-  uint16_t ally_sc_card_ref = this->server()->ruler_server->get_ally_sc_card_ref(unknown_p2->get_card_ref());
+  uint16_t ally_sc_card_ref = s->ruler_server->get_ally_sc_card_ref(unknown_p2->get_card_ref());
   if (ally_sc_card_ref == 0xFFFF) {
     return;
   }
@@ -4884,7 +4776,7 @@ void CardSpecial::check_for_attack_interference(std::shared_ptr<Card> unknown_p2
   if (ally_client_id == 0xFF) {
     return;
   }
-  auto ally_sc_card = this->server()->card_for_set_card_ref(ally_sc_card_ref);
+  auto ally_sc_card = s->card_for_set_card_ref(ally_sc_card_ref);
   if (!ally_sc_card || (ally_sc_card->card_flags & 2)) {
     return;
   }
@@ -4894,12 +4786,12 @@ void CardSpecial::check_for_attack_interference(std::shared_ptr<Card> unknown_p2
     return;
   }
 
-  auto ally_hes = this->server()->ruler_server->get_hand_and_equip_state_for_client_id(ally_client_id);
-  if (!ally_hes || (!(this->server()->options.behavior_flags & BehaviorFlag::ALLOW_NON_COM_INTERFERENCE) && !ally_hes->is_cpu_player)) {
+  auto ally_hes = s->ruler_server->get_hand_and_equip_state_for_client_id(ally_client_id);
+  if (!ally_hes || (!(s->options.behavior_flags & BehaviorFlag::ALLOW_NON_COM_INTERFERENCE) && !ally_hes->is_cpu_player)) {
     return;
   }
 
-  this->server()->ruler_server->get_hand_and_equip_state_for_client_id(client_id);
+  s->ruler_server->get_hand_and_equip_state_for_client_id(client_id);
   auto ps = unknown_p2->player_state();
   if (!ps || (ps->attack_interference_count >= 1)) {
     return;
@@ -4910,19 +4802,18 @@ void CardSpecial::check_for_attack_interference(std::shared_ptr<Card> unknown_p2
     card_ref = ps->get_sc_card()->get_card_ref();
   }
 
-  uint16_t row_card_id = this->server()->card_id_for_card_ref(card_ref);
+  uint16_t row_card_id = s->card_id_for_card_ref(card_ref);
   if (row_card_id == 0xFFFF) {
     return;
   }
 
-  uint16_t ally_sc_card_id = this->server()->card_id_for_card_ref(ally_sc_card_ref);
+  uint16_t ally_sc_card_id = s->card_id_for_card_ref(ally_sc_card_ref);
   if (ally_sc_card_id == 0xFFFF) {
     return;
   }
 
-  const auto* entry = get_interference_probability_entry(
-      row_card_id, ally_sc_card_id, true);
-  if (!entry || (this->server()->get_random(99) >= entry->attack_probability)) {
+  uint8_t interference_prob = get_interference_probability(row_card_id, ally_sc_card_id, true);
+  if (!interference_prob || (s->get_random(99) >= interference_prob)) {
     return;
   }
 
@@ -4935,7 +4826,7 @@ void CardSpecial::check_for_attack_interference(std::shared_ptr<Card> unknown_p2
   cmd.effect.target_card_ref = unknown_p2->get_card_ref();
   cmd.effect.value = 0;
   cmd.effect.operation = 0x7D;
-  this->server()->send(cmd);
+  s->send(cmd);
 }
 
 template <
@@ -5063,8 +4954,8 @@ void CardSpecial::apply_defense_action_card_effects(std::shared_ptr<Card> unknow
   }
 }
 
-std::vector<std::shared_ptr<const Card>> CardSpecial::find_all_sc_cards_of_class(CardClass card_class) const {
-  std::vector<std::shared_ptr<const Card>> ret;
+std::vector<std::shared_ptr<Card>> CardSpecial::find_all_sc_cards_of_class(CardClass card_class) const {
+  std::vector<std::shared_ptr<Card>> ret;
   for (size_t z = 0; z < 4; z++) {
     auto ps = this->server()->get_player_state(z);
     if (ps) {

@@ -1016,7 +1016,7 @@ ChatCommandDefinition cc_edit(
       // Reload the client in the lobby
       send_player_leave_notification(l, a.c->lobby_client_id);
       if (a.c->version() == Version::BB_V4) {
-        send_complete_player_bb(a.c);
+        send_save_file_data_bb(a.c);
       }
       a.c->v1_v2_last_reported_disp.reset();
       a.s->send_lobby_join_notifications(l, a.c);
@@ -1535,7 +1535,7 @@ ChatCommandDefinition cc_loadchar(
 
       if (a.c->version() == Version::BB_V4) {
         // On BB, it suffices to simply send the character file again
-        send_complete_player_bb(a.c);
+        send_save_file_data_bb(a.c);
         send_player_leave_notification(l, a.c->lobby_client_id);
         a.s->send_lobby_join_notifications(l, a.c);
 
@@ -2843,7 +2843,7 @@ ChatCommandDefinition cc_switchchar(
       // recipient to reply to a ping between the two commands, similar to how the 64 and 6x6D commands are split
       // during game joining, but implementing that here seems not worth the effort given the low likelihood and impact
       // of this bug.
-      send_complete_player_bb(a.c);
+      send_save_file_data_bb(a.c);
       send_player_leave_notification(l, a.c->lobby_client_id);
       a.s->send_lobby_join_notifications(l, a.c);
 

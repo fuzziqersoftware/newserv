@@ -1189,39 +1189,42 @@ uint32_t Parsed6x70Data::convert_player_flags(uint32_t player_flags, bool to_v3)
   //   00000002 00000002 = player hold is set for the purpose of dropping an item
   //   00000004 00000004 = is on a different floor from the local player (or is loading into game)
   //   00000008 00000008 = unknown (TODO: appears to be entirely unused, at least in v2 and later)
-  //   00000010 00000010 = player has sent any update command (position, attack, etc.) this frame
-  //   00000020 00000020 = unknown (TODO: appears to be entirely unused, at least in v2 and later)
+  //   00000010 00000010 = player has changed action (stand, attack, etc.) this frame (forbids furtner action changes;
+  //                       cleared every frame)
+  //   00000020 00000020 = forbid changing actions (checked together with the preceding bit; NOT cleared every frame)
   //   00000040 00000040 = unknown (TODO: appears to be entirely unused, at least in v2 and later)
-  //   00000080 00000080 = is in windup animation for technique or PB
+  //   00000080 00000080 = is in windup animation for hard attack, special attack, technique, or PB
   //   00000100 -------- = unknown (TODO: appears to be entirely unused, at least in v2)
   //   00000200 00000100 = chat, pause, or quick menu is open (suppresses action palette)
   //   00000400 00000200 = is in PB cutscene
-  //   00000800 -------- = player is standing in water (steps create splash particles)
-  //   00001000 -------- = player is standing in grass (steps create grass particles)
+  //   00000800 -------- = player is standing in water (steps create splash particles and sounds)
+  //   00001000 -------- = player is standing in grass (steps create grass particles and sounds)
   //   00002000 00000400 = action palette is disabled by p_action_disable or one of the TObjQuestColA* objects
-  //   00004000 00000800 = is about to return to Pioneer 2 after a death (TODO: also set by p_return_guild)
+  //   00004000 00000800 = is about returning to Pioneer 2 after a death or p_return_guild quest opcode
   //   00008000 00001000 = cannot use telepipe / Ryuker (e.g. boss warps set this flag when the player is nearby)
   //   00010000 00002000 = unknown (TODO: appears to be entirely unused, at least in v3)
   //   00020000 00004000 = is teleporting as a result of 6x24 (set only briefly after appearing at destination)
   //   00040000 00008000 = is dead NPC (set by e.g. npc_crptalk_id when initial_state == 1)
-  //   00080000 -------- = unknown (TODO: appears to be entirely unused, at least in v2)
+  //   00080000 -------- = allows player to target other players in addition to enemies and objects (DC NTE only; seems
+  //                       to be part of an early battle mode implementation, which was reworked in 11/2000 and later
+  //                       to not use this flag at all)
   //   00100000 00010000 = has trap vision (set permanently for androids, or temporarily after a Trap Vision is used)
-  //   00200000 00020000 = equipped items are invisible / intangible (e.g. in Pioneer 2)
+  //   00200000 00020000 = equipped items are invisible (e.g. in Pioneer 2)
   //   00400000 00040000 = is loading / changing floors (set by 6x22 and at game join, cleared by 6x23)
   //   00800000 00080000 = player data is in the process of being exported to save file format
   //   01000000 00100000 = initial cutscene with the Principal has started in offline free-play single-mode
-  //   02000000 00200000 = is visible (set shortly after warping into a floor; remains set until next warp)
+  //   02000000 00200000 = is visible / loading fade-in has completed (remains set until player warps)
   //   04000000 00400000 = position is valid (therefore player can be rendered)
-  //   08000000 00800000 = player is invisible if not local, but items are still visible (TODO: what about on BB?)
+  //   08000000 00800000 = player is invisible if not local (on non-BB, their items are still visible though)
   //   10000000 01000000 = if set, player does not drop weapon on death
   //   -------- 02000000 = player's room_id_in_custom_area does not match player's room_id (used by TObjRoomId when
   //                       param6 == 0x00010000; TODO: figure out what this does)
   //   -------- 04000000 = is sitting in lobby chair
-  //   -------- 08000000 = using male animations / poses in lobby chair
+  //   -------- 08000000 = using opposite-gender animations / poses in lobby chair
   //   -------- 10000000 = using alternate lobby chair pose (X+B instead of X+A on GC, for example)
   //   -------- 20000000 = appears to be unused (there is no codepath that sets this flag); if set, the player will
   //                       freeze when attempting any lobby animation
-  //   -------- 40000000 = unknown (TODO: used in offline multi-player Challenge mode; see tree from 3OE1:801BE594)
+  //   -------- 40000000 = disable interactions with targetable objects while Challenge results window is open
 
   if (to_v3) {
     return (player_flags & 0x000000FF) |

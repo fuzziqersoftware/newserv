@@ -979,13 +979,15 @@ void diff_dol_files_semantic(
     throw std::runtime_error("DOL files do not have the same section count");
   }
 
+  bool use_color = isatty(fileno(stream));
   for (size_t section_index = 0; section_index < a.sections.size(); section_index++) {
     const auto& a_sec = a.sections[section_index];
     const auto& b_sec = b.sections[section_index];
 
     if (!a_sec.is_text || !b_sec.is_text) {
       phosg::fwrite_fmt(stderr, "SECTION {} DATA\n", section_index);
-      // TODO: Diff the contents as binary data
+      phosg::print_binary_diff(
+          stderr, a_sec.data.data(), a_sec.data.size(), b_sec.data.data(), b_sec.data.size(), use_color);
 
     } else {
       phosg::fwrite_fmt(stderr, "SECTION {} TEXT\n", section_index);
@@ -1073,7 +1075,6 @@ void diff_dol_files_semantic(
       auto a_ana = disassemble_section(a, a_sec);
       auto b_ana = disassemble_section(b, b_sec);
 
-      bool use_color = isatty(fileno(stream));
       auto a_fn_it = a_ana.functions.cbegin();
       auto b_fn_it = b_ana.functions.cbegin();
       while ((a_fn_it != a_ana.functions.end()) || (b_fn_it != b_ana.functions.end())) {
