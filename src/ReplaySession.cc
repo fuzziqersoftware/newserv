@@ -46,7 +46,7 @@ ReplaySession::Client::Client(std::shared_ptr<asio::io_context> io_context, uint
           io_context,
           this->version,
           Language::ENGLISH,
-          std::format("R-{:X}", this->id),
+          std::format("C-{:X}:client", this->id),
           phosg::TerminalFormat::END,
           phosg::TerminalFormat::END,
           false,
@@ -91,16 +91,35 @@ std::string_view default_mask_02_17_91_9B() {
   return string_view_for_cmd(ret);
 }
 
-std::string_view default_mask_03_bb() {
+std::string_view default_mask_0003_bb() {
   static S_ServerInitDefault_BB_03_9B ret = make_command_mask<S_ServerInitDefault_BB_03_9B>();
   ret.server_key.clear(0);
   ret.client_key.clear(0);
   return string_view_for_cmd(ret);
 }
 
-std::string_view default_mask_E6_bb() {
+std::string_view default_mask_00E2_bb() {
+  static S_SyncSystemFile_BB_E2 ret = make_command_mask<S_SyncSystemFile_BB_E2>();
+  ret.system_file.creation_timestamp = 0;
+  return string_view_for_cmd(ret);
+}
+
+std::string_view default_mask_00E5_bb() {
+  static SC_PlayerPreview_CreateCharacter_BB_00E5 ret = make_command_mask<SC_PlayerPreview_CreateCharacter_BB_00E5>();
+  ret.preview.play_time_seconds = 0;
+  return string_view_for_cmd(ret);
+}
+
+std::string_view default_mask_00E6_bb() {
   static S_ClientInit_BB_00E6 ret = make_command_mask<S_ClientInit_BB_00E6>();
   ret.security_token = 0;
+  return string_view_for_cmd(ret);
+}
+
+std::string_view default_mask_00E7_bb() {
+  static SC_SyncSaveFiles_BB_E7 ret = make_command_mask<SC_SyncSaveFiles_BB_E7>();
+  ret.system_file.creation_timestamp = 0;
+  ret.char_file.play_time_seconds = 0;
   return string_view_for_cmd(ret);
 }
 
@@ -440,7 +459,7 @@ void ReplaySession::check_receive_event(std::shared_ptr<Client> c, Event& ev, co
       uint16_t command = check_size_t<PSOCommandHeaderBB>(ev.data, 0xFFFF).command;
       switch (command) {
         case 0x0003: {
-          static const auto mask_cmd = default_mask_03_bb();
+          static const auto mask_cmd = default_mask_0003_bb();
           return default_check(mask_cmd);
         }
         case 0x0019: {
@@ -455,8 +474,20 @@ void ReplaySession::check_receive_event(std::shared_ptr<Client> c, Event& ev, co
           static const auto mask_cmd = default_mask_B1();
           return default_check(mask_cmd);
         }
+        case 0x00E2: {
+          static const auto mask_cmd = default_mask_00E2_bb();
+          return default_check(mask_cmd);
+        }
+        case 0x00E5: {
+          static const auto mask_cmd = default_mask_00E5_bb();
+          return default_check(mask_cmd);
+        }
         case 0x00E6: {
-          static const auto mask_cmd = default_mask_E6_bb();
+          static const auto mask_cmd = default_mask_00E6_bb();
+          return default_check(mask_cmd);
+        }
+        case 0x00E7: {
+          static const auto mask_cmd = default_mask_00E7_bb();
           return default_check(mask_cmd);
         }
         default:
@@ -616,6 +647,21 @@ ReplaySession::ReplaySession(std::shared_ptr<ServerState> state, FILE* input_log
     }
   }
 
+  // For all BB clients, truncate receive events whose sizes aren't a multiple of 8 (old logs will have extra zeroes)
+  for (auto& [_, c] : this->clients) {
+    if (c->version == Version::BB_V4) {
+      for (size_t event_number : c->pending_receive_event_numbers) {
+        auto& ev = this->events.at(event_number);
+        if (ev.type == Event::Type::RECEIVE) {
+          if (ev.data.size() < 8) {
+            throw std::runtime_error("BB client receive event size is smaller than 8 bytes");
+          }
+          ev.data.resize(*reinterpret_cast<const le_uint16_t*>(ev.data.data()));
+        }
+      }
+    }
+  }
+
   if (replay_log.should_log(phosg::LogLevel::L_DEBUG)) {
     replay_log.debug_f("{} clients in log", this->clients.size());
     for (const auto& it : this->clients) {
@@ -662,7 +708,15 @@ asio::awaitable<void> ReplaySession::run() {
                 "(ev-line {}) Client connected to port missing from configuration", ev.line_num));
           }
 
-          auto server_channel = std::make_shared<PeerChannel>(this->state->io_context, port_config->version, c->channel->language, "", phosg::TerminalFormat::END, phosg::TerminalFormat::END, false, false);
+          auto server_channel = std::make_shared<PeerChannel>(
+              this->state->io_context,
+              port_config->version,
+              c->channel->language,
+              std::format("C-{}:server", c->id),
+              phosg::TerminalFormat::END,
+              phosg::TerminalFormat::END,
+              false,
+              false);
           PeerChannel::link_peers(c->channel, server_channel);
 
           if (this->state->game_server.get()) {
@@ -741,9 +795,9 @@ asio::awaitable<void> ReplaySession::run() {
                 // TODO: At some point it may matter which BB private key file we use. Don't just blindly use the
                 // first one here.
                 c->channel->crypt_in = std::make_shared<PSOBBEncryption>(
-                    *this->state->data->bb_private_keys[0], cmd.server_key.data(), cmd.server_key.size());
+                    *this->state->data->bb_private_keys.begin()->second, cmd.server_key.data(), cmd.server_key.size());
                 c->channel->crypt_out = std::make_shared<PSOBBEncryption>(
-                    *this->state->data->bb_private_keys[0], cmd.client_key.data(), cmd.client_key.size());
+                    *this->state->data->bb_private_keys.begin()->second, cmd.client_key.data(), cmd.client_key.size());
               }
               break;
             default:
@@ -790,8 +844,14 @@ void ReplaySession::reschedule_idle_timeout() {
   this->idle_timeout_timer.async_wait([this](std::error_code ec) {
     if (!ec) {
       replay_log.error_f("Server did not send expected event within the idle timeout");
-      for (const auto& it : this->clients) {
-        it.second->channel->disconnect();
+      for (const auto& [_, c] : this->clients) {
+        if (c->pending_receive_event_numbers.empty()) {
+          replay_log.error_f("C-{} has no pending receive events", c->id);
+        } else {
+          replay_log.error_f("Next pending receive event for C-{}: {}",
+              c->id, this->events.at(c->pending_receive_event_numbers.front()).str());
+        }
+        c->channel->disconnect();
       }
     }
   });

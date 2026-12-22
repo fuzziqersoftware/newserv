@@ -487,8 +487,8 @@ static asio::awaitable<void> server_command_bbchar_savechar(const Args& a, bool 
   }
 
   std::string filename = dest_bb_license
-      ? Client::character_filename(dest_bb_license->username, dest_character_index)
-      : Client::backup_character_filename(dest_account->account_id, dest_character_index, is_ep3(a.c->version()));
+      ? a.c->character_filename(*dest_bb_license, dest_character_index)
+      : a.c->backup_character_filename(*dest_account, dest_character_index, is_ep3(a.c->version()));
 
   if (ch.is_full_info) {
     // Client sent 30; ch contains the verbatim save file from the client
@@ -604,7 +604,7 @@ ChatCommandDefinition cc_checkchar(
         std::vector<bool> flags;
         flags.emplace_back(false);
         for (size_t z = 0; z < a.s->data->num_backup_character_slots; z++) {
-          std::string filename = a.c->backup_character_filename(a.c->login->account->account_id, z, is_ep3);
+          std::string filename = a.c->backup_character_filename(*a.c->login->account, z, is_ep3);
           flags.emplace_back(std::filesystem::is_regular_file(filename));
         }
         std::string used_str = str_for_flag_ranges(flags);
@@ -621,7 +621,7 @@ ChatCommandDefinition cc_checkchar(
 
         try {
           if (is_ep3(a.c->version())) {
-            std::string filename = a.c->backup_character_filename(a.c->login->account->account_id, index, true);
+            std::string filename = a.c->backup_character_filename(*a.c->login->account, index, true);
             auto ch = phosg::load_object_file<PSOGCEp3CharacterFile::Character>(filename);
             send_text_message_fmt(a.c, "Slot {}: $C6{}$C7\n{} {}\nCLv: on {}.{}, off {}.{}",
                 index + 1, ch.disp.visual.name.decode(),
@@ -629,7 +629,7 @@ ChatCommandDefinition cc_checkchar(
                 (ch.ep3_config.online_clv_exp / 100) + 1, ch.ep3_config.online_clv_exp % 100,
                 (ch.ep3_config.offline_clv_exp / 100) + 1, ch.ep3_config.offline_clv_exp % 100);
           } else {
-            std::string filename = a.c->backup_character_filename(a.c->login->account->account_id, index, false);
+            std::string filename = a.c->backup_character_filename(*a.c->login->account, index, false);
             auto ch = PSOCHARFile::load_shared(filename, false).character_file;
             send_text_message_fmt(a.c, "Slot {}: $C6{}$C7\n{} {}\nLevel {}",
                 index + 1, ch->disp.visual.name.decode(),
@@ -666,7 +666,7 @@ ChatCommandDefinition cc_deletechar(
         throw precondition_failed("$C6Player index must\nbe in range 1-16");
       }
 
-      std::string filename = a.c->backup_character_filename(a.c->login->account->account_id, index, is_ep3(a.c->version()));
+      std::string filename = a.c->backup_character_filename(*a.c->login->account, index, is_ep3(a.c->version()));
       if (std::filesystem::is_regular_file(filename)) {
         std::filesystem::remove(filename);
         send_text_message_fmt(a.c, "Character in slot\n{} deleted", index + 1);
@@ -1528,9 +1528,9 @@ ChatCommandDefinition cc_loadchar(
 
       std::shared_ptr<PSOGCEp3CharacterFile::Character> ep3_char;
       if (is_ep3(a.c->version())) {
-        ep3_char = a.c->load_ep3_backup_character(a.c->login->account->account_id, index);
+        ep3_char = a.c->load_ep3_backup_character(index);
       } else {
-        a.c->load_backup_character(a.c->login->account->account_id, index);
+        a.c->load_backup_character(index);
       }
 
       if (a.c->version() == Version::BB_V4) {
@@ -2828,7 +2828,7 @@ ChatCommandDefinition cc_switchchar(
       if (index < 0) {
         throw precondition_failed("Invalid slot number");
       }
-      auto filename = Client::character_filename(a.c->login->bb_license->username, index);
+      auto filename = a.c->character_filename(index);
       if (!std::filesystem::is_regular_file(filename)) {
         throw precondition_failed("No character exists\nin that slot");
       }

@@ -51,15 +51,17 @@ public:
   std::shared_ptr<asio::io_context> io_context;
   std::shared_ptr<asio::thread_pool> thread_pool;
 
+  bool immutable = false;
   bool default_lobbies_created = false;
-  bool is_replay = false;
   bool use_psov2_rand_crypt = false; // Used in some tests
   bool use_legacy_item_random_behavior = false; // Used in some tests
 
+  // For replays, everything in DataIndex can be loaded normally, since those are all immutable state. Only these
+  // few classes need special handling to work properly during replays (and the character loader, sigh)
   std::shared_ptr<Episode3::TournamentIndex> ep3_tournament_index;
-
   std::shared_ptr<AccountIndex> account_index;
   std::shared_ptr<TeamIndex> team_index;
+  std::string players_dir = "system/players";
 
   std::map<int64_t, std::shared_ptr<Lobby>> id_to_lobby;
   std::atomic<int32_t> next_lobby_id = 1;
@@ -75,7 +77,7 @@ public:
 
   std::unordered_map<uint32_t, ProxySession::PersistentConfig> proxy_persistent_configs;
 
-  static std::shared_ptr<ServerState> create_shared(std::shared_ptr<DataIndex> data_index, bool is_replay);
+  static std::shared_ptr<ServerState> create_shared(std::shared_ptr<DataIndex> data_index, bool immutable);
   std::shared_ptr<ServerState> clone_shared();
 
   void add_client_to_available_lobby(std::shared_ptr<Client> c, bool allow_games);

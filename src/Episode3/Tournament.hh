@@ -188,8 +188,7 @@ public:
   explicit TournamentIndex(
       std::shared_ptr<const MapIndex> map_index,
       std::shared_ptr<const COMDeckIndex> com_deck_index,
-      const std::string& state_filename,
-      bool skip_load_state = false);
+      const std::string& state_filename);
   ~TournamentIndex() = default;
 
   void save() const;

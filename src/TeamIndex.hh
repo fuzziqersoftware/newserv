@@ -63,14 +63,12 @@ public:
     std::unordered_map<uint32_t, Member> members;
     uint32_t reward_flags = 0;
     std::unordered_set<std::string> reward_keys;
-    std::shared_ptr<parray<le_uint16_t, 0x20 * 0x20>> flag_data;
+    std::unique_ptr<parray<le_uint16_t, 0x20 * 0x20>> flag_data;
+    std::string base_filename; // e.g. "system/teams/00000007" (without .json or .bmp extension)
 
     Team() = default;
-    explicit Team(uint32_t team_id);
+    explicit Team(std::string base_filename, uint32_t team_id);
     phosg::JSON json() const;
-
-    std::string json_filename() const;
-    std::string flag_filename() const;
 
     void load_config();
     void save_config() const;

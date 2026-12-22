@@ -20,7 +20,7 @@
 #include "Text.hh"
 #include "TextIndex.hh"
 
-std::shared_ptr<ServerState> ServerState::create_shared(std::shared_ptr<DataIndex> data, bool is_replay) {
+std::shared_ptr<ServerState> ServerState::create_shared(std::shared_ptr<DataIndex> data, bool immutable) {
   // Can't use std::make_shared here because the constructor is not public
   std::shared_ptr<ServerState> s{new ServerState()};
   s->data = data;
@@ -32,7 +32,7 @@ std::shared_ptr<ServerState> ServerState::create_shared(std::shared_ptr<DataInde
     config_log.warning_f("WorkerThreads is zero or not set; using default thread count");
     s->thread_pool = std::make_shared<asio::thread_pool>();
   }
-  s->is_replay = is_replay;
+  s->immutable = immutable;
   s->load_accounts();
   s->load_ep3_tournament_state();
   s->create_default_lobbies();
@@ -45,7 +45,8 @@ std::shared_ptr<ServerState> ServerState::clone_shared() {
   ret->data = this->data;
   ret->io_context = this->io_context;
   ret->thread_pool = this->thread_pool;
-  ret->is_replay = this->is_replay;
+  ret->immutable = this->immutable;
+  ret->players_dir = this->players_dir;
   ret->load_accounts();
   ret->load_ep3_tournament_state();
   ret->create_default_lobbies();
@@ -274,19 +275,22 @@ std::shared_ptr<Client> ServerState::find_client(
 
 void ServerState::load_accounts() {
   config_log.info_f("Indexing accounts");
-  this->account_index = std::make_shared<AccountIndex>(this->is_replay);
+  this->account_index = std::make_shared<AccountIndex>(this->immutable);
 }
 
 void ServerState::load_teams() {
   config_log.info_f("Indexing teams");
-  this->team_index = std::make_shared<TeamIndex>("system/teams", this->data->team_reward_defs_json);
+  this->team_index = std::make_shared<TeamIndex>(
+      (this->immutable ? "" : "system/teams"), this->data->team_reward_defs_json);
 }
 
 void ServerState::load_ep3_tournament_state() {
   config_log.info_f("Loading Episode 3 tournament state");
   const std::string& tournament_state_filename = "system/ep3/tournament-state.json";
   this->ep3_tournament_index = std::make_shared<Episode3::TournamentIndex>(
-      this->data->ep3_map_index, this->data->ep3_com_deck_index, tournament_state_filename);
+      this->data->ep3_map_index,
+      this->data->ep3_com_deck_index,
+      this->immutable ? "" : tournament_state_filename);
   this->ep3_tournament_index->link_all_clients(this);
 }
 

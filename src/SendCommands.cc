@@ -732,6 +732,7 @@ void send_save_file_data_bb(std::shared_ptr<Client> c) {
 
   SC_SyncSaveFiles_BB_E7 cmd;
   cmd.char_file = *p;
+  cmd.char_file.bank = *c->bank_file();
   cmd.system_file = *sys;
   if (team) {
     cmd.team_membership = team->full_membership_for_member(c->login->account->account_id);

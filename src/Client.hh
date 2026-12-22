@@ -302,20 +302,20 @@ public:
 
   void import_blocked_senders(const parray<le_uint32_t, 30>& blocked_senders);
 
-  static std::string system_filename(const std::string& bb_username);
   std::string system_filename() const;
   std::shared_ptr<PSOBBBaseSystemFile> system_file(bool allow_load = true);
   std::shared_ptr<const PSOBBBaseSystemFile> system_file(bool throw_if_missing = true) const;
   void save_system_file() const;
 
-  static std::string guild_card_filename(const std::string& bb_username);
   std::string guild_card_filename() const;
   std::shared_ptr<PSOBBGuildCardFile> guild_card_file(bool allow_load = true);
   std::shared_ptr<const PSOBBGuildCardFile> guild_card_file(bool allow_load = true) const;
   void save_guild_card_file() const;
 
-  static std::string character_filename(const std::string& bb_username, ssize_t index);
-  static std::string backup_character_filename(uint32_t account_id, size_t index, bool is_ep3);
+  std::string backup_character_filename(const Account& acc, size_t index, bool is_ep3) const;
+  std::string backup_character_filename(size_t index, bool is_ep3) const;
+  std::string character_filename(const BBLicense& lic, ssize_t index) const;
+  std::string character_filename(ssize_t index) const;
   std::string character_filename() const;
   std::shared_ptr<PSOBBCharacterFile> character_file(bool allow_load = true, bool allow_overlay = true);
   std::shared_ptr<const PSOBBCharacterFile> character_file(bool throw_if_missing = true, bool allow_overlay = true) const;
@@ -339,7 +339,7 @@ public:
     return this->overlay_character_data.get() != nullptr;
   }
 
-  static std::string bank_filename(const std::string& bb_username, ssize_t index);
+  std::string bank_filename(ssize_t index) const;
   std::string bank_filename() const;
   std::shared_ptr<PlayerBank> bank_file(bool allow_load = true);
   std::shared_ptr<const PlayerBank> bank_file(bool throw_if_missing = true) const;
@@ -352,8 +352,8 @@ public:
 
   void save_all();
 
-  void load_backup_character(uint32_t account_id, size_t index);
-  std::shared_ptr<PSOGCEp3CharacterFile::Character> load_ep3_backup_character(uint32_t account_id, size_t index);
+  void load_backup_character(size_t index);
+  std::shared_ptr<PSOGCEp3CharacterFile::Character> load_ep3_backup_character(size_t index);
   void unload_character(bool save);
 
   void import_challenge_records(const PlayerRecordsChallengeBB& new_records);

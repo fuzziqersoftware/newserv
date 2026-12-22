@@ -4419,253 +4419,290 @@ Action a_disassemble_ep3_battle_record(
       Episode3::BattleRecord(read_input_data(args)).print(stdout);
     });
 
-Action a_run_server_replay_log(
-    "", nullptr, +[](phosg::Arguments& args) {
-      {
-        std::string build_date = phosg::format_time(BUILD_TIMESTAMP);
-        config_log.info_f("newserv {} compiled at {}", GIT_REVISION_HASH, build_date);
-      }
+static void run_server_replay_log_fn(phosg::Arguments& args) {
+  {
+    std::string build_date = phosg::format_time(BUILD_TIMESTAMP);
+    config_log.info_f("newserv {} compiled at {}", GIT_REVISION_HASH, build_date);
+  }
 
-      if (!std::filesystem::is_directory("system/players")) {
-        config_log.info_f("Players directory does not exist; creating it");
-        std::filesystem::create_directories("system/players");
-      }
-
-      const auto& args_replay_log_filenames = args.get_multi<std::string>("replay-log");
-      std::vector<std::string> replay_log_filenames;
-      for (auto& log_filename : args_replay_log_filenames) {
-        if (std::filesystem::is_directory(log_filename)) {
-          for (const auto& item : std::filesystem::directory_iterator(log_filename)) {
-            std::string test_filename = item.path().filename().string();
-            if (test_filename.ends_with(".test.txt")) {
-              replay_log_filenames.emplace_back(std::format("{}/{}", log_filename, test_filename));
-            }
-          }
-        } else {
-          replay_log_filenames.emplace_back(std::move(log_filename));
+  const auto& args_replay_log_filenames = args.get_multi<std::string>("replay-log");
+  std::vector<std::string> replay_log_filenames;
+  for (auto& log_filename : args_replay_log_filenames) {
+    if (std::filesystem::is_directory(log_filename)) {
+      for (const auto& item : std::filesystem::directory_iterator(log_filename)) {
+        std::string test_filename = item.path().filename().string();
+        if (test_filename.ends_with(".test.txt")) {
+          replay_log_filenames.emplace_back(std::format("{}/{}", log_filename, test_filename));
         }
       }
+    } else {
+      replay_log_filenames.emplace_back(std::move(log_filename));
+    }
+  }
 
 #ifndef PHOSG_WINDOWS
-      signal(SIGPIPE, SIG_IGN);
+  signal(SIGPIPE, SIG_IGN);
 #endif
-      if (!phosg::is_windows() && isatty(fileno(stderr))) {
-        use_terminal_colors = true;
-      }
+  if (!phosg::is_windows() && isatty(fileno(stderr))) {
+    use_terminal_colors = true;
+  }
 
-      auto data_index = std::make_shared<DataIndex>(get_config_filename(args));
-      if (args.get<bool>("debug")) {
-        data_index->is_debug = true;
-      }
-      data_index->load_all(args.get<bool>("disable-fast-load") ? 1 : 0);
-      auto state = ServerState::create_shared(data_index, !replay_log_filenames.empty());
+  auto data_index = std::make_shared<DataIndex>(get_config_filename(args));
+  if (args.get<bool>("debug")) {
+    data_index->is_debug = true;
+  }
+  data_index->load_all(args.get<bool>("disable-fast-load") ? 1 : 0);
+  auto state = ServerState::create_shared(
+      data_index, !replay_log_filenames.empty() || args.get<bool>("immutable"));
 
-      std::shared_ptr<ServerShell> shell;
-      std::shared_ptr<SignalWatcher> signal_watcher;
-      std::map<std::string, std::shared_ptr<ReplaySession>> replay_sessions;
-      size_t succeeded_replay_count = 0;
-      size_t failed_replay_count = 0;
+  if (state->immutable) {
+    state->players_dir += std::format("/session-{}", phosg::now());
+  }
+  if (!std::filesystem::is_directory(state->players_dir)) {
+    config_log.info_f("Players directory {} does not exist; creating it", state->players_dir);
+    std::filesystem::create_directories(state->players_dir);
+    if (state->immutable) {
+      config_log.info_f("This session is immutable; {} will be deleted at shutdown time", state->players_dir);
+    }
+  }
 
-      auto run_replay = [&](const std::string& log_filename, std::shared_ptr<ReplaySession> replay_session) -> asio::awaitable<void> {
+  std::shared_ptr<ServerShell> shell;
+  std::shared_ptr<SignalWatcher> signal_watcher;
+  std::map<std::string, std::shared_ptr<ReplaySession>> replay_sessions;
+  size_t succeeded_replay_count = 0;
+  size_t failed_replay_count = 0;
+
+  auto run_replay = [&](const std::string& log_filename, std::shared_ptr<ReplaySession> replay_session) -> asio::awaitable<void> {
+    phosg::log_info_f("[Replay] {} ...", log_filename);
+    co_await replay_session->run();
+    if (!replay_session->failure_str().empty()) {
+      failed_replay_count++;
+      phosg::log_error_f("[Replay] {} failed:\n{}", log_filename, replay_session->failure_str());
+    } else {
+      succeeded_replay_count++;
+      phosg::log_info_f("[Replay] {} OK", log_filename);
+    }
+    phosg::log_info_f("[Replay] {} succeeded / {} failed / {} total",
+        succeeded_replay_count, failed_replay_count, replay_sessions.size());
+
+    if ((succeeded_replay_count + failed_replay_count) == replay_log_filenames.size()) {
+      phosg::log_info_f("[Replay] All replays complete; exiting");
+      state->io_context->stop();
+    }
+  };
+  auto run_replays_sequentially = [&]() -> asio::awaitable<void> {
+    try {
+      for (const auto& [log_filename, replay_session] : replay_sessions) {
         phosg::log_info_f("[Replay] {} ...", log_filename);
         co_await replay_session->run();
         if (!replay_session->failure_str().empty()) {
-          failed_replay_count++;
           phosg::log_error_f("[Replay] {} failed:\n{}", log_filename, replay_session->failure_str());
-        } else {
-          succeeded_replay_count++;
-          phosg::log_info_f("[Replay] {} OK", log_filename);
+          break;
         }
-        phosg::log_info_f("[Replay] {} succeeded / {} failed / {} total",
-            succeeded_replay_count, failed_replay_count, replay_sessions.size());
+        phosg::log_info_f("[Replay] {} OK", log_filename);
+        state->reset_between_replays();
+      }
+      phosg::log_info_f("[Replay] All replays complete");
+    } catch (const std::exception& e) {
+      phosg::log_info_f("[Replay] Replays failed: {}", e.what());
+    }
+    state->io_context->stop();
+  };
 
-        if ((succeeded_replay_count + failed_replay_count) == replay_log_filenames.size()) {
-          phosg::log_info_f("[Replay] All replays complete; exiting");
-          state->io_context->stop();
-        }
-      };
-      auto run_replays_sequentially = [&]() -> asio::awaitable<void> {
-        try {
-          for (const auto& [log_filename, replay_session] : replay_sessions) {
-            phosg::log_info_f("[Replay] {} ...", log_filename);
-            co_await replay_session->run();
-            if (!replay_session->failure_str().empty()) {
-              phosg::log_error_f("[Replay] {} failed:\n{}", log_filename, replay_session->failure_str());
-              break;
-            }
-            phosg::log_info_f("[Replay] {} OK", log_filename);
-            state->reset_between_replays();
-          }
-          phosg::log_info_f("[Replay] All replays complete");
-        } catch (const std::exception& e) {
-          phosg::log_info_f("[Replay] Replays failed: {}", e.what());
-        }
-        state->io_context->stop();
-      };
+  // TODO: Abstract this properly somehow
+  if (state->immutable) {
+    state->data->dol_file_index = std::make_shared<DOLFileIndex>();
+  }
 
-      if (!replay_log_filenames.empty()) {
-        // TODO: Do this properly via a config option, you lazy bum
-        state->data->dol_file_index = std::make_shared<DOLFileIndex>();
+  if (!replay_log_filenames.empty()) {
+    state->game_server = std::make_shared<GameServer>(state.get());
+    if (args.get<bool>("parallel")) {
+      for (const auto& log_filename : replay_log_filenames) {
+        auto replay_state = state->clone_shared();
+        replay_state->game_server = std::make_shared<GameServer>(replay_state.get());
+        replay_state->players_dir += std::format("/replay-{:016X}", reinterpret_cast<uint64_t>(replay_state.get()));
+        phosg::log_info_f("[Replay] Using players directory {} for {}", replay_state->players_dir, log_filename);
+        std::filesystem::create_directories(replay_state->players_dir);
+
+        phosg::log_info_f("[Replay] Loading {}", log_filename);
+        auto log_f = phosg::fopen_unique(log_filename, "rt");
+        auto replay_session = std::make_shared<ReplaySession>(replay_state, log_f.get());
+        replay_sessions.emplace(log_filename, replay_session);
+
+        asio::co_spawn(*state->io_context, run_replay(log_filename, replay_session), asio::detached);
+      }
+
+    } else {
+      for (const auto& log_filename : replay_log_filenames) {
+        phosg::log_info_f("[Replay] Loading {}", log_filename);
+        auto log_f = phosg::fopen_unique(log_filename, "rt");
+        replay_sessions.emplace(log_filename, std::make_shared<ReplaySession>(state, log_f.get()));
+      }
+      asio::co_spawn(*state->io_context, run_replays_sequentially(), asio::detached);
+    }
+
+  } else {
+    if (state->data->dns_server_port) {
+      if (!state->data->dns_server_addr.empty()) {
+        config_log.info_f("Starting DNS server on {}:{}", state->data->dns_server_addr, state->data->dns_server_port);
+      } else {
+        config_log.info_f("Starting DNS server on port {}", state->data->dns_server_port);
+      }
+      state->dns_server = std::make_shared<DNSServer>(state.get());
+      state->dns_server->listen(state->data->dns_server_addr, state->data->dns_server_port);
+    } else {
+      config_log.info_f("DNS server is disabled");
+    }
+
+    config_log.info_f("Opening sockets");
+    for (const auto& [_, pc] : state->data->name_to_port_config) {
+      if (!state->game_server.get()) {
+        config_log.info_f("Starting game server");
         state->game_server = std::make_shared<GameServer>(state.get());
+      }
+      std::string spec = std::format("TG-{}-{}-{}-{}",
+          pc.port, phosg::name_for_enum(pc.version), pc.name, phosg::name_for_enum(pc.behavior));
+      state->game_server->listen(spec, pc.addr, pc.port, pc.version, pc.behavior);
+    }
 
-        if (args.get<bool>("parallel")) {
-          for (const auto& log_filename : replay_log_filenames) {
-            auto replay_state = state->clone_shared();
-            replay_state->game_server = std::make_shared<GameServer>(replay_state.get());
-
-            phosg::log_info_f("[Replay] Loading {}", log_filename);
-            auto log_f = phosg::fopen_unique(log_filename, "rt");
-            auto replay_session = std::make_shared<ReplaySession>(replay_state, log_f.get());
-            replay_sessions.emplace(log_filename, replay_session);
-
-            asio::co_spawn(*state->io_context, run_replay(log_filename, replay_session), asio::detached);
-          }
-
-        } else {
-          for (const auto& log_filename : replay_log_filenames) {
-            phosg::log_info_f("[Replay] Loading {}", log_filename);
-            auto log_f = phosg::fopen_unique(log_filename, "rt");
-            replay_sessions.emplace(log_filename, std::make_shared<ReplaySession>(state, log_f.get()));
-          }
-          asio::co_spawn(*state->io_context, run_replays_sequentially(), asio::detached);
-        }
-
-      } else {
-        if (state->data->dns_server_port) {
-          if (!state->data->dns_server_addr.empty()) {
-            config_log.info_f("Starting DNS server on {}:{}", state->data->dns_server_addr, state->data->dns_server_port);
+    if (!state->data->ip_stack_addresses.empty() ||
+        !state->data->ppp_stack_addresses.empty() ||
+        !state->data->ppp_raw_addresses.empty()) {
+      config_log.info_f("Starting IP/PPP stack simulator");
+      state->ip_stack_simulator = std::make_shared<IPStackSimulator>(state.get());
+      for (const auto& it : state->data->ip_stack_addresses) {
+        auto netloc = phosg::parse_netloc(it);
+        std::string spec = (netloc.second == 0) ? ("T-IPS-" + netloc.first) : std::format("T-IPS-{}", netloc.second);
+        state->ip_stack_simulator->listen(
+            spec, netloc.first, netloc.second, VirtualNetworkProtocol::ETHERNET_TAPSERVER);
+      }
+      for (const auto& it : state->data->ppp_stack_addresses) {
+        auto netloc = phosg::parse_netloc(it);
+        std::string spec = (netloc.second == 0) ? ("T-PPPST-" + netloc.first) : std::format("T-PPPST-{}", netloc.second);
+        state->ip_stack_simulator->listen(
+            spec, netloc.first, netloc.second, VirtualNetworkProtocol::HDLC_TAPSERVER);
+      }
+      for (const auto& it : state->data->ppp_raw_addresses) {
+        auto netloc = phosg::parse_netloc(it);
+        std::string spec = (netloc.second == 0) ? ("T-PPPSR-" + netloc.first) : std::format("T-PPPSR-{}", netloc.second);
+        state->ip_stack_simulator->listen(
+            spec, netloc.first, netloc.second, VirtualNetworkProtocol::HDLC_RAW);
+        if (netloc.second) {
+          if (state->data->local_address == 0 && state->data->external_address == 0) {
+            config_log.info_f(
+                "Cannot generate Devolution phone numbers for {} because LocalAddress and ExternalAddress are not specified in the configuration",
+                spec);
+          } else if (state->data->local_address == 0) {
+            config_log.info_f(
+                "Note: The Devolution phone number for {} is {} (external)",
+                spec, devolution_phone_number_for_netloc(state->data->external_address, netloc.second));
+          } else if (state->data->external_address == 0) {
+            config_log.info_f(
+                "Note: The Devolution phone number for {} is {} (local)",
+                spec, devolution_phone_number_for_netloc(state->data->local_address, netloc.second));
+          } else if (state->data->local_address == state->data->external_address) {
+            config_log.info_f(
+                "Note: The Devolution phone number for {} is {} (local+external)",
+                spec, devolution_phone_number_for_netloc(state->data->local_address, netloc.second));
           } else {
-            config_log.info_f("Starting DNS server on port {}", state->data->dns_server_port);
+            config_log.info_f(
+                "Note: The Devolution phone numbers for {} are {} (local) and {} (external)",
+                spec,
+                devolution_phone_number_for_netloc(state->data->local_address, netloc.second),
+                devolution_phone_number_for_netloc(state->data->external_address, netloc.second));
           }
-          state->dns_server = std::make_shared<DNSServer>(state.get());
-          state->dns_server->listen(state->data->dns_server_addr, state->data->dns_server_port);
-        } else {
-          config_log.info_f("DNS server is disabled");
         }
+      }
+    }
 
-        config_log.info_f("Opening sockets");
-        for (const auto& [_, pc] : state->data->name_to_port_config) {
-          if (!state->game_server.get()) {
-            config_log.info_f("Starting game server");
-            state->game_server = std::make_shared<GameServer>(state.get());
-          }
-          std::string spec = std::format("TG-{}-{}-{}-{}",
-              pc.port, phosg::name_for_enum(pc.version), pc.name, phosg::name_for_enum(pc.behavior));
-          state->game_server->listen(spec, pc.addr, pc.port, pc.version, pc.behavior);
-        }
+    if (!state->data->http_addresses.empty()) {
+      config_log.info_f("Starting API HTTP server");
+      state->http_server = std::make_shared<HTTPServer>(state.get());
+      for (const auto& it : state->data->http_addresses) {
+        auto netloc = phosg::parse_netloc(it);
+        state->http_server->listen(netloc.first, netloc.second);
+      }
+    }
 
-        if (!state->data->ip_stack_addresses.empty() ||
-            !state->data->ppp_stack_addresses.empty() ||
-            !state->data->ppp_raw_addresses.empty()) {
-          config_log.info_f("Starting IP/PPP stack simulator");
-          state->ip_stack_simulator = std::make_shared<IPStackSimulator>(state.get());
-          for (const auto& it : state->data->ip_stack_addresses) {
-            auto netloc = phosg::parse_netloc(it);
-            std::string spec = (netloc.second == 0) ? ("T-IPS-" + netloc.first) : std::format("T-IPS-{}", netloc.second);
-            state->ip_stack_simulator->listen(
-                spec, netloc.first, netloc.second, VirtualNetworkProtocol::ETHERNET_TAPSERVER);
-          }
-          for (const auto& it : state->data->ppp_stack_addresses) {
-            auto netloc = phosg::parse_netloc(it);
-            std::string spec = (netloc.second == 0) ? ("T-PPPST-" + netloc.first) : std::format("T-PPPST-{}", netloc.second);
-            state->ip_stack_simulator->listen(
-                spec, netloc.first, netloc.second, VirtualNetworkProtocol::HDLC_TAPSERVER);
-          }
-          for (const auto& it : state->data->ppp_raw_addresses) {
-            auto netloc = phosg::parse_netloc(it);
-            std::string spec = (netloc.second == 0) ? ("T-PPPSR-" + netloc.first) : std::format("T-PPPSR-{}", netloc.second);
-            state->ip_stack_simulator->listen(
-                spec, netloc.first, netloc.second, VirtualNetworkProtocol::HDLC_RAW);
-            if (netloc.second) {
-              if (state->data->local_address == 0 && state->data->external_address == 0) {
-                config_log.info_f(
-                    "Cannot generate Devolution phone numbers for {} because LocalAddress and ExternalAddress are not specified in the configuration",
-                    spec);
-              } else if (state->data->local_address == 0) {
-                config_log.info_f(
-                    "Note: The Devolution phone number for {} is {} (external)",
-                    spec, devolution_phone_number_for_netloc(state->data->external_address, netloc.second));
-              } else if (state->data->external_address == 0) {
-                config_log.info_f(
-                    "Note: The Devolution phone number for {} is {} (local)",
-                    spec, devolution_phone_number_for_netloc(state->data->local_address, netloc.second));
-              } else if (state->data->local_address == state->data->external_address) {
-                config_log.info_f(
-                    "Note: The Devolution phone number for {} is {} (local+external)",
-                    spec, devolution_phone_number_for_netloc(state->data->local_address, netloc.second));
-              } else {
-                config_log.info_f(
-                    "Note: The Devolution phone numbers for {} are {} (local) and {} (external)",
-                    spec,
-                    devolution_phone_number_for_netloc(state->data->local_address, netloc.second),
-                    devolution_phone_number_for_netloc(state->data->external_address, netloc.second));
-              }
-            }
-          }
-        }
-
-        if (!state->data->http_addresses.empty()) {
-          config_log.info_f("Starting API HTTP server");
-          state->http_server = std::make_shared<HTTPServer>(state.get());
-          for (const auto& it : state->data->http_addresses) {
-            auto netloc = phosg::parse_netloc(it);
-            state->http_server->listen(netloc.first, netloc.second);
-          }
-        }
-
-        if (replay_sessions.empty()) {
-          state->events.start(
-              state->io_context, state->http_server, state->data->max_event_log_file_size, state->data->persist_stats);
-        }
+    // Don't record stats or events during immutable sessions
+    if (!state->immutable) {
+      state->events.start(
+          state->io_context, state->http_server, state->data->max_event_log_file_size, state->data->persist_stats);
+    }
 
 #ifndef PHOSG_WINDOWS
-        config_log.info_f("Enabling signal watcher");
-        signal_watcher = std::make_shared<SignalWatcher>(state.get());
+    config_log.info_f("Enabling signal watcher");
+    signal_watcher = std::make_shared<SignalWatcher>(state.get());
 #endif
-      }
+  }
 
 #ifndef PHOSG_WINDOWS
-      if (!state->data->username.empty()) {
-        config_log.info_f("Switching to user {}", state->data->username);
-        drop_privileges(state->data->username);
-      }
+  if (!state->data->username.empty()) {
+    config_log.info_f("Switching to user {}", state->data->username);
+    drop_privileges(state->data->username);
+  }
 #endif
 
-      bool should_run_shell;
-      if (state->data->run_shell_behavior == DataIndex::RunShellBehavior::DEFAULT) {
-        should_run_shell = isatty(fileno(stdin));
-      } else if (state->data->run_shell_behavior == DataIndex::RunShellBehavior::ALWAYS) {
-        should_run_shell = true;
-      } else {
-        should_run_shell = false;
-      }
-      if (should_run_shell) {
-        should_run_shell = replay_log_filenames.empty();
-      }
+  bool should_run_shell;
+  if (state->data->run_shell_behavior == DataIndex::RunShellBehavior::DEFAULT) {
+    should_run_shell = isatty(fileno(stdin));
+  } else if (state->data->run_shell_behavior == DataIndex::RunShellBehavior::ALWAYS) {
+    should_run_shell = true;
+  } else {
+    should_run_shell = false;
+  }
+  if (should_run_shell) {
+    should_run_shell = replay_log_filenames.empty();
+  }
 
-      config_log.info_f("Ready");
-      if (should_run_shell) {
-        shell = std::make_shared<ServerShell>(state.get());
-      }
+  config_log.info_f("Ready");
+  if (should_run_shell) {
+    shell = std::make_shared<ServerShell>(state.get());
+  }
 
-      state->io_context->run();
-      config_log.info_f("Normal shutdown");
+  state->io_context->run();
+  config_log.info_f("Normal shutdown");
 
-      if (!replay_sessions.empty()) {
-        size_t num_failed_replays = 0;
-        for (const auto& [log_filename, replay_session] : replay_sessions) {
-          if (!replay_session->failure_str().empty()) {
-            config_log.warning_f("Replay failed: {}", log_filename);
-            num_failed_replays++;
-          }
-        }
-        if (num_failed_replays) {
-          throw std::runtime_error(std::format("{}/{} replays failed", num_failed_replays, replay_sessions.size()));
-        } else {
-          config_log.info_f("All {} replays succeeded", replay_sessions.size());
-        }
+  if (!replay_sessions.empty()) {
+    size_t num_failed_replays = 0;
+    for (const auto& [log_filename, replay_session] : replay_sessions) {
+      if (!replay_session->failure_str().empty()) {
+        config_log.warning_f("Replay failed: {}", log_filename);
+        num_failed_replays++;
       }
-    });
+    }
+    if (num_failed_replays) {
+      throw std::runtime_error(std::format("{}/{} replays failed", num_failed_replays, replay_sessions.size()));
+    } else {
+      config_log.info_f("All {} replays succeeded", replay_sessions.size());
+    }
+  }
+
+  if (state->immutable) {
+    phosg::log_info_f("Deleting temporary players directory {}", state->players_dir);
+    std::filesystem::remove_all(state->players_dir);
+  }
+}
+
+Action a_run_server_replay_log_implicit("", nullptr, run_server_replay_log_fn);
+Action a_run_server_replay_log(
+    "run-server", "\
+  run-server [OPTIONS]\n\
+    The default action: run the game server. Options:\n\
+        --debug: Set all loggers to the DEBUG level. Makes logs very verbose.\n\
+        --disable-fast-load: Load data sequentially at startup.\n\
+        --immutable: Disable modifications of account data, BB team state, and\n\
+            Episode 3 tournament state; these data structures begin empty\n\
+            regardless of what's stored on disk, and changes are not written\n\
+            to disk.\n\
+        --replay-log=FILENAME: Replay a session log file against the server.\n\
+            This option may be given multiple times. The server shuts down\n\
+            when all replays are complete. This option also disables the\n\
+            interactive shell. Implies --immutable.\n\
+        --parallel: Run log replays in parallel; without this option, they run\n\
+            sequentially. Each replay runs in an isolated server instance in\n\
+            either case.\n",
+    run_server_replay_log_fn);
 
 void print_version_info() {
   std::string build_date = phosg::format_time(BUILD_TIMESTAMP);

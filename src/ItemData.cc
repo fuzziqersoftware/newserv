@@ -64,9 +64,10 @@ ItemData::ItemData(const ItemData& other) {
 }
 
 ItemData::ItemData(uint64_t first, uint64_t second) {
-  *reinterpret_cast<be_uint64_t*>(&this->data1[0]) = first;
-  this->data1d[2] = phosg::bswap32((second >> 32) & 0xFFFFFFFF);
-  this->data2d = phosg::bswap32(second & 0xFFFFFFFF);
+  this->data1qb = first;
+  this->data1db[2] = (second >> 32) & 0xFFFFFFFF;
+  this->id = 0xFFFFFFFF;
+  this->data2db = second & 0xFFFFFFFF;
 }
 
 ItemData::ItemData(std::initializer_list<uint8_t> data) {

@@ -28,7 +28,7 @@ public:
     return this->failure;
   }
 
-private:
+protected:
   struct Event {
     enum class Type {
       CONNECT = 0,

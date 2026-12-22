@@ -771,7 +771,7 @@ void AccountIndex::add(std::shared_ptr<Account> a) {
 }
 
 void AccountIndex::add_locked(std::shared_ptr<Account> a) {
-  if (this->force_all_temporary) {
+  if (this->immutable) {
     a->is_temporary = true;
   }
 
@@ -995,8 +995,8 @@ std::shared_ptr<Account> AccountIndex::create_temporary_account_for_shared_accou
   return ret;
 }
 
-AccountIndex::AccountIndex(bool force_all_temporary) : force_all_temporary(force_all_temporary) {
-  if (!this->force_all_temporary) {
+AccountIndex::AccountIndex(bool immutable) : immutable(immutable) {
+  if (!this->immutable) {
     if (!std::filesystem::is_directory("system/licenses")) {
       std::filesystem::create_directories("system/licenses");
     } else {

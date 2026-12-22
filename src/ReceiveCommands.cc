@@ -2151,7 +2151,7 @@ static void on_09(std::shared_ptr<Client> c, Channel::Message& msg) {
 
           // Suppress the time field during replays, since it will not contain the same value as when the test was
           // recorded
-          if (!c->s->is_replay) {
+          if (!c->s->immutable) {
             uint64_t seconds_ago = (phosg::now() - game->creation_time) / 1000000ULL;
             uint64_t minutes_ago = seconds_ago / 60;
             uint64_t hours_ago = minutes_ago / 60;
@@ -3857,7 +3857,6 @@ static void on_E5_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
     }
   } else {
     try {
-
       c->create_character_file(
           c->login->account->account_id, c->language(), cmd.preview.visual, c->s->data->level_table(c->version()));
       c->s->events.on_create_character(c->ev_source());

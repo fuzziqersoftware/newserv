@@ -36,20 +36,17 @@ uint32_t TeamIndex::Team::Member::privilege_level() const {
   }
 }
 
-TeamIndex::Team::Team(uint32_t team_id) : Team() {
+TeamIndex::Team::Team(std::string base_filename, uint32_t team_id) : Team() {
   this->team_id = team_id;
-}
-
-std::string TeamIndex::Team::json_filename() const {
-  return std::format("system/teams/{:08X}.json", this->team_id);
-}
-
-std::string TeamIndex::Team::flag_filename() const {
-  return std::format("system/teams/{:08X}.bmp", this->team_id);
+  this->base_filename = std::move(base_filename);
 }
 
 void TeamIndex::Team::load_config() {
-  auto json = phosg::JSON::parse(phosg::load_file(this->json_filename()));
+  if (this->base_filename.empty()) {
+    throw std::logic_error("Team::load_config cannot be used in immutable mode");
+  }
+
+  auto json = phosg::JSON::parse(phosg::load_file(this->base_filename + ".json"));
   this->name = json.get_string("Name");
   this->spent_points = json.get_int("SpentPoints");
   for (const auto& member_it : json.get_list("Members")) {
@@ -97,11 +94,20 @@ phosg::JSON TeamIndex::Team::json() const {
 }
 
 void TeamIndex::Team::save_config() const {
-  phosg::save_file(this->json_filename(), this->json().serialize(phosg::JSON::SerializeOption::FORMAT | phosg::JSON::SerializeOption::HEX_INTEGERS | phosg::JSON::SerializeOption::ESCAPE_CONTROLS_ONLY));
+  if (!this->base_filename.empty()) {
+    constexpr uint32_t serialize_options = phosg::JSON::SerializeOption::FORMAT |
+        phosg::JSON::SerializeOption::HEX_INTEGERS |
+        phosg::JSON::SerializeOption::ESCAPE_CONTROLS_ONLY;
+    phosg::save_file(this->base_filename + ".json", this->json().serialize(serialize_options));
+  }
 }
 
 void TeamIndex::Team::load_flag() {
-  auto img = phosg::ImageRGBA8888N::from_file_data(phosg::load_file(this->flag_filename()));
+  if (this->base_filename.empty()) {
+    throw std::logic_error("Team::load_flag cannot be used in immutable mode");
+  }
+
+  auto img = phosg::ImageRGBA8888N::from_file_data(phosg::load_file(this->base_filename + ".bmp"));
   if (img.get_width() != 32 || img.get_height() != 32) {
     throw std::runtime_error("incorrect flag image dimensions");
   }
@@ -124,16 +130,17 @@ phosg::ImageRGBA8888N TeamIndex::Team::decode_flag_data() const {
 }
 
 void TeamIndex::Team::save_flag() const {
-  if (!this->flag_data) {
-    return;
+  if (this->flag_data && !this->base_filename.empty()) {
+    auto img = this->decode_flag_data();
+    phosg::save_file(this->base_filename + ".bmp", img.serialize(phosg::ImageFormat::WINDOWS_BITMAP));
   }
-  auto img = this->decode_flag_data();
-  phosg::save_file(this->flag_filename(), img.serialize(phosg::ImageFormat::WINDOWS_BITMAP));
 }
 
 void TeamIndex::Team::delete_files() const {
-  std::filesystem::remove(this->json_filename());
-  std::filesystem::remove(this->flag_filename());
+  if (!this->base_filename.empty()) {
+    std::filesystem::remove(this->base_filename + ".json");
+    std::filesystem::remove(this->base_filename + ".bmp");
+  }
 }
 
 PSOBBBaseTeamMembership TeamIndex::Team::base_membership_for_member(uint32_t account_id) const {
@@ -253,6 +260,10 @@ TeamIndex::TeamIndex(const std::string& directory, const phosg::JSON& reward_def
     this->reward_defs.emplace(reward_id, std::move(rw));
   }
 
+  if (this->directory.empty()) {
+    return; // Replay mode; don't save anything to disk
+  }
+
   if (!std::filesystem::is_directory(this->directory)) {
     std::filesystem::create_directories(this->directory.c_str());
     return;
@@ -266,7 +277,7 @@ TeamIndex::TeamIndex(const std::string& directory, const phosg::JSON& reward_def
     } else if (filename.ends_with(".json")) {
       try {
         uint32_t team_id = stoul(filename.substr(0, filename.size() - 5), nullptr, 16);
-        auto team = std::make_shared<Team>(team_id);
+        auto team = std::make_shared<Team>(std::format("{}/{:08X}", this->directory, team_id), team_id);
         team->load_config();
         try {
           team->load_flag();
@@ -320,9 +331,13 @@ std::vector<std::shared_ptr<const TeamIndex::Team>> TeamIndex::all() const {
 
 std::shared_ptr<const TeamIndex::Team> TeamIndex::create(
     const std::string& name, uint32_t master_account_id, const std::string& master_name) {
-  auto team = std::make_shared<Team>(this->next_team_id++);
-  phosg::save_file(this->directory + "/base.json", phosg::JSON::dict({{"NextTeamID", this->next_team_id}}).serialize());
+  uint32_t team_id = this->next_team_id++;
+  if (!this->directory.empty()) {
+    phosg::save_file(
+        this->directory + "/base.json", phosg::JSON::dict({{"NextTeamID", this->next_team_id}}).serialize());
+  }
 
+  auto team = std::make_shared<Team>(std::format("{}/{:08X}", this->directory, team_id), team_id);
   Team::Member m;
   m.account_id = master_account_id;
   m.flags = 0;

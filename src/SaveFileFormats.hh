@@ -947,8 +947,7 @@ struct PSOBBCharacterFile {
 
 struct PSOCHARFile {
   // This is the format of .psochar files used by newserv and Ephinea (and perhaps other servers as well). newserv
-  // doesn't actually use this structure in its logic, so it's here primarily for documentation.
-
+  // doesn't actually use this structure in its logic; it's here for documentation purposes.
   /* 0000 */ PSOCommandHeaderBB header; // command = 0x00E7, size = 0x399C, flag = 0
   /* 0008 */ PSOBBCharacterFile character;
   /* 2EAC */ PSOBBBaseSystemFile system;

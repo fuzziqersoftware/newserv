@@ -705,7 +705,7 @@ PSOEncryption::Type PSOV2OrV3ImitatorEncryption::type() const {
 }
 
 PSOBBMultiKeyDetectorEncryption::PSOBBMultiKeyDetectorEncryption(
-    const std::vector<std::shared_ptr<const PSOBBEncryption::KeyFile>>& possible_keys,
+    const std::map<std::string, std::shared_ptr<const PSOBBEncryption::KeyFile>>& possible_keys,
     const std::unordered_set<std::string>& expected_first_data,
     const void* seed,
     size_t seed_size)
@@ -730,7 +730,7 @@ void PSOBBMultiKeyDetectorEncryption::decrypt(void* data, size_t size) {
     throw std::logic_error("initial decryption size does not match expected first data size");
   }
 
-  for (const auto& key : this->possible_keys) {
+  for (const auto& [key_name, key] : this->possible_keys) {
     this->active_key = key;
     this->active_crypt = std::make_shared<PSOBBEncryption>(*this->active_key, this->seed.data(), this->seed.size());
     std::string test_data(reinterpret_cast<const char*>(data), size);

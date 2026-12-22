@@ -233,7 +233,6 @@ Client::~Client() {
   if ((this->version() == Version::BB_V4) && (this->character_data.get())) {
     this->save_all();
   }
-  this->log.info_f("Deleted");
 }
 
 EventSource Client::ev_source() const {
@@ -462,18 +461,17 @@ void Client::set_login(std::unique_ptr<Login>&& new_login) {
 
 // System file
 
-std::string Client::system_filename(const std::string& bb_username) {
-  return std::format("system/players/system_{}.psosys", bb_username);
-}
-
 std::string Client::system_filename() const {
   if (this->version() != Version::BB_V4) {
     throw std::logic_error("non-BB players do not have system data");
   }
-  if (!this->login || !this->login->bb_license) {
-    throw std::logic_error("client is not logged in");
+  if (!this->login) {
+    throw std::logic_error("Client is not logged in");
   }
-  return this->system_filename(this->login->bb_license->username);
+  if (!this->login->bb_license) {
+    throw std::logic_error("Client is not logged in using BB");
+  }
+  return std::format("{}/system_{}.psosys", this->s->players_dir, this->login->bb_license->username);
 }
 
 std::shared_ptr<PSOBBBaseSystemFile> Client::system_file(bool allow_load) {
@@ -501,18 +499,17 @@ void Client::save_system_file() const {
 
 // Guild Card file
 
-std::string Client::guild_card_filename(const std::string& bb_username) {
-  return std::format("system/players/guild_cards_{}.psocard", bb_username);
-}
-
 std::string Client::guild_card_filename() const {
   if (this->version() != Version::BB_V4) {
     throw std::logic_error("non-BB players do not have saved Guild Card files");
   }
-  if (!this->login || !this->login->bb_license) {
-    throw std::logic_error("client is not logged in");
+  if (!this->login) {
+    throw std::logic_error("Client is not logged in");
   }
-  return this->guild_card_filename(this->login->bb_license->username);
+  if (!this->login->bb_license) {
+    throw std::logic_error("Client is not logged in using BB");
+  }
+  return std::format("{}/guild_cards_{}.psocard", this->s->players_dir, this->login->bb_license->username);
 }
 
 std::shared_ptr<PSOBBGuildCardFile> Client::guild_card_file(bool allow_load) {
@@ -540,29 +537,37 @@ void Client::save_guild_card_file() const {
 
 // Character file
 
-std::string Client::character_filename(const std::string& bb_username, ssize_t index) {
-  if (bb_username.empty()) {
-    throw std::logic_error("non-BB players do not have saved character filenames");
+std::string Client::backup_character_filename(const Account& acc, size_t index, bool is_ep3) const {
+  return std::format("/backup_player_{}_{}.{}",
+      this->s->players_dir, acc.account_id, index, is_ep3 ? "pso3char" : "psochar");
+}
+
+std::string Client::backup_character_filename(size_t index, bool is_ep3) const {
+  if (!this->login) {
+    throw std::logic_error("Client is not logged in");
   }
+  return this->backup_character_filename(*this->login->account, index, is_ep3);
+}
+
+std::string Client::character_filename(const BBLicense& lic, ssize_t index) const {
   if (index < 0) {
     throw std::logic_error("character index is not set");
   }
-  return std::format("system/players/player_{}_{}.psochar", bb_username, index);
+  return std::format("{}/player_{}_{}.psochar", this->s->players_dir, lic.username, index);
 }
 
-std::string Client::backup_character_filename(uint32_t account_id, size_t index, bool is_ep3) {
-  return std::format("system/players/backup_player_{}_{}.{}",
-      account_id, index, is_ep3 ? "pso3char" : "psochar");
+std::string Client::character_filename(ssize_t index) const {
+  if (!this->login) {
+    throw std::logic_error("Client is not logged in");
+  }
+  if (!this->login->bb_license) {
+    throw std::logic_error("Client is not logged in using BB");
+  }
+  return this->character_filename(*this->login->bb_license, index);
 }
 
 std::string Client::character_filename() const {
-  if (this->version() != Version::BB_V4) {
-    throw std::logic_error("non-BB players do not have saved character filenames");
-  }
-  if (!this->login || !this->login->bb_license) {
-    throw std::logic_error("client is not logged in");
-  }
-  return this->character_filename(this->login->bb_license->username, this->bb_character_index);
+  return this->character_filename(this->bb_character_index);
 }
 
 std::shared_ptr<PSOBBCharacterFile> Client::character_file(bool allow_load, bool allow_overlay) {
@@ -744,25 +749,22 @@ void Client::create_challenge_overlay(
 
 // Bank file
 
-std::string Client::bank_filename(const std::string& bb_username, ssize_t index) {
-  if (bb_username.empty()) {
-    throw std::logic_error("non-BB players do not have saved bank files");
+std::string Client::bank_filename(ssize_t index) const {
+  if (!this->login) {
+    throw std::logic_error("Client is not logged in");
+  }
+  if (!this->login->bb_license) {
+    throw std::logic_error("Client is not logged in using BB");
   }
   if (index < 0) {
-    return std::format("system/players/shared_bank_{}.psobank", bb_username);
+    return std::format("{}/shared_bank_{}.psobank", this->s->players_dir, this->login->bb_license->username);
   } else {
-    return std::format("system/players/player_{}_{}.psobank", bb_username, index);
+    return std::format("{}/player_{}_{}.psobank", this->s->players_dir, this->login->bb_license->username, index);
   }
 }
 
 std::string Client::bank_filename() const {
-  if (this->version() != Version::BB_V4) {
-    throw std::logic_error("non-BB players do not have saved bank filenames");
-  }
-  if (!this->login || !this->login->bb_license) {
-    throw std::logic_error("client is not logged in");
-  }
-  return this->bank_filename(this->login->bb_license->username, this->bb_bank_character_index);
+  return this->bank_filename(this->bb_bank_character_index);
 }
 
 std::shared_ptr<PlayerBank> Client::bank_file(bool allow_load) {
@@ -776,8 +778,8 @@ std::shared_ptr<PlayerBank> Client::bank_file(bool allow_load) {
     try {
       // If there's a psobank file, load it and ignore the character file bank
       auto filename = this->bank_filename();
-      auto f = phosg::fopen_unique(filename, "rb");
       this->bank_data = std::make_shared<PlayerBank>();
+      auto f = phosg::fopen_unique(filename, "rb");
       this->bank_data->load(f.get());
       this->log.info_f("Loaded bank data from {}", filename);
     } catch (const phosg::cannot_open_file&) {
@@ -791,8 +793,7 @@ std::shared_ptr<PlayerBank> Client::bank_file(bool allow_load) {
         if (!this->login || !this->login->bb_license) {
           throw std::logic_error("client is not logged in");
         }
-        std::string filename = this->character_filename(
-            this->login->bb_license->username, this->bb_bank_character_index);
+        std::string filename = this->character_filename(this->bb_bank_character_index);
         auto character = PSOCHARFile::load_shared(filename, false).character_file;
         this->bank_data = std::make_shared<PlayerBank>(character->bank);
         this->log.info_f("Using bank data from {}", filename);
@@ -847,27 +848,27 @@ void Client::change_bank(ssize_t index) {
 // Legacy files
 
 std::string Client::legacy_account_filename() const {
-  if (this->version() != Version::BB_V4) {
-    throw std::logic_error("non-BB players do not have saved account data");
+  if (!this->login) {
+    throw std::logic_error("Client is not logged in");
   }
-  if (!this->login || !this->login->bb_license) {
-    throw std::logic_error("client is not logged in");
+  if (!this->login->bb_license) {
+    throw std::logic_error("Client is not logged in using BB");
   }
-  return std::format("system/players/account_{}.nsa", this->login->bb_license->username);
+  return std::format("{}/account_{}.nsa", this->s->players_dir, this->login->bb_license->username);
 }
 
 std::string Client::legacy_player_filename() const {
-  if (this->version() != Version::BB_V4) {
-    throw std::logic_error("non-BB players do not have saved player files");
+  if (!this->login) {
+    throw std::logic_error("Client is not logged in");
   }
-  if (!this->login || !this->login->bb_license) {
-    throw std::logic_error("client is not logged in");
+  if (!this->login->bb_license) {
+    throw std::logic_error("Client is not logged in using BB");
   }
   if (this->bb_character_index < 0) {
     throw std::logic_error("character index is not set");
   }
-  return std::format("system/players/player_{}_{}.nsc",
-      this->login->bb_license->username, static_cast<ssize_t>(this->bb_character_index + 1));
+  return std::format("{}/player_{}_{}.nsc",
+      this->s->players_dir, this->login->bb_license->username, static_cast<ssize_t>(this->bb_character_index + 1));
 }
 
 void Client::import_blocked_senders(const parray<le_uint32_t, 30>& blocked_senders) {
@@ -1076,15 +1077,15 @@ void Client::save_all() {
   }
 }
 
-void Client::load_backup_character(uint32_t account_id, size_t index) {
-  std::string filename = this->backup_character_filename(account_id, index, false);
+void Client::load_backup_character(size_t index) {
+  std::string filename = this->backup_character_filename(index, false);
   this->character_data = PSOCHARFile::load_shared(filename, false).character_file;
   this->update_character_data_after_load(this->character_data);
   this->v1_v2_last_reported_disp.reset();
 }
 
-std::shared_ptr<PSOGCEp3CharacterFile::Character> Client::load_ep3_backup_character(uint32_t account_id, size_t index) {
-  std::string filename = this->backup_character_filename(account_id, index, true);
+std::shared_ptr<PSOGCEp3CharacterFile::Character> Client::load_ep3_backup_character(size_t index) {
+  std::string filename = this->backup_character_filename(index, true);
   auto ch = std::make_shared<PSOGCEp3CharacterFile::Character>(phosg::load_object_file<PSOGCEp3CharacterFile::Character>(filename));
   this->character_data = PSOBBCharacterFile::create_from_file(*ch);
   this->ep3_config = std::make_shared<Episode3::PlayerConfig>(ch->ep3_config);

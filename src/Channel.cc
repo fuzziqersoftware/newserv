@@ -114,6 +114,10 @@ void Channel::send(
       throw std::logic_error("unimplemented game version in send_command");
   }
 
+  if (logical_size > send_data_size) {
+    throw std::logic_error("Command logical size is larger than physical size");
+  }
+
   // All versions of PSO I've seen (so far) have a receive buffer 0x7C00 bytes in size
   if (send_data_size > 0x7C00) {
     throw std::runtime_error("outbound command too large");
@@ -136,8 +140,7 @@ void Channel::send(
           this->name, phosg::name_for_enum(version), cmd, flag);
     }
 
-    struct iovec iov{.iov_base = send_data.data(), .iov_len = send_data.size()};
-
+    struct iovec iov{.iov_base = send_data.data(), .iov_len = logical_size};
     if (this->censor_sent_credentials) {
       auto [censor_data, censor_size] = censor_data_for_client_command(this->version, cmd);
       struct iovec censor_iovs[2] = {
@@ -379,7 +382,8 @@ void PeerChannel::link_peers(std::shared_ptr<PeerChannel> peer1, std::shared_ptr
 }
 
 std::string PeerChannel::default_name() const {
-  return std::format("peer:{}->{}", reinterpret_cast<const void*>(this), reinterpret_cast<const void*>(this->peer.lock().get()));
+  return std::format("peer:{}->{}",
+      reinterpret_cast<const void*>(this), reinterpret_cast<const void*>(this->peer.lock().get()));
 }
 
 bool PeerChannel::connected() const {

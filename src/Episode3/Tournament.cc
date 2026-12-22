@@ -744,10 +744,9 @@ std::string Tournament::bracket_str() const {
 TournamentIndex::TournamentIndex(
     std::shared_ptr<const MapIndex> map_index,
     std::shared_ptr<const COMDeckIndex> com_deck_index,
-    const std::string& state_filename,
-    bool skip_load_state)
+    const std::string& state_filename)
     : map_index(map_index), com_deck_index(com_deck_index), state_filename(state_filename) {
-  if (this->state_filename.empty() || skip_load_state) {
+  if (this->state_filename.empty()) {
     return;
   }
 

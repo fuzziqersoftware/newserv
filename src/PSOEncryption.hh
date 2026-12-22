@@ -240,7 +240,7 @@ protected:
 class PSOBBMultiKeyDetectorEncryption : public PSOEncryption {
 public:
   PSOBBMultiKeyDetectorEncryption(
-      const std::vector<std::shared_ptr<const PSOBBEncryption::KeyFile>>& possible_keys,
+      const std::map<std::string, std::shared_ptr<const PSOBBEncryption::KeyFile>>& possible_keys,
       const std::unordered_set<std::string>& expected_first_data,
       const void* seed,
       size_t seed_size);
@@ -258,7 +258,7 @@ public:
   virtual Type type() const;
 
 protected:
-  std::vector<std::shared_ptr<const PSOBBEncryption::KeyFile>> possible_keys;
+  std::map<std::string, std::shared_ptr<const PSOBBEncryption::KeyFile>> possible_keys;
   std::shared_ptr<const PSOBBEncryption::KeyFile> active_key;
   std::shared_ptr<PSOBBEncryption> active_crypt;
   const std::unordered_set<std::string>& expected_first_data;

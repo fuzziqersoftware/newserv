@@ -158,9 +158,7 @@ Lobby::Lobby(ServerState* s, uint32_t id, bool is_game)
 }
 
 Lobby::~Lobby() {
-  if (this->check_flag(Lobby::Flag::DEFAULT)) {
-    this->log.debug_f("Deleted");
-  } else {
+  if (!this->check_flag(Lobby::Flag::DEFAULT)) {
     this->log.info_f("Deleted");
   }
 }

@@ -182,7 +182,7 @@ public:
     account_banned() : invalid_argument("account is banned") {}
   };
 
-  explicit AccountIndex(bool force_all_temporary);
+  explicit AccountIndex(bool immutable);
   virtual ~AccountIndex() = default;
 
   std::shared_ptr<Account> create_account(bool is_temporary) const;
@@ -228,8 +228,12 @@ public:
   std::shared_ptr<Account> create_temporary_account_for_shared_account(
       std::shared_ptr<const Account> src_a, const std::string& variation_data) const;
 
+  inline bool get_immutable() const {
+    return this->immutable;
+  }
+
 protected:
-  bool force_all_temporary;
+  bool immutable;
 
   mutable std::shared_mutex lock;
   std::unordered_map<uint32_t, std::shared_ptr<Account>> by_account_id;

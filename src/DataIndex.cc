@@ -1298,14 +1298,15 @@ void DataIndex::load_config_late() {
 }
 
 void DataIndex::load_bb_private_keys() {
-  std::vector<std::shared_ptr<const PSOBBEncryption::KeyFile>> new_keys;
+  std::map<std::string, std::shared_ptr<const PSOBBEncryption::KeyFile>> new_keys;
   for (const auto& item : std::filesystem::directory_iterator("system/blueburst-keys")) {
     std::string filename = item.path().filename().string();
     if (!filename.ends_with(".nsk")) {
       continue;
     }
-    new_keys.emplace_back(std::make_shared<PSOBBEncryption::KeyFile>(
-        phosg::load_object_file<PSOBBEncryption::KeyFile>("system/blueburst-keys/" + filename)));
+    auto k = std::make_shared<PSOBBEncryption::KeyFile>(
+        phosg::load_object_file<PSOBBEncryption::KeyFile>("system/blueburst-keys/" + filename));
+    new_keys.emplace(filename.substr(0, filename.size() - 4), std::move(k));
     config_log.debug_f("Loaded Blue Burst key file: {}", filename);
   }
   this->bb_private_keys = std::move(new_keys);
