@@ -386,7 +386,7 @@ std::string prepare_send_function_call_data(
         w.put_u32l(key);
       }
 
-      data = prs_compress(data);
+      data = prs_compress_optimal(data);
 
       // Round size up to a multiple of 4 for encryption
       data.resize((data.size() + 3) & ~3);

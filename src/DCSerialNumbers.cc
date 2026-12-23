@@ -1061,7 +1061,7 @@ std::string decrypt_dp_address_jpn(
 EncryptedDCv2Executables encrypt_dp_address_jpn(const std::string& executable, const std::string& indexes) {
   EncryptedDCv2Executables ret;
 
-  std::string compressed = prs_compress(executable);
+  std::string compressed = prs_compress_optimal(executable);
   ret.executable = encrypt_pr2_data<false>(compressed, executable.size(), phosg::random_object<uint32_t>() & 0x7FFFFF7F);
 
   phosg::StringReader indexes_r(indexes);

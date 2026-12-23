@@ -2835,7 +2835,7 @@ CardIndex::CardIndex(
 
     if (this->compressed_card_definitions.empty()) {
       uint64_t start = phosg::now();
-      this->compressed_card_definitions = prs_compress(decompressed_data);
+      this->compressed_card_definitions = prs_compress_optimal(decompressed_data);
       uint64_t diff = phosg::now() - start;
       static_game_data_log.info_f(
           "Compressed card definitions ({} bytes -> {} bytes) in {}us",
@@ -2949,12 +2949,12 @@ std::shared_ptr<const std::string> MapIndex::VersionedMap::compressed(bool trial
   if (trial) {
     if (!this->compressed_data_trial) {
       auto md = this->trial();
-      this->compressed_data_trial = std::make_shared<std::string>(prs_compress(md.get(), sizeof(*md)));
+      this->compressed_data_trial = std::make_shared<std::string>(prs_compress_optimal(md.get(), sizeof(*md)));
     }
     return this->compressed_data_trial;
   } else {
     if (!this->compressed_data) {
-      this->compressed_data = std::make_shared<std::string>(prs_compress(this->map.get(), sizeof(*this->map)));
+      this->compressed_data = std::make_shared<std::string>(prs_compress_optimal(this->map.get(), sizeof(*this->map)));
     }
     return this->compressed_data;
   }
@@ -2964,7 +2964,7 @@ std::shared_ptr<const std::string> MapIndex::VersionedMap::trial_download() cons
   if (!this->download_data_trial) {
     MapDefinitionTrial trial_map = *this->map;
     trial_map.tag = 0x96;
-    this->download_data_trial = std::make_shared<std::string>(prs_compress(&trial_map, sizeof(trial_map)));
+    this->download_data_trial = std::make_shared<std::string>(prs_compress_optimal(&trial_map, sizeof(trial_map)));
   }
   return this->download_data_trial;
 }
