@@ -62,7 +62,12 @@ ShellCommand::ShellCommand(const char* name, const char* help_text, Handler run)
 asio::awaitable<std::deque<std::string>> ShellCommand::dispatch_str(ServerState* s, const std::string& command) {
   size_t command_end = phosg::skip_non_whitespace(command, 0);
   size_t args_begin = phosg::skip_whitespace(command, command_end);
-  Context args{.s = s, .command = command.substr(0, command_end), .args = command.substr(args_begin), .session_name = {}};
+  Context args{
+      .s = s,
+      .command = command.substr(0, command_end),
+      .args = command.substr(args_begin),
+      .session_name = {},
+      .ret = {}};
   co_await ShellCommand::dispatch(args);
   co_return std::move(args.ret);
 }
