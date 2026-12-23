@@ -28,4 +28,3 @@
 ## PSOBB
 
 - Make server-specified rare enemies work with maps loaded by the proxy
-- Implement BB replay tests properly and record some
