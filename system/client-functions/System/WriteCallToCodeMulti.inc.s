@@ -59,15 +59,20 @@ memcpy_again:
 
 next_callsite:
   mov       eax, [esp]
-  mov       edx, [esp + esi]  # edx = jump callsite
+  mov       edx, [esp + esi]  # edx = callsite addr
   lea       ecx, [eax - 5]
-  sub       ecx, edx  # ecx = (dest code addr) - (jump callsite) - 5
-  mov       byte [edx], 0xE8
-  mov       [edx + 1], ecx  # Write E8 (call) followed by delta
+  sub       ecx, edx  # ecx = (dest code addr) - (callsite addr) - 5
+  mov       byte [edx], 0xE8  # Write E8 (call)
+  mov       eax, [esp + esi + 4]  # eax = callsite size
+  cmp       eax, 0
+  jge       callsite_is_call
+  mov       byte [edx], 0xE9  # Write E9 (jmp)
+  neg       eax
+callsite_is_call:
+  mov       [edx + 1], ecx  # Write delta
 
   # Write as many nops after the call opcode as necessary
   mov       ecx, 5
-  mov       eax, [esp + esi + 4]
 write_nop_again:
   cmp       ecx, eax
   jge       this_callsite_done

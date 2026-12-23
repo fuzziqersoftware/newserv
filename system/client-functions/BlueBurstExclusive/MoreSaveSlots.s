@@ -1,4 +1,6 @@
-# This patch changes the number of BB character save slots from 4 to any number up to 127.
+# This patch changes the number of BB character save slots from 4 to any number up to 127. It also allows the player to
+# move characters in the selection menu by pressing the left or right key to select character slots and swap them,
+# similarly to how the sort inventory option works in-game.
 
 # This patch is for documentation purposes only; it works when used as a server patch via newserv, but is decidedly
 # inconvenient to use via this method. This is because it affects logic that runs before any patches can be sent by the
@@ -19,13 +21,18 @@
 .label      save_count_offset, (total_file_size - 8)
 .label      round2_seed_offset, (total_file_size - 4)
 
+.label      save_file_ptr, <VERS 0x00A89A04 0x00A939C4 0x00A95E44>
+.label      TAdScrollBarXb_objs, <VERS 0x00A2EC50 0x00A38BD0 0x00A3B050>
+.label      TAdSelectCurGC_objs, <VERS 0x00A2EC8C 0x00A38C0C 0x00A3B08C>
+.label      TAdSelectCurGC_new_size, 0x208  # Originally 0x204
+
 entry_ptr:
 reloc0:
   .data     start
 
   # Include a few functions first
-write_call_to_code:
-  .include  WriteCallToCode
+write_call_to_code_multi:
+  .include  WriteCallToCodeMulti
 memcpy:
   .include  CopyData
   ret
@@ -39,6 +46,9 @@ start:
   call      apply_fix_scroll_patch2
   call      apply_fix_file_index
   call      apply_preview_window_fix
+  call      apply_resize_cursor_object_patch
+  call      apply_swap_input_patch
+  call      apply_menu_rect_render_patch
   call      apply_static_patches
   # Rewrite the existing char file regions to have the appropriate size; this must be done after the patches are
   # applied because we call the checksum function, which is patched by one of the above calls
@@ -51,12 +61,13 @@ apply_enable_scroll_patch:
   # This patch enables scrolling behavior within the character list
   push      -5  # Jump size (negative = jmp instead of call)
   push      <VERS 0x0041370B 0x00413B77 0x00413B7F>  # Jump address
+  push      1  # Call count
   push      enable_scroll_end - enable_scroll_start  # Code size
   call      enable_scroll_end  # Pushes code address (since code immediately follows here)
 enable_scroll_start:  # [std](TAdSelectCurGC* char_select_menu @ edi) -> void
   mov       eax, dword ptr [edi + 0x28]  # cursor = char_select_menu->cursor_obj (TAdSelectCurGC*)
   or        dword [eax + 0x01F8], 3  # cursor->flags |= 3  # Enable scrolling
-  mov       eax, [<VERS 0x00A2EC50 0x00A38BD0 0x00A3B050>]  # scroll_bar = TAdScrollBarXb_objs[0]
+  mov       eax, [TAdScrollBarXb_objs]  # scroll_bar = TAdScrollBarXb_objs[0]
   mov       ecx, [eax + 0xEC]  # ecx = scroll_bar->client_id
   imul      ecx, ecx, 0x24
   # Set up scroll bar graphics (in struct at scroll_bar + 0x1C)
@@ -80,7 +91,7 @@ enable_scroll_start:  # [std](TAdSelectCurGC* char_select_menu @ edi) -> void
   pop       edi
   ret
 enable_scroll_end:
-  call      write_call_to_code
+  call      write_call_to_code_multi
   ret
 
 
@@ -89,16 +100,17 @@ apply_fix_scroll_patch1:
   # This patch fixes character selection cursor object so it will take the scroll offset into account
   push      6  # Call size
   push      <VERS 0x004137C4 0x00413C30 0x00413C38>  # Call address
+  push      1  # Call count
   push      fix_scroll_patch1_end - fix_scroll_patch1_start  # Code size
   call      fix_scroll_patch1_end  # Code address
 fix_scroll_patch1_start:  # [/](TAdSinglePlyChrSelectGC* this @ edi)
   mov       edx, [edi + 0x28]  # (original) TAdSelectCurGC* cursor = this->ad_select_cur_obj
   mov       ebp, [edx + 0x44]  # (original) ebp = cursor->selected_index_within_view
-  mov       eax, [<VERS 0x00A2EC50 0x00A38BD0 0x00A3B050>]  # TAdScrollBarXb* scroll_bar = TAdScrollBarXb_objs[0]
+  mov       eax, [TAdScrollBarXb_objs]  # TAdScrollBarXb* scroll_bar = TAdScrollBarXb_objs[0]
   add       ebp, [eax + 0xAC]  # ebp += scroll_bar->selection_state[0].scroll_offset
   ret
 fix_scroll_patch1_end:
-  call      write_call_to_code
+  call      write_call_to_code_multi
   ret
 
 
@@ -108,16 +120,17 @@ apply_fix_scroll_patch2:
   # index (including scroll_offset), not the index only within the displayed four characters
   push      6  # Call size
   push      <VERS 0x00413864 0x00413CD0 0x00413CD8>  # Call address
+  push      1  # Call count
   push      fix_scroll_patch2_end - fix_scroll_patch2_start  # Code size
   call      fix_scroll_patch2_end  # Code address
 fix_scroll_patch2_start:
-  mov       eax, [<VERS 0x00A2EC50 0x00A38BD0 0x00A3B050>]  # TAdScrollBarXb* scroll_bar = TAdScrollBarXb_objs[0]
+  mov       eax, [TAdScrollBarXb_objs]  # TAdScrollBarXb* scroll_bar = TAdScrollBarXb_objs[0]
   mov       eax, [eax + 0xAC]  # eax = scroll_bar->selection_state[0].scroll_offset
   mov       edx, [edi + 0x28]  # TAdSelectCurGC* cursor = this->ad_select_cur_obj
   add       eax, [edx + 0x44]  # eax += cursor->selected_index_within_view
   ret
 fix_scroll_patch2_end:
-  call      write_call_to_code
+  call      write_call_to_code_multi
   ret
 
 
@@ -126,16 +139,17 @@ apply_fix_file_index:
   # This patch fixes the character file indexing so it will account for the scroll position
   push      5  # Call size
   push      <VERS 0x0041387C 0x00413CE8 0x00413CF0>  # Call address
+  push      1  # Call count
   push      selection_index_fix2_end - selection_index_fix2_start  # Code size
   call      selection_index_fix2_end  # Code address
 selection_index_fix2_start:
-  mov       eax, [<VERS 0x00A2EC50 0x00A38BD0 0x00A3B050>]
+  mov       eax, [TAdScrollBarXb_objs]
   add       ebp, [eax + 0xAC]  # arg0 += TAdScrollBarXb_objs[0]->selection_state[0].scroll_offset
   mov       [esp + 4], ebp
   mov       eax, <VERS 0x006BB954 0x006C1ABC 0x006C1A80>
   jmp       eax  # set_current_char_slot
 selection_index_fix2_end:
-  call      write_call_to_code
+  call      write_call_to_code_multi
   ret
 
 
@@ -143,25 +157,22 @@ selection_index_fix2_end:
 apply_preview_window_fix:
   # This patch fixes the preview display so it will show the correct section ID, level, etc.
   push      5  # Call size
-  # This is the same on all versions we support so far, but we use VERS anyway to document that it may not be the same
-  # for other versions which we may support later
+  # These are the same on all versions we support so far, but we use VERS anyway to document that it may not be the
+  # same for other versions which we may support later
   push      <VERS 0x0040216C 0x0040216C 0x0040216C>  # Call address
+  push      5  # Call size
+  push      <VERS 0x00401842 0x00401842 0x00401842>  # Call address
+  push      2  # Call count
   push      preview_window_fix_end - preview_window_fix_start  # Code size
   call      preview_window_fix_end  # Code address
 preview_window_fix_start:
-  mov       eax, [<VERS 0x00A2EC50 0x00A38BD0 0x00A3B050>]  # scroll_bar = TAdScrollBarXb_objs[0]
+  mov       eax, [TAdScrollBarXb_objs]  # scroll_bar = TAdScrollBarXb_objs[0]
   mov       eax, [eax + 0xAC]  # eax = scroll_bar->selection_state[0].scroll_offset
   add       [esp + 4], eax
   mov       eax, <VERS 0x006BE37C 0x006C4514 0x006C44D0>  # get_player_preview_info
   jmp       eax
 preview_window_fix_end:
-  # This patch applies in two places, so push the second set of args now, then apply it twice
-  push      5  # Call size
-  push      0x00401842  # Call address
-  push      dword [esp + 0x10]  # Code size
-  push      dword [esp + 0x10]  # Code address
-  call      write_call_to_code
-  call      write_call_to_code
+  call      write_call_to_code_multi
   ret
 
 
@@ -423,6 +434,21 @@ apply_static_patches:
   .data    <VERS 0x00775BCE 0x0077CC72 0x0077BE92>
   .data    0x00000004
   .data    bgm_test_songs_unlocked_offset
+  .data    <VERS 0x0040D681 0x0040DAED 0x0040DAED>
+  .data    4
+  .data    TAdSelectCurGC_new_size
+  .data    <VERS 0x00411DC7 0x00412233 0x0041223B>
+  .data    4
+  .data    TAdSelectCurGC_new_size
+  .data    <VERS 0x00412875 0x00412CE1 0x00412CE9>
+  .data    4
+  .data    TAdSelectCurGC_new_size
+  .data    <VERS 0x00414375 0x004147E1 0x004147E9>
+  .data    4
+  .data    TAdSelectCurGC_new_size
+  .data    <VERS 0x0078D264 0x007946B0 0x00793864>
+  .data    4
+  .data    TAdSelectCurGC_new_size
 
   # Signature check on all save files (rewritten as loop)
   .data    <VERS 0x006BBB04 0x006C1C69 0x006C1C2D>
@@ -454,9 +480,7 @@ sig_check_end:  # <VERS 006BBB25 006C1CB2 006C1C76>
   .data    <VERS 0x0046E798 0x0046EC10 0x0046EB20>  # TDataProtocol::send_E3_for_index
   .data    (send_slot_count_in_E3_end - send_slot_count_in_E3_begin)
   .assert  (send_slot_count_in_E3_end - send_slot_count_in_E3_begin) <= 0x40
-send_slot_count_in_E3_begin:
-  # ecx = this (TDataProtocol*)
-  # [esp + 4] = slot_index
+send_slot_count_in_E3_begin:  # [std](TDataProtocol* this @ ecx, uint32_t slot_index @ [esp + 4])
   push     0
   push     dword [esp + 8]  # slot_index
   push     slot_count
@@ -487,7 +511,7 @@ show_slot_number_begin:
   push     ebx
   mov      ecx, esi
   push     edx
-  mov      eax, 0x00402604
+  mov      eax, <VERS 0x00402604 0x00402604 0x00402604>
   call     eax
   # Find the end of the string
   lea      eax, [esp + 0x02C4]
@@ -498,7 +522,7 @@ show_slot_number_strend_again:
   jmp      show_slot_number_strend_again
 show_slot_number_strend_done:
   # Format the slot number and append it to the string
-  mov      ecx, [<VERS 0x00A2EC50 0x00A38BD0 0x00A3B050>]  # scroll_bar = TAdScrollBarXb_objs[0]
+  mov      ecx, [TAdScrollBarXb_objs]  # scroll_bar = TAdScrollBarXb_objs[0]
   mov      ecx, [ecx + 0xAC]  # ecx = scroll_bar->selection_state[0].scroll_offset
   lea      ecx, [ecx + ebp + 1]
   push     ecx  # Slot number (scroll_offset + z)
@@ -527,8 +551,8 @@ update_existing_char_file_list:
   mov       eax, <VERS 0x0082C695 0x00835915 0x008581C5>  # operator_new
   call      eax
   add       esp, 4
-  mov       edx, [<VERS 0x00A89A04 0x00A939C4 0x00A95E44>]  # edx = old char_file_list
-  mov       [<VERS 0x00A89A04 0x00A939C4 0x00A95E44>], eax
+  mov       edx, [save_file_ptr]  # edx = old char_file_list
+  mov       [save_file_ptr], eax
   mov       ecx, [edx + 0xBA94]  # Copy bgm_test_songs_unlocked_high to new file
   mov       [eax + 0x00022FB4], ecx
   mov       ecx, [edx + 0xBA98]  # Copy bgm_test_songs_unlocked_low to new file
@@ -539,9 +563,9 @@ update_existing_char_file_list:
   mov       [eax + 0x00022FC0], ecx
   add       eax, 4
   add       edx, 4
-  mov       ecx, 0xBA90
+  mov       ecx, 0xBA90  # == 4 * 0x2EA4 (total character data size in original file)
   call      memcpy  # Copy the existing 4 characters over
-  mov       eax, [<VERS 0x00A89A04 0x00A939C4 0x00A95E44>]
+  mov       eax, [save_file_ptr]
   add       eax, 0xBA94
   mov       ecx, 4
 clear_next_char:
@@ -565,14 +589,14 @@ clear_next_char_done:
   push      <VERS 0x006BB6C4 0x006C182C 0x006C17F0>  # PSOCharacterFile::init
   push      (slot_count - 4)
   push      0x2EA4  # sizeof(PSOCharacterFile)
-  mov       eax, [<VERS 0x00A89A04 0x00A939C4 0x00A95E44>]
+  mov       eax, [save_file_ptr]
   add       eax, 0xBA94
   push      eax
   mov       eax, <VERS 0x0082CC06 0x00835E86 0x00858736>
   call      eax
 
   # Fix the file's checksum
-  mov       eax, [<VERS 0x00A89A04 0x00A939C4 0x00A95E44>]
+  mov       eax, [save_file_ptr]
   mov       ecx, <VERS 0x006BC5A8 0x006C2738 0x006C26FC>
   jmp       ecx  # PSOBBCharacterFileList::checksum(char_file_list)
 
@@ -592,6 +616,147 @@ update_existing_char_file_list_memcard:
   call      eax  # malloc10(total file size)
   add       esp, 4
   mov       [<VERS 0x00A899EC 0x00A939AC 0x00A95E2C>], eax
-  mov       edx, [<VERS 0x00A89A04 0x00A939C4 0x00A95E44>]
+  mov       edx, [save_file_ptr]
   mov       ecx, total_file_size
   jmp       memcpy
+
+
+
+apply_resize_cursor_object_patch:
+  # This patch adds an extra field in TAdSelectCurGC to support swapping character entries
+  push      10  # Call size
+  push      <VERS 0x00411E44 0x004122B0 0x004122B8>  # Call address
+  push      10  # Call size
+  push      <VERS 0x00411F6E 0x004123DA 0x004123E2>  # Call address
+  push      2  # Call count
+  push      resize_cursor_object_end - resize_cursor_object_start  # Code size
+  call      resize_cursor_object_end  # Code address
+resize_cursor_object_start:  # [/](TAdSinglePlyChrSelectGC* this @ eax)
+  mov       dword [eax + 0x200], 4
+  mov       dword [eax + 0x204], 0xFFFFFFFF
+  ret
+resize_cursor_object_end:
+  call      write_call_to_code_multi
+  ret
+
+apply_swap_input_patch:
+  # This patch handles the input event for swapping character entries
+  .label    check_button_press, <VERS 0x007B9EF4 0x007C1F0C 0x007C1160>  # [std+4](InputState* this @ ecx, uint32_t mask @ [esp + 4])
+  .label    swap_input_patch_address, <VERS 0x004121A4 0x00412610 0x00412618>
+  push      -8  # Jump size (negative = jmp instead of call)
+  push      swap_input_patch_address  # Jump address
+  push      1  # Call count
+  push      swap_input_end - swap_input_start  # Code size
+  call      swap_input_end  # Pushes code address (since code immediately follows here)
+swap_input_start:  # [ebx,esi/eax,ecx,edx](TAdSelectCurGC* this @ ebx, TAdScrollBarXb* scroll_bar @ esi, uint32_t condition_value @ eax)
+  # Replaced opcode (don't check any input, including the original up/down checks, if the menu isn't ready)
+  test      eax, eax
+  jnz       swap_input_menu_ready
+  mov       eax, <VERS 0x00412238 0x004126A4 0x004126AC>
+  jmp       eax
+
+swap_input_menu_ready:
+  # Check if the swap input is pressed
+  mov       eax, <VERS 0x00A036CC 0x00A0D66C 0x00A0F66C>
+  mov       ecx, [eax]
+  or        ecx, [eax + 4]
+  push      ecx
+  mov       eax, [ebx + 0x200]
+  imul      eax, eax, 0x50
+  lea       ecx, [<VERS 0x00AA229C 0x00AAC2DC 0x00AAE75C> + eax]
+  mov       eax, check_button_press
+  call      eax  # controllers[this->controller_num].check_button_press(action_mask)
+  test      eax, eax
+  jz        swap_input_skip
+
+  # Get the selected character index
+  mov       edx, [esi + 0xAC]  # edx = scroll_bar->selection_state[0].scroll_offset
+  add       edx, [ebx + 0x44]  # edx += this->selected_index_within_view
+
+  # If no slot is selected for swapping, mark this slot as selected; otherwise, do the swap (if it's not the same as
+  # the source slot)
+  mov       eax, [ebx + 0x204]  # eax = this->swap_candidate_slot
+  cmp       eax, 0
+  jge       swap_input_do_swap_if_different_slot
+  mov       [ebx + 0x204], edx  # this->swap_candidate_slot = currently_selected_slot
+  jmp       swap_input_skip
+
+swap_input_do_swap_if_different_slot:
+  cmp       edx, eax
+  je        swap_input_clear_candidate_slot
+
+swap_input_do_swap:
+  # Send a command to the server informing it of the swap (this is an extension, not part of the original protocol)
+  push     edx
+  push     eax
+  push     0
+  push     0x01E30010  # cmd = 10 00 E3 01 00 00 00 00 XX XX XX XX YY YY YY YY (where X, Y = slots to swap)
+  mov      eax, esp
+  push     0x10
+  push     eax
+  mov      ecx, [<VERS 0x00A3A838 0x00A447B8 0x00A46C38>]  # ecx = root_data_protocol
+  mov      eax, [ecx]
+  call     [eax + 0x20]  # root_data_protocol->send_command[std+8](&cmd, 0x10)
+  # Pop command data off the stack, getting the slot indexes back while doing so
+  add      esp, 8
+  pop      eax
+  pop      edx
+
+  # Swap the data for the two selected slots within the save file
+  mov       ecx, [save_file_ptr]
+  imul      eax, eax, 0x2EA4
+  imul      edx, edx, 0x2EA4
+  lea       eax, [ecx + eax + 4]
+  lea       edx, [ecx + edx + 4]
+  xor       ecx, ecx
+  push      esi
+  push      edi
+swap_input_swap_char_word_again:
+  mov       esi, [eax + ecx]
+  mov       edi, [edx + ecx]
+  mov       [eax + ecx], edi
+  mov       [edx + ecx], esi
+  add       ecx, 4
+  cmp       ecx, 0x2EA4
+  jl        swap_input_swap_char_word_again
+  pop       esi
+  pop       edi
+
+  # Make the character preview reload, since the underlying data has changed
+  mov       eax, [<VERS 0x00ABE020 0x00AC8060 0x00ACA4E0>]
+  mov       dword [eax + 0x54], 0xFFFFFFFF  # TAdSinglePlyChrSelectGC_obj->selected_index_within_view = -1
+
+swap_input_clear_candidate_slot:
+  mov       dword [ebx + 0x204], 0xFFFFFFFF  # this->swap_candidate_slot = -1
+
+swap_input_skip:
+  mov       eax, (swap_input_patch_address + 8)
+  jmp       eax
+swap_input_end:
+  call      write_call_to_code_multi
+  ret
+
+
+
+apply_menu_rect_render_patch:
+  # This patch causes the swap-candidate character's rectangle to render in a different color
+  push      6  # Call size
+  push      <VERS 0x0040D32D 0x0040D799 0x0040D799>  # Call address
+  push      1  # Call count
+  push      menu_rect_render_patch_end - menu_rect_render_patch_start  # Code size
+  call      menu_rect_render_patch_end  # Code address
+menu_rect_render_patch_start:  # [/eax,edx,edi](unknown* rect_info @ ebx, uint32_t rect_index @ ebp, uint32_t alpha @ ecx) -> uint32_t color @ ecx
+  shl       ecx, 24
+  mov       edi, ecx
+  or        ecx, [ebx - 8]
+  or        edi, 0x00FCF753
+  mov       eax, [TAdScrollBarXb_objs]  # TAdScrollBarXb* scroll_bar = TAdScrollBarXb_objs[0]
+  mov       eax, [eax + 0xAC]  # eax = scroll_bar->selection_state[0].scroll_offset
+  add       eax, ebp  # eax = slot being rendered
+  mov       edx, [TAdSelectCurGC_objs]
+  cmp       eax, [edx + 0x204]
+  cmove     ecx, edi
+  ret
+menu_rect_render_patch_end:
+  call      write_call_to_code_multi
+  ret

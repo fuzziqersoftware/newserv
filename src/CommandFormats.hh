@@ -7233,6 +7233,14 @@ struct G_RejectBattleStartRequest_Ep3_6xB4x53 {
 //   GC v3: PSOGCCharacterFile::Character (including big-endian fields, unlike 61)
 //   XB v3: PSOXBCharacterFile::Character
 
+// 01E3 (C->S): Swap character positions in save flie list (BB; newserv extension)
+
+struct C_SwapCharacterFilePositions_Extension_BB_01E3 {
+  /* 00 */ le_uint32_t slot1;
+  /* 04 */ le_uint32_t slot2;
+  /* 08 */
+} __packed_ws__(C_SwapCharacterFilePositions_Extension_BB_01E3, 8);
+
 // 6xE4: Increment enemy damage
 // This command increments or decrements the amount of damage an enemy has sustained. This replaces the use of
 // total_damage in 6x0A to update enemy HP when used with the EnemyDamageSync patch.

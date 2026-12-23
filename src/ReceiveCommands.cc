@@ -3610,48 +3610,84 @@ static void on_E0_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
   send_system_file_bb(c);
 }
 
-static void on_E3_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
-  const auto& cmd = check_size_t<C_PlayerPreviewRequest_BB_E3>(msg.data);
+static void swap_files(const std::string& filename1, const std::string& filename2) {
+  // TODO: It'd be nice to have error checking and such here
+  bool file1_exists = std::filesystem::exists(filename1);
+  bool file2_exists = std::filesystem::exists(filename2);
+  if (file1_exists && file2_exists) {
+    // There's no portable way to atomically swap files, so we have to do it non-atomically :|
+    auto temp_filename = filename2 + ".tmp";
+    rename(filename1.c_str(), temp_filename.c_str());
+    rename(filename2.c_str(), filename1.c_str());
+    rename(temp_filename.c_str(), filename2.c_str());
+  } else if (file1_exists) {
+    rename(filename1.c_str(), filename2.c_str());
+  } else if (file2_exists) {
+    rename(filename2.c_str(), filename1.c_str());
+  }
+}
 
-  if (cmd.set_play_character) {
+static void on_E3_BB(std::shared_ptr<Client> c, Channel::Message& msg) {
+  if (c->lobby.lock()) {
+    throw std::runtime_error("Client sent BB E3 command while in a lobby or game");
+  }
+
+  if (msg.command == 0x01E3) {
+    const auto& cmd = check_size_t<C_SwapCharacterFilePositions_Extension_BB_01E3>(msg.data);
+    if (cmd.slot1 == cmd.slot2) {
+      throw std::runtime_error("Swapped character slot numbers are equal");
+    }
+    if ((cmd.slot1 >= 0x80) || (cmd.slot2 >= 0x80)) {
+      throw std::runtime_error("Client requested invalid character slot");
+    }
     c->unload_character(false);
-    c->bb_character_index = cmd.character_index;
-    c->bb_bank_character_index = cmd.character_index;
-    send_approve_player_choice_bb(c);
+
+    swap_files(c->character_filename(cmd.slot1), c->character_filename(cmd.slot2));
+    swap_files(c->bank_filename(cmd.slot1), c->bank_filename(cmd.slot2));
 
   } else {
-    if (!c->login) {
-      c->channel->disconnect();
-      return;
-    }
+    const auto& cmd = check_size_t<C_PlayerPreviewRequest_BB_E3>(msg.data);
 
-    auto send_preview = [&c](size_t index) -> void {
+    if (cmd.set_play_character) {
       c->unload_character(false);
-      c->bb_character_index = index;
-      c->bb_bank_character_index = index;
-      try {
-        auto preview = c->character_file()->to_preview();
-        send_player_preview_bb(c, c->bb_character_index, &preview);
-      } catch (const std::exception& e) {
-        // Player doesn't exist
-        c->log.info_f("Can\'t load character data: {}", e.what());
-        send_player_preview_bb(c, c->bb_character_index, nullptr);
-      }
-      c->unload_character(false);
-    };
+      c->bb_character_index = cmd.character_index;
+      c->bb_bank_character_index = cmd.character_index;
+      send_approve_player_choice_bb(c);
 
-    if (msg.flag == 0) {
-      if (cmd.character_index < 0 || cmd.character_index >= 0x80) {
-        throw std::runtime_error("client requested invalid character slot");
-      }
-      send_preview(cmd.character_index);
-    } else if (cmd.character_index == 0) {
-      if (msg.flag >= 0x80) {
-        throw std::runtime_error("client requested too many character slots");
+    } else {
+      if (!c->login) {
+        c->channel->disconnect();
+        return;
       }
 
-      for (size_t z = 0; z < msg.flag; z++) {
-        send_preview(z);
+      auto send_preview = [&c](size_t index) -> void {
+        c->unload_character(false);
+        c->bb_character_index = index;
+        c->bb_bank_character_index = index;
+        try {
+          auto preview = c->character_file()->to_preview();
+          send_player_preview_bb(c, c->bb_character_index, &preview);
+        } catch (const std::exception& e) {
+          // Player doesn't exist
+          c->log.info_f("Can\'t load character data: {}", e.what());
+          send_player_preview_bb(c, c->bb_character_index, nullptr);
+        }
+        c->unload_character(false);
+      };
+
+      if (msg.flag == 0) {
+        if (cmd.character_index < 0 || cmd.character_index >= 0x80) {
+          throw std::runtime_error("client requested invalid character slot");
+        }
+        send_preview(cmd.character_index);
+      } else if (cmd.character_index == 0) {
+        if (msg.flag >= 0x80) {
+          throw std::runtime_error("client requested too many character slots");
+        }
+
+        for (size_t z = 0; z < msg.flag; z++) {
+          send_preview(z);
+        }
       }
     }
   }
