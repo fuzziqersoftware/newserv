@@ -118,7 +118,7 @@ public:
   uint64_t hardware_id = 0;
   int32_t sub_version = 0;
   uint8_t bb_client_code = 0;
-  uint8_t bb_connection_phase = 0xFF;
+  uint8_t bb_connection_phase = 0xFF; // 0xFF = not set (but intentionally >= 4, so not considered data server phase)
   ssize_t bb_character_index = -1; // -1 = not set
   ssize_t bb_bank_character_index = -1; // -1 = shared bank
   uint32_t bb_security_token = 0;
@@ -163,7 +163,7 @@ public:
   uint8_t lobby_client_id = 0;
   uint8_t lobby_arrow_color = 0;
   int64_t preferred_lobby_id = -1; // <0 = none chosen
-  int64_t battle_score = -0x8000000000000000LL; // Unly valid during COLLECTING_RESULTS; < -0x80000000 = not yet known
+  int64_t battle_score = -0x8000000000000000LL; // Only valid during COLLECTING_RESULTS; < -0x80000000 = not yet known
   uint8_t battle_team_id = 0;
 
   asio::steady_timer save_game_data_timer;
@@ -239,6 +239,9 @@ public:
   }
   inline Language language() const {
     return this->channel->language;
+  }
+  inline bool is_data_server_phase() const {
+    return (is_v4(this->version()) && (this->bb_connection_phase < 4));
   }
 
   [[nodiscard]] static inline bool check_flag(uint64_t enabled_flags, Flag flag) {

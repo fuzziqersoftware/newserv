@@ -5921,6 +5921,28 @@ static void check_logged_out_command(Version version, uint8_t command) {
   }
 }
 
+static void check_data_server_command(uint16_t command, bool is_data_server_phase) {
+  bool is_data_server_command;
+  uint8_t main_command = command & 0xFF;
+  if (main_command < 0xC0) {
+    is_data_server_command = false;
+  } else if (main_command == 0xE8) {
+    // Special case: some of these are data server commands, some aren't
+    is_data_server_command = (command <= 0x03E8);
+  } else {
+    //                          CCCCCCCCCCCCCCCCDDDDDDDDDDDDDDDDEEEEEEEEEEEEEEEEFFFFFFFFFFFFFFFF
+    //                          0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF
+    constexpr uint64_t mask = 0b0000000000000000000000000000100010110100100110000000000000000000;
+    is_data_server_command = (mask & (1ULL << (0xFF - main_command)));
+  }
+
+  if (is_data_server_command && !is_data_server_phase) {
+    throw std::runtime_error("Command is only valid during the data server phase");
+  } else if (!is_data_server_command && is_data_server_phase) {
+    throw std::runtime_error("Command is not valid during the data server phase");
+  }
+}
+
 asio::awaitable<void> on_command(std::shared_ptr<Client> c, std::unique_ptr<Channel::Message> msg) {
   c->reschedule_ping_and_timeout_timers();
 
@@ -5929,6 +5951,9 @@ asio::awaitable<void> on_command(std::shared_ptr<Client> c, std::unique_ptr<Chan
   // sneakily sending commands to access functionality without logging in.
   if (!c->login) {
     check_logged_out_command(c->version(), msg->command);
+  }
+  if (is_v4(c->version())) {
+    check_data_server_command(msg->command, c->is_data_server_phase());
   }
 
   if (c->proxy_session) {

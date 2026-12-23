@@ -3063,7 +3063,6 @@ struct S_JoinSpectatorTeam_Ep3_E8 {
 
 // 01E8 (C->S): Check guild card file checksum
 
-// This struct is for documentation purposes only; newserv ignores the contents of this command.
 struct C_GuildCardChecksum_01E8 {
   le_uint32_t checksum = 0;
   le_uint32_t unused = 0;
