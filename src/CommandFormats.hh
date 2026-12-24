@@ -5056,9 +5056,10 @@ struct G_TriggerTrap_6x80 {
   // Traps set by players are numbered according to their type and who set them. The trap number is (client_id * 80) +
   // (trap_type * 20) + trap_index. trap_index comes from the 6x83 command, described below. Note that the trap number
   // does not directly correspond to a specific object ID; instead, object IDs past the end of the map data are
-  // dynamically allocated when players place traps.
-  // TODO: What happens in the case of data races, e.g. if two players set traps at the same time? Does the game just
-  // desync because they get different object IDs on different clients?
+  // dynamically allocated when players place traps. When triggered with 6x80, traps are looked up by trap_number so
+  // this isn't an issue, but if a trap is attacked, the 6x46 command will reference the trap by its (dynamic) object
+  // ID, so if two clients place traps at the same time and assign their object IDs differently, for example, it's
+  // possible for different clients to see different sets of active traps.
   le_uint16_t trap_number = 0;
   le_uint16_t what = 0; // Must be 0, 1, or 2
 } __packed_ws__(G_TriggerTrap_6x80, 8);
@@ -5080,8 +5081,8 @@ struct G_EnableDropWeaponOnDeath_6x82 {
 struct G_PlaceTrap_6x83 {
   G_ClientIDHeader header;
   le_uint16_t trap_type = 0;
-  // trap_index is actually the number of traps remaining for this client after setting this one (so it counts backward
-  // from their total trap count)
+  // trap_index is actually the number of traps the client had before setting this one (so it counts backward from
+  // their total trap count)
   le_uint16_t trap_index = 0;
 } __packed_ws__(G_PlaceTrap_6x83, 8);
 
