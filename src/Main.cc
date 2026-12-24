@@ -2337,15 +2337,18 @@ Action a_compare_rare_item_set(
 
 static std::shared_ptr<CommonItemSet> load_common_item_set(
     const std::string& filename, const std::string& ct_filename, bool big_endian) {
+  std::string filename_lower = phosg::tolower(filename);
   auto data = std::make_shared<std::string>(phosg::load_file(filename));
-  if (filename.ends_with(".json")) {
+  if (filename_lower.ends_with(".json")) {
     return std::make_shared<JSONCommonItemSet>(phosg::JSON::parse(*data));
-  } else if (filename.ends_with(".afs")) {
-    auto ct_data = std::make_shared<std::string>(phosg::load_file(ct_filename));
+  } else if (filename_lower.ends_with(".afs")) {
+    std::shared_ptr<std::string> ct_data = ct_filename.empty()
+        ? nullptr
+        : std::make_shared<std::string>(phosg::load_file(ct_filename));
     return std::make_shared<AFSV2CommonItemSet>(data, ct_data);
-  } else if (filename.ends_with(".gsl")) {
+  } else if (filename_lower.ends_with(".gsl")) {
     return std::make_shared<GSLV3V4CommonItemSet>(data, big_endian);
-  } else if (filename.ends_with(".gslb")) {
+  } else if (filename_lower.ends_with(".gslb")) {
     return std::make_shared<GSLV3V4CommonItemSet>(data, true);
   } else {
     throw std::runtime_error("cannot determine input format; use a filename ending with .json, .afs, .gsl, or .gslb");
@@ -2386,7 +2389,7 @@ Action a_convert_common_item_set(
     });
 Action a_compare_common_item_set(
     "compare-common-item-set", "\
-  compare-rare-item-set FILENAME1 FILENAME2 [OPTIONS...]\n\
+  compare-common-item-set FILENAME1 FILENAME2 [OPTIONS...]\n\
     Show the differences between two common item sets. The input files must be\n\
     in one of the supported input formats for the convert-common-item-set\n\
     action. The --ct-filename1 and --ct-filename2 options can be used to\n\

@@ -1709,20 +1709,21 @@ void DataIndex::load_drop_tables() {
   std::unordered_map<std::string, std::shared_ptr<const CommonItemSet>> new_common_item_sets;
   for (const auto& item : std::filesystem::directory_iterator("system/tables")) {
     std::string filename = item.path().filename().string();
+    std::string lower_filename = phosg::tolower(filename);
 
-    if (filename.starts_with("common-table-") || filename.starts_with("ItemPT-")) {
+    if (lower_filename.starts_with("common-table-") || lower_filename.starts_with("itempt-")) {
       std::string path = "system/tables/" + filename;
       size_t ext_offset = filename.rfind('.');
       std::string basename = (ext_offset == std::string::npos) ? filename : filename.substr(0, ext_offset);
 
-      if (filename.ends_with(".json")) {
+      if (lower_filename.ends_with(".json")) {
         config_log.info_f("Loading JSON common item table {}", filename);
         new_common_item_sets.emplace(basename, std::make_shared<JSONCommonItemSet>(phosg::JSON::parse(phosg::load_file(path))));
-      } else if (filename.ends_with(".afs")) {
+      } else if (lower_filename.ends_with(".afs")) {
         std::string ct_filename;
         if (filename.starts_with("ItemPT-")) {
           ct_filename = "ItemCT-" + filename.substr(7);
-        } else if (filename.starts_with("common-table-")) {
+        } else if (lower_filename.starts_with("common-table-")) {
           ct_filename = "challenge-common-table-" + filename.substr(13);
         } else {
           throw std::runtime_error(std::format("cannot determine challenge table filename for common table file: {}", filename));
@@ -1737,11 +1738,11 @@ void DataIndex::load_drop_tables() {
           config_log.info_f("Loading AFS common item table {} without challenge table", filename);
         }
         new_common_item_sets.emplace(basename, std::make_shared<AFSV2CommonItemSet>(data, ct_data));
-      } else if (filename.ends_with(".gsl")) {
+      } else if (lower_filename.ends_with(".gsl")) {
         config_log.info_f("Loading little-endian GSL common item table {}", filename);
         auto data = std::make_shared<std::string>(phosg::load_file(path));
         new_common_item_sets.emplace(basename, std::make_shared<GSLV3V4CommonItemSet>(data, false));
-      } else if (filename.ends_with(".gslb")) {
+      } else if (lower_filename.ends_with(".gslb")) {
         config_log.info_f("Loading big-endian GSL common item table {}", filename);
         auto data = std::make_shared<std::string>(phosg::load_file(path));
         new_common_item_sets.emplace(basename, std::make_shared<GSLV3V4CommonItemSet>(data, true));
@@ -1749,41 +1750,41 @@ void DataIndex::load_drop_tables() {
         throw std::runtime_error(std::format("unknown format for common table file: {}", filename));
       }
 
-    } else if (filename.starts_with("rare-table-") || filename.starts_with("ItemRT-")) {
+    } else if (lower_filename.starts_with("rare-table-") || lower_filename.starts_with("itemrt-")) {
       std::string path = "system/tables/" + filename;
       size_t ext_offset = filename.rfind('.');
       std::string basename = (ext_offset == std::string::npos) ? filename : filename.substr(0, ext_offset);
 
       std::shared_ptr<RareItemSet> rare_set;
-      if (filename.ends_with("-v1.json")) {
+      if (lower_filename.ends_with("-v1.json")) {
         config_log.info_f("Loading v1 JSON rare item table {}", filename);
         rare_set = std::make_shared<RareItemSet>(phosg::JSON::parse(phosg::load_file(path)), this->item_name_index(Version::DC_V1));
-      } else if (filename.ends_with("-v2.json")) {
+      } else if (lower_filename.ends_with("-v2.json")) {
         config_log.info_f("Loading v2 JSON rare item table {}", filename);
         rare_set = std::make_shared<RareItemSet>(phosg::JSON::parse(phosg::load_file(path)), this->item_name_index(Version::PC_V2));
-      } else if (filename.ends_with("-v3.json")) {
+      } else if (lower_filename.ends_with("-v3.json")) {
         config_log.info_f("Loading v3 JSON rare item table {}", filename);
         rare_set = std::make_shared<RareItemSet>(phosg::JSON::parse(phosg::load_file(path)), this->item_name_index(Version::GC_V3));
-      } else if (filename.ends_with("-v4.json")) {
+      } else if (lower_filename.ends_with("-v4.json")) {
         config_log.info_f("Loading v4 JSON rare item table {}", filename);
         rare_set = std::make_shared<RareItemSet>(phosg::JSON::parse(phosg::load_file(path)), this->item_name_index(Version::BB_V4));
 
-      } else if (filename.ends_with(".afs")) {
+      } else if (lower_filename.ends_with(".afs")) {
         config_log.info_f("Loading AFS rare item table {}", filename);
         auto data = std::make_shared<std::string>(phosg::load_file(path));
         rare_set = std::make_shared<RareItemSet>(AFSArchive(data), false);
 
-      } else if (filename.ends_with(".gsl")) {
+      } else if (lower_filename.ends_with(".gsl")) {
         config_log.info_f("Loading GSL rare item table {}", filename);
         auto data = std::make_shared<std::string>(phosg::load_file(path));
         rare_set = std::make_shared<RareItemSet>(GSLArchive(data, false), false);
 
-      } else if (filename.ends_with(".gslb")) {
+      } else if (lower_filename.ends_with(".gslb")) {
         config_log.info_f("Loading GSL rare item table {}", filename);
         auto data = std::make_shared<std::string>(phosg::load_file(path));
         rare_set = std::make_shared<RareItemSet>(GSLArchive(data, true), true);
 
-      } else if (filename.ends_with(".rel")) {
+      } else if (lower_filename.ends_with(".rel")) {
         config_log.info_f("Loading REL rare item table {}", filename);
         rare_set = std::make_shared<RareItemSet>(phosg::load_file(path), true);
 
