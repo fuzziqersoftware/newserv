@@ -10,7 +10,7 @@
   //   *0x8C49988C = 0 (already null at the time this code runs, but we can only write in 16-byte chunks)
   //   *(array_base) = (array_base - 0x178) (fake ShopMes root pointer; client adds 0x17C in the relevant codepath)
   //   *(array_base + 4) = (array_base + 8) (fake ShopMes first-level pointer)
-  //   *(array_base + 8) = 0 (zero-length C-string pointed to by the above pointer + 0x17C)
+  //   *(array_base + 8) = 0 (zero-length C-string pointed to by the above pointer)
   //   (array_base + 0x0C):
   //     D003  mov.l  r0, [quest_script_base_ptr]
   //     6402  mov.l  r4, [r0]  // r4 = quest_script_base
