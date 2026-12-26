@@ -43,15 +43,14 @@ start:
 
 
 
-  .versions 2W23
-  # NOCOMMIT: 2W35 version of this patch
+  .versions 2W23 2W35
 
-  .data     0x004DFC9A
+  .data     <VERS 0x004DFC9A 0x004DFD0A>
   .data     2
   nop
   nop
 
-  .data     0x004E03F4
+  .data     <VERS 0x004E03F4 0x004E0464>
   .data     2
   nop
   nop

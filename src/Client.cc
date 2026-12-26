@@ -538,7 +538,7 @@ void Client::save_guild_card_file() const {
 // Character file
 
 std::string Client::backup_character_filename(const Account& acc, size_t index, bool is_ep3) const {
-  return std::format("/backup_player_{}_{}.{}",
+  return std::format("{}/backup_player_{}_{}.{}",
       this->s->players_dir, acc.account_id, index, is_ep3 ? "pso3char" : "psochar");
 }
 

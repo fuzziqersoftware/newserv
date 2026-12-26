@@ -615,6 +615,39 @@ std::shared_ptr<PSOBBCharacterFile> PSOBBCharacterFile::create_from_file(const P
   return ret;
 }
 
+std::shared_ptr<PSOBBCharacterFile> PSOBBCharacterFile::create_from_file(
+    const PSOPCCharacterFile::CharacterEntry::EncryptedSection::Character& src) {
+  Language language = src.inventory.language;
+  auto ret = PSOBBCharacterFile::create_from_config(src.guild_card.guild_card_number, language, src.disp.visual);
+  ret->inventory = src.inventory;
+  ret->inventory.decode_from_client(Version::PC_V2);
+  ret->disp = src.disp.to_v4(language, language);
+  ret->validation_flags = src.validation_flags;
+  ret->creation_timestamp = src.creation_timestamp;
+  ret->play_time_seconds = src.play_time_seconds;
+  ret->option_flags = src.option_flags;
+  ret->save_count = src.save_count;
+  ret->quest_flags = src.quest_flags;
+  ret->bank = src.bank;
+  ret->bank.decode_from_client(Version::PC_V2);
+  ret->guild_card = src.guild_card;
+  for (size_t z = 0; z < std::min<size_t>(ret->symbol_chats.size(), src.symbol_chats.size()); z++) {
+    auto& ret_sc = ret->symbol_chats[z];
+    const auto& src_sc = src.symbol_chats[z];
+    ret_sc.present = src_sc.present;
+    ret_sc.name.encode(src_sc.name.decode(language), language);
+    ret_sc.spec = src_sc.spec;
+  }
+  for (size_t z = 0; z < std::min<size_t>(ret->shortcuts.size(), src.shortcuts.size()); z++) {
+    ret->shortcuts[z] = src.shortcuts[z].convert<false, TextEncoding::UTF16, 0x50>(language);
+  }
+  ret->battle_records.records = src.battle_records;
+  ret->challenge_records = src.challenge_records;
+  ret->tech_menu_shortcut_entries = src.tech_menu_shortcut_entries;
+  ret->choice_search_config = src.choice_search_config;
+  return ret;
+}
+
 std::shared_ptr<PSOBBCharacterFile> PSOBBCharacterFile::create_from_file(const PSOGCNTECharacterFileCharacter& src) {
   Language language = src.inventory.language;
   auto ret = PSOBBCharacterFile::create_from_config(src.guild_card.guild_card_number, language, src.disp.visual);
@@ -761,13 +794,9 @@ std::shared_ptr<PSOBBCharacterFile> PSOBBCharacterFile::create_from_file(const P
   ret->info_board.encode(src.info_board.decode(language), language);
   ret->battle_records = src.battle_records;
   ret->challenge_records = src.challenge_records;
-  for (size_t z = 0; z < std::min<size_t>(ret->tech_menu_shortcut_entries.size(), src.tech_menu_shortcut_entries.size()); z++) {
-    ret->tech_menu_shortcut_entries[z] = src.tech_menu_shortcut_entries[z];
-  }
+  ret->tech_menu_shortcut_entries = src.tech_menu_shortcut_entries;
   ret->choice_search_config = src.choice_search_config;
-  for (size_t z = 0; z < std::min<size_t>(ret->quest_counters.size(), src.quest_counters.size()); z++) {
-    ret->quest_counters[z] = src.quest_counters[z];
-  }
+  ret->quest_counters = src.quest_counters;
   ret->offline_battle_records = src.offline_battle_records;
   return ret;
 }
@@ -898,9 +927,43 @@ PSOBBCharacterFile::operator PSODCV2CharacterFile::Character() const {
   }
   ret.battle_records = this->battle_records.records;
   ret.challenge_records = this->challenge_records;
-  for (size_t z = 0; z < std::min<size_t>(ret.tech_menu_shortcut_entries.size(), this->tech_menu_shortcut_entries.size()); z++) {
-    ret.tech_menu_shortcut_entries[z] = this->tech_menu_shortcut_entries[z];
+  ret.tech_menu_shortcut_entries = this->tech_menu_shortcut_entries;
+  ret.choice_search_config = this->choice_search_config;
+  return ret;
+}
+
+PSOBBCharacterFile::operator PSOPCCharacterFile::CharacterEntry::EncryptedSection::Character() const {
+  Language language = this->inventory.language;
+
+  PSOPCCharacterFile::CharacterEntry::EncryptedSection::Character ret;
+  ret.inventory = this->inventory;
+  // We don't need to do the v1-compatible encoding (hence it is OK to pass nullptr here) but we do need to encode mag
+  // stats in the v2 format
+  ret.inventory.encode_for_client(Version::PC_V2, nullptr);
+  ret.disp = this->disp.to_v123<false>(language, language);
+  ret.disp.visual.enforce_lobby_join_limits_for_version(Version::DC_V2);
+  ret.validation_flags = this->validation_flags;
+  ret.creation_timestamp = this->creation_timestamp;
+  ret.play_time_seconds = this->play_time_seconds;
+  ret.option_flags = this->option_flags;
+  ret.save_count = this->save_count;
+  ret.quest_flags = this->quest_flags;
+  ret.bank = this->bank;
+  ret.bank.encode_for_client(Version::PC_V2);
+  ret.guild_card = this->guild_card;
+  for (size_t z = 0; z < std::min<size_t>(ret.symbol_chats.size(), this->symbol_chats.size()); z++) {
+    auto& ret_sc = ret.symbol_chats[z];
+    const auto& gc_sc = this->symbol_chats[z];
+    ret_sc.present = gc_sc.present;
+    ret_sc.name.encode(gc_sc.name.decode(language), language);
+    ret_sc.spec = gc_sc.spec;
   }
+  for (size_t z = 0; z < std::min<size_t>(ret.shortcuts.size(), this->shortcuts.size()); z++) {
+    ret.shortcuts[z] = this->shortcuts[z].convert<false, TextEncoding::UTF16, 0x3C>(language);
+  }
+  ret.battle_records = this->battle_records.records;
+  ret.challenge_records = this->challenge_records;
+  ret.tech_menu_shortcut_entries = this->tech_menu_shortcut_entries;
   ret.choice_search_config = this->choice_search_config;
   return ret;
 }
@@ -1019,13 +1082,9 @@ PSOBBCharacterFile::operator PSOXBCharacterFile::Character() const {
   ret.info_board.encode(this->info_board.decode(language), language);
   ret.battle_records = this->battle_records;
   ret.challenge_records = this->challenge_records;
-  for (size_t z = 0; z < std::min<size_t>(ret.tech_menu_shortcut_entries.size(), this->tech_menu_shortcut_entries.size()); z++) {
-    ret.tech_menu_shortcut_entries[z] = this->tech_menu_shortcut_entries[z];
-  }
+  ret.tech_menu_shortcut_entries = this->tech_menu_shortcut_entries;
   ret.choice_search_config = this->choice_search_config;
-  for (size_t z = 0; z < std::min<size_t>(ret.quest_counters.size(), this->quest_counters.size()); z++) {
-    ret.quest_counters[z] = this->quest_counters[z];
-  }
+  ret.quest_counters = this->quest_counters;
   ret.offline_battle_records = this->offline_battle_records;
   return ret;
 }

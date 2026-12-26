@@ -559,29 +559,29 @@ struct PSOPCCharacterFile { // PSO______SYS and PSO______SYD
     struct EncryptedSection {
       /* 0000 */ le_uint32_t checksum = 0;
       struct Character {
-        /* 0000 */ PlayerInventory inventory;
-        /* 034C */ PlayerDispDataV123 disp;
-        /* 041C */ be_uint32_t validation_flags = 0;
-        /* 0420 */ be_uint32_t creation_timestamp = 0;
-        /* 0424 */ be_uint32_t signature = 0x6C5D889E;
-        /* 0428 */ be_uint32_t play_time_seconds = 0;
-        /* 042C */ be_uint32_t option_flags = 0x00040058; // See OptionFlag enum
-        /* 0430 */ be_uint32_t save_count = 1;
-        /* 0434 */ pstring<TextEncoding::ASCII, 0x1C> ppp_username;
-        /* 0450 */ pstring<TextEncoding::ASCII, 0x10> ppp_password;
-        /* 0460 */ QuestFlags quest_flags;
-        /* 0660 */ PlayerBank60 bank;
-        /* 0C08 */ GuildCardPC guild_card;
-        /* 0CF8 */ parray<SaveFileSymbolChatEntryPC, 12> symbol_chats;
-        /* 1238 */ parray<SaveFileShortcutEntryPC, 20> shortcuts;
-        /* 1BE8 */ PlayerRecordsBattle battle_records;
-        /* 1C00 */ PlayerRecordsChallengePC challenge_records;
-        /* 1CD8 */ parray<le_uint16_t, 20> tech_menu_shortcut_entries;
-        /* 1D00 */ SavedChoiceSearchConfig choice_search_config;
-        /* 1D28 */ parray<uint8_t, 4> unknown_a2;
-        /* 1D2C */ pstring<TextEncoding::ASCII, 0x10> serial_number; // As {:08X} (not decimal)
-        /* 1D3C */ pstring<TextEncoding::ASCII, 0x10> access_key; // As decimal
-        /* 1D4C */
+        /* 0000:---- */ PlayerInventory inventory;
+        /* 034C:---- */ PlayerDispDataV123 disp;
+        /* 041C:0000 */ le_uint32_t validation_flags = 0;
+        /* 0420:0004 */ le_uint32_t creation_timestamp = 0;
+        /* 0424:0008 */ le_uint32_t signature = 0x6C5D889E;
+        /* 0428:000C */ le_uint32_t play_time_seconds = 0;
+        /* 042C:0010 */ le_uint32_t option_flags = 0x00040058; // See OptionFlag enum
+        /* 0430:0014 */ le_uint32_t save_count = 1;
+        /* 0434:0018 */ pstring<TextEncoding::ASCII, 0x1C> ppp_username;
+        /* 0450:0034 */ pstring<TextEncoding::ASCII, 0x10> ppp_password;
+        /* 0460:0044 */ QuestFlags quest_flags;
+        /* 0660:0244 */ PlayerBank60 bank;
+        /* 0C08:07EC */ GuildCardPC guild_card;
+        /* 0CF8:08DC */ parray<SaveFileSymbolChatEntryPC, 12> symbol_chats;
+        /* 1238:0E1C */ parray<SaveFileShortcutEntryPC, 20> shortcuts;
+        /* 1BE8:17CC */ PlayerRecordsBattle battle_records;
+        /* 1C00:17E4 */ PlayerRecordsChallengePC challenge_records;
+        /* 1CD8:18BC */ parray<le_uint16_t, 20> tech_menu_shortcut_entries;
+        /* 1D00:18E4 */ SavedChoiceSearchConfig choice_search_config;
+        /* 1D28:190C */ parray<uint8_t, 4> unknown_a2;
+        /* 1D2C:1910 */ pstring<TextEncoding::ASCII, 0x10> serial_number; // As {:08X} (not decimal)
+        /* 1D3C:1920 */ pstring<TextEncoding::ASCII, 0x10> access_key; // As decimal
+        /* 1D4C:1930 */
       } __packed_ws__(Character, 0x1D4C);
       /* 0004 */ Character character;
       /* 1D50 */ le_uint32_t round2_seed = 0;
@@ -894,6 +894,8 @@ struct PSOBBCharacterFile {
   static std::shared_ptr<PSOBBCharacterFile> create_from_file(const PSODC112000CharacterFile::Character& src);
   static std::shared_ptr<PSOBBCharacterFile> create_from_file(const PSODCV1CharacterFile::Character& src);
   static std::shared_ptr<PSOBBCharacterFile> create_from_file(const PSODCV2CharacterFile::Character& src);
+  static std::shared_ptr<PSOBBCharacterFile> create_from_file(
+      const PSOPCCharacterFile::CharacterEntry::EncryptedSection::Character& src);
   static std::shared_ptr<PSOBBCharacterFile> create_from_file(const PSOGCNTECharacterFileCharacter& src);
   static std::shared_ptr<PSOBBCharacterFile> create_from_file(const PSOGCCharacterFile::Character& src);
   static std::shared_ptr<PSOBBCharacterFile> create_from_file(const PSOGCEp3CharacterFile::Character& src);
@@ -903,6 +905,7 @@ struct PSOBBCharacterFile {
   PSODC112000CharacterFile::Character as_11_2000(uint64_t hardware_id) const;
   operator PSODCV1CharacterFile::Character() const;
   operator PSODCV2CharacterFile::Character() const;
+  operator PSOPCCharacterFile::CharacterEntry::EncryptedSection::Character() const;
   operator PSOGCNTECharacterFileCharacter() const;
   operator PSOGCCharacterFile::Character() const;
   operator PSOGCEp3CharacterFile::Character() const;

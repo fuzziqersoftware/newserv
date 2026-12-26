@@ -2368,26 +2368,6 @@ asio::awaitable<GetPlayerInfoResult> send_get_player_info(std::shared_ptr<Client
     throw std::runtime_error("Client has already disconnected");
   }
 
-  switch (c->version()) {
-    case Version::DC_NTE:
-    case Version::DC_11_2000:
-    case Version::DC_V1:
-    case Version::PC_NTE:
-    case Version::PC_V2:
-    case Version::BB_V4:
-      request_extended = false;
-      break;
-    case Version::DC_V2:
-    case Version::GC_NTE:
-    case Version::GC_V3:
-    case Version::GC_EP3_NTE:
-    case Version::GC_EP3:
-    case Version::XB_V3:
-      break;
-    default:
-      throw std::logic_error("invalid version");
-  }
-
   bool full_req_sent = false;
   if (request_extended &&
       c->check_flag(Client::Flag::HAS_SEND_FUNCTION_CALL) &&

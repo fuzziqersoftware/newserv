@@ -1534,69 +1534,85 @@ ChatCommandDefinition cc_loadchar(
       }
 
       if (a.c->version() == Version::BB_V4) {
-        // On BB, it suffices to simply send the character file again
+        // BB already has a command for this, so no need to send a client function; just send E7 and reload the lobby
         send_save_file_data_bb(a.c);
         send_player_leave_notification(l, a.c->lobby_client_id);
         a.s->send_lobby_join_notifications(l, a.c);
 
-      } else if ((a.c->version() == Version::DC_V2) ||
-          (a.c->version() == Version::GC_NTE) ||
-          (a.c->version() == Version::GC_V3) ||
-          (a.c->version() == Version::GC_EP3_NTE) ||
-          (a.c->version() == Version::GC_EP3) ||
-          (a.c->version() == Version::XB_V3)) {
-        // TODO: Support extended player info on other versions
-        if (!a.c->check_flag(Client::Flag::HAS_SEND_FUNCTION_CALL) ||
-            !a.c->check_flag(Client::Flag::SEND_FUNCTION_CALL_ACTUALLY_RUNS_CODE)) {
-          throw precondition_failed("Can\'t load character\ndata on this game\nversion");
-        }
-
+      } else {
         auto send_set_extended_player_info = [&a]<typename CharT>(const CharT& char_file) -> asio::awaitable<void> {
-          co_await prepare_client_for_patches(a.c);
-          try {
-            auto fn = a.s->data->client_functions->get("SetExtendedPlayerInfo", a.c->specific_version);
-            co_await send_function_call(a.c, fn, {}, &char_file, sizeof(CharT));
+          // If we can't update the player info with a client function, then we could just use the lobby join command;
+          // on v1 and v2, the client will assign its character data from that command (but we can't update anything in
+          // part2 with this method)
+          bool should_reload_lobby = is_v1_or_v2(a.c->version());
+          std::string failure_message;
+          if (a.c->check_flag(Client::Flag::HAS_SEND_FUNCTION_CALL) &&
+              a.c->check_flag(Client::Flag::SEND_FUNCTION_CALL_ACTUALLY_RUNS_CODE)) {
+            co_await prepare_client_for_patches(a.c);
+            try {
+              auto fn = a.s->data->client_functions->get("SetExtendedPlayerInfo", a.c->specific_version);
+              co_await send_function_call(a.c, fn, {}, &char_file, sizeof(CharT));
+              should_reload_lobby = true;
+            } catch (const std::exception& e) {
+              failure_message = e.what();
+            }
+          } else {
+            failure_message = "Client functions not supported on this version";
+          }
+
+          if (should_reload_lobby && failure_message.empty()) {
             auto l = a.c->lobby.lock();
             if (l) {
               send_player_leave_notification(l, a.c->lobby_client_id);
               a.s->send_lobby_join_notifications(l, a.c);
             }
-          } catch (const std::exception& e) {
-            a.c->log.warning_f("Failed to set extended player info: {}", e.what());
-            throw precondition_failed("Failed to set\nplayer info:\n{}", e.what());
+          } else {
+            a.c->log.warning_f("Failed to set extended player info: {}", failure_message);
+            throw precondition_failed("Failed to set\nplayer info:\n{}", failure_message);
           }
         };
 
-        if (a.c->version() == Version::DC_V2) {
-          PSODCV2CharacterFile::Character dc_char = *a.c->character_file();
-          co_await send_set_extended_player_info(dc_char);
-        } else if (a.c->version() == Version::GC_NTE) {
-          PSOGCNTECharacterFileCharacter gc_char = *a.c->character_file();
-          co_await send_set_extended_player_info(gc_char);
-        } else if (a.c->version() == Version::GC_V3) {
-          PSOGCCharacterFile::Character gc_char = *a.c->character_file();
-          co_await send_set_extended_player_info(gc_char);
-        } else if (a.c->version() == Version::GC_EP3_NTE) {
-          PSOGCEp3NTECharacter nte_char = *ep3_char;
-          co_await send_set_extended_player_info(nte_char);
-        } else if (a.c->version() == Version::GC_EP3) {
-          co_await send_set_extended_player_info(*ep3_char);
-        } else if (a.c->version() == Version::XB_V3) {
-          if (!a.c->login || !a.c->login->xb_license) {
-            throw std::runtime_error("XB client is not logged in");
+        switch (a.c->version()) {
+          case Version::DC_NTE:
+            co_await send_set_extended_player_info(a.c->character_file()->as_dc_nte(a.c->hardware_id));
+            break;
+          case Version::DC_11_2000:
+            co_await send_set_extended_player_info(a.c->character_file()->as_11_2000(a.c->hardware_id));
+            break;
+          case Version::DC_V1:
+            co_await send_set_extended_player_info.operator()<PSODCV1CharacterFile::Character>(*a.c->character_file());
+            break;
+          case Version::DC_V2:
+            co_await send_set_extended_player_info.operator()<PSODCV2CharacterFile::Character>(*a.c->character_file());
+            break;
+          case Version::PC_NTE:
+          case Version::PC_V2:
+            co_await send_set_extended_player_info.operator()<PSOPCCharacterFile::CharacterEntry::EncryptedSection::Character>(*a.c->character_file());
+            break;
+          case Version::GC_NTE:
+            co_await send_set_extended_player_info.operator()<PSOGCNTECharacterFileCharacter>(*a.c->character_file());
+            break;
+          case Version::GC_V3:
+            co_await send_set_extended_player_info.operator()<PSOGCCharacterFile::Character>(*a.c->character_file());
+            break;
+          case Version::GC_EP3_NTE:
+            co_await send_set_extended_player_info.operator()<PSOGCEp3NTECharacter>(*ep3_char);
+            break;
+          case Version::GC_EP3:
+            co_await send_set_extended_player_info(*ep3_char);
+            break;
+          case Version::XB_V3: {
+            if (!a.c->login || !a.c->login->xb_license) {
+              throw std::runtime_error("XB client is not logged in");
+            }
+            PSOXBCharacterFile::Character xb_char = *a.c->character_file();
+            xb_char.guild_card.xb_user_id = a.c->login->xb_license->xb_user_id;
+            co_await send_set_extended_player_info(xb_char);
+            break;
           }
-          PSOXBCharacterFile::Character xb_char = *a.c->character_file();
-          xb_char.guild_card.xb_user_id = a.c->login->xb_license->xb_user_id;
-          co_await send_set_extended_player_info(xb_char);
-        } else {
-          throw std::logic_error("unimplemented extended player info version");
+          default:
+            throw std::runtime_error("Invalid version for $loadchar command");
         }
-
-      } else {
-        // On v1 and v2, the client will assign its character data from the lobby join command, so it suffices to just
-        // resend the join notification.
-        send_player_leave_notification(l, a.c->lobby_client_id);
-        a.s->send_lobby_join_notifications(l, a.c);
       }
       co_return;
     });

@@ -3447,6 +3447,20 @@ static void on_30(std::shared_ptr<Client> c, Channel::Message& msg) {
 
   } else {
     switch (c->version()) {
+      case Version::DC_NTE:
+        ch = PSOBBCharacterFile::create_from_file(msg.check_size_t<PSODCNTECharacterFile::Character>());
+        break;
+      case Version::DC_11_2000:
+        ch = PSOBBCharacterFile::create_from_file(msg.check_size_t<PSODC112000CharacterFile::Character>());
+        break;
+      case Version::DC_V1:
+        ch = PSOBBCharacterFile::create_from_file(msg.check_size_t<PSODCV1CharacterFile::Character>());
+        break;
+      case Version::PC_NTE:
+      case Version::PC_V2:
+        ch = PSOBBCharacterFile::create_from_file(
+            msg.check_size_t<PSOPCCharacterFile::CharacterEntry::EncryptedSection::Character>());
+        break;
       case Version::DC_V2:
         ch = PSOBBCharacterFile::create_from_file(msg.check_size_t<PSODCV2CharacterFile::Character>());
         break;
@@ -3462,11 +3476,6 @@ static void on_30(std::shared_ptr<Client> c, Channel::Message& msg) {
       case Version::GC_EP3_NTE:
       case Version::GC_EP3:
         throw std::logic_error("Episode 3 case not handled correctly");
-      case Version::DC_NTE:
-      case Version::DC_11_2000:
-      case Version::DC_V1:
-      case Version::PC_NTE:
-      case Version::PC_V2:
       case Version::BB_V4:
       default:
         throw std::logic_error("extended player data command not implemented for version");
