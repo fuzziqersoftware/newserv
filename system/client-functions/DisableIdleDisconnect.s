@@ -19,6 +19,16 @@ start:
 
 
 
+  .versions 2W00 2W23 2W35
+  .data     <VERS 0x004B6440 0x005627C0 0x00561840>
+  .data     (pcv2_patch_end - pcv2_patch_start)
+pcv2_patch_start:
+  xor       eax, eax
+  ret
+pcv2_patch_end:
+
+
+
   .versions 3OJ2 3OJ3 3OJ4 3OJ5 3OE0 3OE1 3OE2 3OP0 3SJT 3SJ0 3SE0 3SP0
   .data     <VERS 0x80134D3C 0x80134FA0 0x80135108 0x80135040 0x80134FE0 0x80134FE0 0x80135050 0x801352D0 0x80092C78 0x8009242C 0x80092380 0x80092588>
   .data     0x00000004

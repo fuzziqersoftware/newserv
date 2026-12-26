@@ -118,19 +118,19 @@ first_patch_header:
 
 
 
-.versions 2W23 2W35
+.versions 2W00 2W23 2W35
 
 start:
   # Find VirtualProtect
   call    get_KERNEL32_name
   .binary "KERNEL32"00
 get_KERNEL32_name:
-  call    [<VERS 0x0064D114 0x0064C114>]  # GetModuleHandleA("KERNEL32")
+  call    [<VERS 0x00592114 0x0064D114 0x0064C114>]  # GetModuleHandleA("KERNEL32")
   call    get_VirtualProtect_name
   .binary "VirtualProtect"00
 get_VirtualProtect_name:
   push    eax
-  call    [<VERS 0x0064D128 0x0064C128>]  # GetProcAddress(kernel32_module, "VirtualProtect")
+  call    [<VERS 0x00592128 0x0064D128 0x0064C128>]  # GetProcAddress(kernel32_module, "VirtualProtect")
 
   # Get the patch data pointer
   push    ebx
