@@ -118,7 +118,7 @@ first_patch_header:
 
 
 
-.versions 2OJW 2OJZ
+.versions 2W23 2W35
 
 start:
   # Find VirtualProtect

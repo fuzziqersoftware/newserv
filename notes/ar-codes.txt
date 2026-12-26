@@ -5,46 +5,7 @@ Places to find more codes/patches:
 - GC-Forever: https://www.gc-forever.com/forums/viewtopic.php?t=2049 (3OP0)
 - BB Patch Project: https://github.com/Solybum/Blue-Burst-Patch-Project (59NL)
 
-Version codes (from README.md):
-  1OJ1: PSO DC Network Trial Edition
-  1OJ2: PSO DC 11/2000 prototype
-  1OJ3: PSO DC 12/2000 prototype
-  1OJ4: PSO DC 01/2001 prototype
-  1OJF: PSO DC v1 JP
-  1OEF: PSO DC v1 US
-  1OPF: PSO DC v1 EU
-  2OJ4: PSO DC 08/2001 prototype
-  2OJ5: PSO DC 08/2001 prototype
-  2OJF: PSO DC v2 JP
-  2OEF: PSO DC v2 US
-  2OPF: PSO DC v2 EU
-  2OJT: PSO PC Trial Edition
-  2OJW: PSO PC (v2) 04/2002
-  2OJZ: PSO PC (v2) 02/2003
-  3OJT: PSO GC Trial Edition
-  3OJD: PSO GC GameJam demo
-  3OJ2: PSO GC v1.2 JP
-  3OJ3: PSO GC v1.3 JP
-  3OJ4: PSO GC v1.4 (Plus) JP
-  3OJ5: PSO GC v1.5 (Plus) JP
-  3OE0: PSO GC v1.0 US
-  3OE1: PSO GC v1.1 US
-  3OE2: PSO GC v1.2 (Plus) US
-  3OP0: PSO GC v1.0 EU
-  3SJT: PSO GC Ep3 Trial Edition
-  3SJ0: PSO GC Ep3 JP
-  3SE0: PSO GC Ep3 US
-  3SP0: PSO GC Ep3 EU
-  4OJB: PSO Xbox Beta
-  4OJD: PSO Xbox JP Disc
-  4OJU: PSO Xbox JP TU
-  4OED: PSO Xbox US Disc
-  4OEU: PSO Xbox US TU
-  4OPD: PSO Xbox EU Disc
-  4OPU: PSO Xbox EU TU
-  50YJ: PSO BB US 1.24.3
-  59NJ: PSO BB JP 1.25.11
-  59NL: PSO BB JP 1.25.13 (including the Tethealla client)
+See README.md for the version codes used in this file (e.g. 3OE1).
 
 The menu code
 This code makes all disabled items in menus selectable, which allows you to e.g. use items you can't normally use
@@ -673,9 +634,9 @@ Fast tekker (skips wind-up jingle)
         8C19BD66 nop
 2OPF => 8C19B7E2 mov    r1, 1
         8C19B7FE nop
-2OJW => 005B14A3 mov    dword [ebx + 0x150], 1
+2W23 => 005B14A3 mov    dword [ebx + 0x150], 1
         005B14BF jmp    +0x0D
-2OJZ => 005B0193 mov    dword [ebx + 0x150], 1
+2W35 => 005B0193 mov    dword [ebx + 0x150], 1
         005B01AF jmp    +0x0D
 3OJT => 0426FAE8 38000001
         0426FB10 60000000
@@ -1042,9 +1003,9 @@ Override Challenge mode random enemy location tables limit
 2OJF => 8C24E98E XXE5 (count as byte)
 2OEF => 8C2501A2 XXE5 (count as byte)
 2OPF => 8C244C7E XXE5 (count as byte)
-2OJW => 005AA2FE XXXXXXXX (count * 4 as little-endian dword)
+2W23 => 005AA2FE XXXXXXXX (count * 4 as little-endian dword)
         005AA30C XXXXXXXX (count as little-endian dword)
-2OJZ => 005A908E XXXXXXXX (count * 4 as little-endian dword)
+2W35 => 005A908E XXXXXXXX (count * 4 as little-endian dword)
         005A909D XXXXXXXX (count as little-endian dword)
 3OE0 => 04209448 3880XXXX (count as big-endian word)
 3OE1 => 04209448 3880XXXX (count as big-endian word)

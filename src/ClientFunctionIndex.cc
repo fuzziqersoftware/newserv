@@ -33,25 +33,25 @@ const char* name_for_architecture(Arch arch) {
   }
 }
 
-uint32_t specific_version_for_architecture(Arch arch) {
+SpecificVersion specific_version_for_architecture(Arch arch) {
   switch (arch) {
     case Arch::SH4:
-      return SPECIFIC_VERSION_SH4_INDETERMINATE;
+      return SpecificVersion::ANY_SH4;
     case Arch::POWERPC:
-      return SPECIFIC_VERSION_PPC_INDETERMINATE;
+      return SpecificVersion::ANY_PPC;
     case Arch::X86:
-      return SPECIFIC_VERSION_X86_INDETERMINATE;
+      return SpecificVersion::ANY_X86;
     default:
       throw std::logic_error("invalid architecture");
   }
 }
 
-Arch architecture_for_specific_version(uint32_t specific_version) {
-  if (specific_version == SPECIFIC_VERSION_SH4_INDETERMINATE) {
+Arch architecture_for_specific_version(SpecificVersion specific_version) {
+  if (specific_version == SpecificVersion::ANY_SH4) {
     return Arch::SH4;
-  } else if (specific_version == SPECIFIC_VERSION_PPC_INDETERMINATE) {
+  } else if (specific_version == SpecificVersion::ANY_PPC) {
     return Arch::POWERPC;
-  } else if (specific_version == SPECIFIC_VERSION_X86_INDETERMINATE) {
+  } else if (specific_version == SpecificVersion::ANY_X86) {
     return Arch::X86;
   } else if (specific_version_is_dc(specific_version)) {
     return Arch::SH4;
@@ -62,18 +62,18 @@ Arch architecture_for_specific_version(uint32_t specific_version) {
   }
 }
 
-static inline std::string cache_key(const std::string& name, uint32_t specific_version) {
-  return std::format("{}-{:08X}", name, specific_version);
+static inline std::string cache_key(const std::string& name, SpecificVersion specific_version) {
+  return std::format("{}-{}", name, str_for_specific_version(specific_version));
 }
 
 template <typename T>
 const T& get_with_sv_fallback(
-    const std::unordered_map<std::string, T>& index, const std::string& name, uint32_t specific_version) {
+    const std::unordered_map<std::string, T>& index, const std::string& name, SpecificVersion specific_version) {
   try {
     return index.at(cache_key(name, specific_version));
   } catch (const std::out_of_range&) {
   }
-  uint32_t arch_specific_version = specific_version_for_architecture(architecture_for_specific_version(
+  SpecificVersion arch_specific_version = specific_version_for_architecture(architecture_for_specific_version(
       specific_version));
   if (arch_specific_version != specific_version) {
     try {
@@ -155,11 +155,12 @@ std::string ClientFunctionIndex::Function::generate_client_command(
   }
 }
 
-std::unordered_map<uint32_t, std::string> ClientFunctionIndex::preprocess_function_code(const std::string& text) {
-  std::unordered_set<uint32_t> all_specific_versions;
+std::unordered_map<SpecificVersion, std::string> ClientFunctionIndex::preprocess_function_code(
+    const std::string& text) {
+  std::unordered_set<SpecificVersion> all_specific_versions;
   struct Line {
     std::string text;
-    std::unordered_map<uint32_t, size_t> new_specific_versions; // Nonempty iff line is a .versions directive
+    std::unordered_map<SpecificVersion, size_t> new_specific_versions; // Nonempty iff line is a .versions directive
     bool enable_all_versions = false;
   };
 
@@ -177,10 +178,10 @@ std::unordered_map<uint32_t, std::string> ClientFunctionIndex::preprocess_functi
       for (auto& vers_token : phosg::split(stripped_line.substr(10), ' ')) {
         phosg::strip_whitespace(vers_token);
         if (!vers_token.empty()) {
-          uint32_t specific_version = specific_version_for_str(vers_token);
+          SpecificVersion specific_version = specific_version_for_str(vers_token);
           size_t version_index = line.new_specific_versions.size();
           all_specific_versions.emplace(specific_version);
-          line.new_specific_versions.emplace(std::move(specific_version), version_index);
+          line.new_specific_versions.emplace(specific_version, version_index);
         }
       }
     }
@@ -188,8 +189,8 @@ std::unordered_map<uint32_t, std::string> ClientFunctionIndex::preprocess_functi
 
   static const std::string empty_str = "";
 
-  std::unordered_map<uint32_t, std::string> ret;
-  for (uint32_t specific_version : all_specific_versions) {
+  std::unordered_map<SpecificVersion, std::string> ret;
+  for (SpecificVersion specific_version : all_specific_versions) {
     std::deque<std::string> version_lines;
     bool include_current_line = true;
     size_t current_vers_index = all_specific_versions.size();
@@ -280,7 +281,7 @@ ClientFunctionIndex::ClientFunctionIndex(const std::string& root_dir, bool raise
       continue;
     }
 
-    std::unordered_map<uint32_t, std::string> preprocessed;
+    std::unordered_map<SpecificVersion, std::string> preprocessed;
     try {
       preprocessed = this->preprocess_function_code(source);
     } catch (const std::exception& e) {
@@ -300,7 +301,7 @@ ClientFunctionIndex::ClientFunctionIndex(const std::string& root_dir, bool raise
 
       try {
         std::unordered_set<std::string> get_include_stack;
-        std::function<std::string(const std::string&, uint32_t)> get_include_for_sv = [&include_cache, &source_files, &get_include_stack, &get_include_for_sv](const std::string& name, uint32_t specific_version) -> std::string {
+        std::function<std::string(const std::string&, SpecificVersion)> get_include_for_sv = [&include_cache, &source_files, &get_include_stack, &get_include_for_sv](const std::string& name, SpecificVersion specific_version) -> std::string {
           try {
             return get_with_sv_fallback(include_cache, name, specific_version);
           } catch (const std::out_of_range&) {
@@ -454,7 +455,7 @@ ClientFunctionIndex::ClientFunctionIndex(const std::string& root_dir, bool raise
 }
 
 std::shared_ptr<const Menu> ClientFunctionIndex::patch_switches_menu(
-    uint32_t specific_version,
+    SpecificVersion specific_version,
     const std::unordered_set<std::string>& server_auto_patches_enabled,
     const std::unordered_set<std::string>& client_auto_patches_enabled) const {
   auto ret = std::make_shared<Menu>(MenuID::PATCH_SWITCHES, "Patches");
@@ -475,14 +476,15 @@ std::shared_ptr<const Menu> ClientFunctionIndex::patch_switches_menu(
   return ret;
 }
 
-bool ClientFunctionIndex::patch_menu_empty(uint32_t specific_version) const {
+bool ClientFunctionIndex::patch_menu_empty(SpecificVersion specific_version) const {
   uint32_t mask = specific_version_is_indeterminate(specific_version) ? 0xFF000000 : 0xFFFFFFFF;
-  auto it = this->functions_by_specific_version.lower_bound(specific_version & mask);
-  return ((it == this->functions_by_specific_version.end()) || ((it->first & mask) != (specific_version & mask)));
+  SpecificVersion key = mask_specific_version(specific_version, mask);
+  auto it = this->functions_by_specific_version.lower_bound(key);
+  return ((it == this->functions_by_specific_version.end()) || (mask_specific_version(it->first, mask) != key));
 }
 
 std::shared_ptr<const ClientFunctionIndex::Function> ClientFunctionIndex::get(
-    const std::string& name, uint32_t specific_version) const {
+    const std::string& name, SpecificVersion specific_version) const {
   return get_with_sv_fallback(this->all_functions, name, specific_version);
 }
 
@@ -500,21 +502,61 @@ std::shared_ptr<const ClientFunctionIndex::Function> ClientFunctionIndex::get_by
   return this->functions_by_menu_item_id.at(menu_item_id);
 }
 
-uint32_t specific_version_for_gc_header_checksum(uint32_t header_checksum) {
-  static const std::unordered_map<uint32_t, uint32_t> checksum_to_specific_version{
-      {0x3ECF9AA9, 0x334F4A32}, // 3OJ2
-      {0x49C8AA3F, 0x334F4A33}, // 3OJ3
-      {0xD7AC3F9C, 0x334F4A34}, // 3OJ4
-      {0xA0AB0F0A, 0x334F4A35}, // 3OJ5
-      {0x52916C54, 0x334F4530}, // 3OE0
-      {0x25965CC2, 0x334F4531}, // 3OE1
-      {0xBC9F0D78, 0x334F4532}, // 3OE2
-      {0xFA9174A6, 0x334F5030}, // 3OP0
-      {0x5E4EFC66, 0x334F4A54}, // 3OJT
-      {0xA4D53965, 0x33534A30}, // 3SJ0
-      {0x2685AEB4, 0x33534530}, // 3SE0
-      {0x8E85B646, 0x33535030}, // 3SP0
-      {0x2A5A3E86, 0x33534A54}, // 3SJT
+void ClientFunctionIndex::print_version_table(FILE* stream) const {
+  const auto& specific_version_order = ::specific_version_order();
+  std::set<SpecificVersion> known_specific_versions{specific_version_order.begin(), specific_version_order.end()};
+
+  std::map<std::string, std::set<SpecificVersion>> functions_present;
+  std::set<SpecificVersion> extra_specific_versions;
+  size_t name_chars = 0;
+  for (const auto& [_, fn] : this->all_functions) {
+    functions_present[fn->short_name].emplace(fn->specific_version);
+    if (!known_specific_versions.count(fn->specific_version)) {
+      extra_specific_versions.emplace(fn->specific_version);
+    }
+    name_chars = std::max<size_t>(name_chars, fn->short_name.size());
+  }
+
+  if (!extra_specific_versions.empty()) {
+    phosg::fwrite_fmt(stream, "Warning: some specific_versions are not in the canonical set\n");
+  }
+
+  phosg::fwrite_fmt(stream, "{:{}}", "", name_chars);
+  for (SpecificVersion specific_version : specific_version_order) {
+    phosg::fwrite_fmt(stream, " {}", str_for_specific_version(specific_version));
+  }
+  for (SpecificVersion specific_version : extra_specific_versions) {
+    phosg::fwrite_fmt(stream, " {}", str_for_specific_version(specific_version));
+  }
+  fputc('\n', stream);
+
+  for (const auto& [short_name, specific_versions] : functions_present) {
+    phosg::fwrite_fmt(stream, "{:<{}}", short_name, name_chars);
+    for (SpecificVersion specific_version : specific_version_order) {
+      phosg::fwritex(stream, specific_versions.count(specific_version) ? " ****" : "     ");
+    }
+    for (SpecificVersion specific_version : extra_specific_versions) {
+      phosg::fwritex(stream, specific_versions.count(specific_version) ? " ****" : "     ");
+    }
+    fputc('\n', stream);
+  }
+}
+
+SpecificVersion specific_version_for_gc_header_checksum(uint32_t header_checksum) {
+  static const std::unordered_map<uint32_t, SpecificVersion> checksum_to_specific_version{
+      {0x5E4EFC66, SpecificVersion::GC_NTE},
+      {0x3ECF9AA9, SpecificVersion::GC_V3_JP_12},
+      {0x49C8AA3F, SpecificVersion::GC_V3_JP_13},
+      {0xD7AC3F9C, SpecificVersion::GC_V3_JP_14},
+      {0xA0AB0F0A, SpecificVersion::GC_V3_JP_15},
+      {0x52916C54, SpecificVersion::GC_V3_US_10},
+      {0x25965CC2, SpecificVersion::GC_V3_US_11},
+      {0xBC9F0D78, SpecificVersion::GC_V3_US_12},
+      {0xFA9174A6, SpecificVersion::GC_V3_EU},
+      {0x2A5A3E86, SpecificVersion::GC_EP3_NTE},
+      {0xA4D53965, SpecificVersion::GC_EP3_JP},
+      {0x2685AEB4, SpecificVersion::GC_EP3_US},
+      {0x8E85B646, SpecificVersion::GC_EP3_EU},
   };
   return checksum_to_specific_version.at(header_checksum);
 }

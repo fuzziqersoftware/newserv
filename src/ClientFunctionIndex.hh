@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "Menu.hh"
+#include "Version.hh"
 
 class ClientFunctionIndex {
 public:
@@ -40,7 +41,7 @@ public:
     };
     Visibility visibility;
     bool show_return_value = false;
-    uint32_t specific_version;
+    SpecificVersion specific_version;
 
     inline bool appears_in_patches_menu() const {
       return (this->visibility == Visibility::PATCHES_MENU_ONLY) ||
@@ -73,25 +74,27 @@ public:
   ClientFunctionIndex(const std::string& directory, bool raise_on_any_failure);
 
   std::unordered_map<std::string, std::shared_ptr<Function>> all_functions; // Key is "PatchName-SpecificVersion"
-  std::map<uint32_t, std::map<std::string, std::shared_ptr<Function>>> functions_by_specific_version;
+  std::map<SpecificVersion, std::map<std::string, std::shared_ptr<Function>>> functions_by_specific_version;
   std::map<uint32_t, std::shared_ptr<Function>> functions_by_menu_item_id;
 
   std::shared_ptr<const Menu> patch_switches_menu(
-      uint32_t specific_version,
+      SpecificVersion specific_version,
       const std::unordered_set<std::string>& server_auto_patches_enabled,
       const std::unordered_set<std::string>& client_auto_patches_enabled) const;
-  bool patch_menu_empty(uint32_t specific_version) const;
+  bool patch_menu_empty(SpecificVersion specific_version) const;
 
-  std::shared_ptr<const Function> get(const std::string& name, uint32_t specific_version) const;
+  std::shared_ptr<const Function> get(const std::string& name, SpecificVersion specific_version) const;
   std::shared_ptr<const Function> get(const std::string& name, Function::Architecture arch) const;
   std::shared_ptr<const Function> get(const std::string& name) const;
   std::shared_ptr<const Function> get_by_menu_item_id(uint32_t menu_item_id) const;
 
-  static std::unordered_map<uint32_t, std::string> preprocess_function_code(const std::string& text);
+  static std::unordered_map<SpecificVersion, std::string> preprocess_function_code(const std::string& text);
+
+  void print_version_table(FILE* stream) const;
 };
 
 const char* name_for_architecture(ClientFunctionIndex::Function::Architecture arch);
-uint32_t specific_version_for_gc_header_checksum(uint32_t header_checksum);
+SpecificVersion specific_version_for_gc_header_checksum(uint32_t header_checksum);
 
 template <>
 const char* phosg::name_for_enum<ClientFunctionIndex::Function::Visibility>(

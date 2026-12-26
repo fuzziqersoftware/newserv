@@ -22,7 +22,7 @@ start:
   mov       r5, count
   .align    4
 
-  .versions 2OJW 2OJZ 50YJ 59NJ 59NL
+  .versions 2W23 2W35 50YJ 59NJ 59NL
   .data     <VERS 0x005AA2FE 0x005A908E 0x008075C3 0x0080FA3F 0x0080ECB7>
   .data     4
   .data     (count * 4)

@@ -1825,7 +1825,7 @@ Action a_assemble_all_client_functions(
         process_code(fn, 0, 0, 0);
       }
       try {
-        process_code(fci->get("CacheClearFix-Phase1", SPECIFIC_VERSION_PPC_INDETERMINATE), 0x80000000, 8, 0x7F2734EC);
+        process_code(fci->get("CacheClearFix-Phase1", SpecificVersion::ANY_PPC), 0x80000000, 8, 0x7F2734EC);
       } catch (const std::out_of_range&) {
       }
     });
@@ -4053,10 +4053,13 @@ Action a_check_client_functions(
     "check-client-functions", "\
   check-client-functions\n\
     Compile all client functions. This action is used during testing.\n",
-    +[](phosg::Arguments&) {
+    +[](phosg::Arguments& args) {
       set_all_log_levels(phosg::LogLevel::L_DEBUG);
       ClientFunctionIndex index("system/client-functions", true);
       phosg::fwrite_fmt(stdout, "All client functions compiled\n");
+      if (args.get<bool>("show-table")) {
+        index.print_version_table(stdout);
+      }
     });
 
 Action a_parse_object_graph(

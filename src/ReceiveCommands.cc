@@ -329,16 +329,19 @@ static asio::awaitable<void> on_login_complete(std::shared_ptr<Client> c) {
     std::shared_ptr<const Quest> q;
     try {
       int64_t quest_num = c->s->data->enable_send_function_call_quest_numbers.at(c->specific_version);
-      c->log.info_f("Using quest number {} for specific version {:08X}", quest_num, c->specific_version);
+      c->log.info_f("Using quest number {} for specific version {}",
+          quest_num, str_for_specific_version(c->specific_version));
       q = c->s->data->quest_index->get(quest_num);
     } catch (const std::out_of_range&) {
     }
     if (!q) {
-      c->log.info_f("There is no quest to enable server function calls for specific version {:08X}", c->specific_version);
+      c->log.info_f("There is no quest to enable server function calls for specific version {}",
+          str_for_specific_version(c->specific_version));
     } else {
       const auto* var = q->find_variant(c->version(), Language::ENGLISH);
       if (!var) {
-        c->log.info_f("Quest {} to enable server function calls for specific version {:08X} does not have an appropriate language version", q->gmeta.quest_number, c->specific_version);
+        c->log.info_f("Quest {} to enable server function calls for specific version {} does not have an appropriate language version",
+            q->gmeta.quest_number, str_for_specific_version(c->specific_version));
       } else {
         c->set_flag(Client::Flag::HAS_SEND_FUNCTION_CALL);
         c->set_flag(Client::Flag::SEND_FUNCTION_CALL_ACTUALLY_RUNS_CODE);
@@ -728,26 +731,26 @@ static void set_console_client_flags(std::shared_ptr<Client> c, uint32_t sub_ver
       c->channel->version = Version::DC_V1;
       c->log.info_f("Game version changed to DC_V1");
       if (specific_version_is_indeterminate(c->specific_version) ||
-          (c->specific_version == SPECIFIC_VERSION_DC_11_2000_PROTOTYPE)) {
-        c->set_specific_version(SPECIFIC_VERSION_DC_V1_INDETERMINATE);
+          (c->specific_version == SpecificVersion::DC_11_2000_PROTOTYPE)) {
+        c->set_specific_version(SpecificVersion::DC_V1_INDETERMINATE);
       }
     } else if (sub_version <= 0x28) {
       c->channel->version = Version::DC_V2;
       c->log.info_f("Game version changed to DC_V2");
       if (specific_version_is_indeterminate(c->specific_version)) {
-        c->set_specific_version(SPECIFIC_VERSION_DC_V2_INDETERMINATE);
+        c->set_specific_version(SpecificVersion::DC_V2_INDETERMINATE);
       }
     } else if (is_v3(c->version())) {
       c->channel->version = Version::GC_NTE;
       c->log.info_f("Game version changed to GC_NTE");
-      c->set_specific_version(SPECIFIC_VERSION_GC_NTE);
+      c->set_specific_version(SpecificVersion::GC_NTE);
     }
   } else {
     if (sub_version >= 0x40 && !is_ep3(c->version())) {
       c->channel->version = Version::GC_EP3;
       c->log.info_f("Game version changed to GC_EP3");
       if (specific_version_is_indeterminate(c->specific_version)) {
-        c->set_specific_version(SPECIFIC_VERSION_GC_EP3_INDETERMINATE);
+        c->set_specific_version(SpecificVersion::GC_EP3_JP_INDETERMINATE);
       }
     }
   }
@@ -816,7 +819,7 @@ static void on_88_DCNTE(std::shared_ptr<Client> c, Channel::Message& msg) {
   c->serial_number = cmd.serial_number.decode();
   c->access_key = cmd.access_key.decode();
   c->channel->version = Version::DC_NTE;
-  c->set_specific_version(SPECIFIC_VERSION_DC_NTE);
+  c->set_specific_version(SpecificVersion::DC_NTE);
   c->set_flags_for_version(c->version(), -1);
   c->log.info_f("Game version changed to DC_NTE");
 
@@ -855,7 +858,7 @@ static asio::awaitable<void> on_8B_DCNTE(std::shared_ptr<Client> c, Channel::Mes
   c->password = cmd.password.decode();
   c->login_character_name = cmd.login_character_name.decode();
   c->set_flags_for_version(c->version(), c->sub_version);
-  c->set_specific_version(SPECIFIC_VERSION_DC_NTE);
+  c->set_specific_version(SpecificVersion::DC_NTE);
   c->log.info_f("Game version changed to DC_NTE");
 
   try {
@@ -901,8 +904,8 @@ static void on_90_DC(std::shared_ptr<Client> c, Channel::Message& msg) {
   }
   c->set_flags_for_version(c->version(), -1);
   if (specific_version_is_indeterminate(c->specific_version) ||
-      (c->specific_version == SPECIFIC_VERSION_DC_11_2000_PROTOTYPE)) {
-    c->set_specific_version(SPECIFIC_VERSION_DC_V1_INDETERMINATE);
+      (c->specific_version == SpecificVersion::DC_11_2000_PROTOTYPE)) {
+    c->set_specific_version(SpecificVersion::DC_V1_INDETERMINATE);
   }
   c->log.info_f("Game version changed to DC_V1");
 
@@ -951,8 +954,8 @@ static void on_92_DC(std::shared_ptr<Client> c, Channel::Message& msg) {
   c->set_flag(Client::Flag::CHECKED_FOR_DC_V1_PROTOTYPE);
   c->channel->version = Version::DC_V1;
   if (specific_version_is_indeterminate(c->specific_version) ||
-      (c->specific_version == SPECIFIC_VERSION_DC_11_2000_PROTOTYPE)) {
-    c->set_specific_version(SPECIFIC_VERSION_DC_V1_INDETERMINATE);
+      (c->specific_version == SpecificVersion::DC_11_2000_PROTOTYPE)) {
+    c->set_specific_version(SpecificVersion::DC_V1_INDETERMINATE);
   }
   set_console_client_flags(c, cmd.sub_version);
   c->log.info_f("Game version changed to DC_V1");
@@ -1020,7 +1023,7 @@ static asio::awaitable<void> on_93_DC(std::shared_ptr<Client> c, Channel::Messag
     c->set_flag(Client::Flag::CHECKED_FOR_DC_V1_PROTOTYPE);
     c->channel->version = Version::DC_11_2000;
     if (specific_version_is_indeterminate(c->specific_version)) {
-      c->set_specific_version(SPECIFIC_VERSION_DC_11_2000_PROTOTYPE);
+      c->set_specific_version(SpecificVersion::DC_11_2000_PROTOTYPE);
     }
     c->log.info_f("Game version changed to DC_11_2000 (will be changed to V1 if 92 is received)");
   } else {
@@ -1275,7 +1278,7 @@ static asio::awaitable<void> on_9D_9E(std::shared_ptr<Client> c, Channel::Messag
     // not; we'll call on_login_complete once we receive the B3 response
     if (c->version() == Version::PC_V2) {
       try {
-        auto code = c->s->data->client_functions->get("ReturnToken", SPECIFIC_VERSION_X86_INDETERMINATE);
+        auto code = c->s->data->client_functions->get("ReturnToken", SpecificVersion::ANY_X86);
         std::unordered_map<std::string, uint32_t> label_writes{{"token", c->login->account->account_id}};
         auto resp = co_await send_function_call(c, code, label_writes, nullptr, 0, 0x00400000, 0x0000E000, 0, true);
 
@@ -1289,13 +1292,15 @@ static asio::awaitable<void> on_9D_9E(std::shared_ptr<Client> c, Channel::Messag
           c->set_flag(Client::Flag::SEND_FUNCTION_CALL_NO_CACHE_PATCH);
         }
         if (resp.checksum == 0x3677024C) {
-          c->set_specific_version(SPECIFIC_VERSION_PC_V2_DEFAULT);
-          c->log.info_f("Version detected as {:08X} from PE header checksum {:08X}", c->specific_version, resp.checksum);
+          c->set_specific_version(SpecificVersion::PC_V2_COMMON);
+          c->log.info_f("Version detected as {} from PE header checksum {:08X}",
+              str_for_specific_version(c->specific_version), resp.checksum);
         } else if (resp.checksum == 0x058BF2FF) {
-          c->set_specific_version(SPECIFIC_VERSION_PC_V2_FINAL);
-          c->log.info_f("Version detected as {:08X} from PE header checksum {:08X}", c->specific_version, resp.checksum);
+          c->set_specific_version(SpecificVersion::PC_V2_FINAL);
+          c->log.info_f("Version detected as {} from PE header checksum {:08X}",
+              str_for_specific_version(c->specific_version), resp.checksum);
         } else {
-          c->set_specific_version(SPECIFIC_VERSION_PC_V2_INDETERMINATE);
+          c->set_specific_version(SpecificVersion::PC_V2_INDETERMINATE);
           c->log.info_f("Version cannot be determined from PE header checksum {:08X}", resp.checksum);
         }
       } catch (const std::out_of_range& e) {
@@ -1406,41 +1411,10 @@ static asio::awaitable<void> on_93_BB(std::shared_ptr<Client> c, Channel::Messag
   // If the version string starts with "Ver.", assume it's Sega and apply the normal version encoding logic. Otherwise,
   // assume it's a community mod, almost all of which are based on TethVer12513, so assume that version.
   if (version_string.starts_with("Ver.")) {
-    // Basic algorithm: take all numeric characters from the version string and ignore everything else. Treat that as a
-    // decimal integer, then base36-encode it into the low 3 bytes of specific_version.
-    uint64_t version = 0;
-    for (char ch : version_string) {
-      if (isdigit(ch)) {
-        version = (version * 10) + (ch - '0');
-      }
-    }
-    uint8_t shift = 0;
-    uint32_t specific_version = 0;
-    while (version) {
-      if (shift > 16) {
-        throw std::runtime_error("invalid version string");
-      }
-      uint8_t ch = (version % 36) + '0';
-      version /= 36;
-      if (ch > '9') {
-        ch += 7;
-      }
-      specific_version |= (ch << shift);
-      shift += 8;
-    }
-    if (!(specific_version & 0x00FF0000)) {
-      specific_version |= 0x00300000;
-    }
-    if (!(specific_version & 0x0000FF00)) {
-      specific_version |= 0x00003000;
-    }
-    if (!(specific_version & 0x000000FF)) {
-      specific_version |= 0x00000030;
-    }
-    c->set_specific_version(0x35000000 | specific_version);
+    c->set_specific_version(specific_version_for_bb_version_string(version_string));
 
   } else {
-    c->set_specific_version(0x35394E4C); // 59NL
+    c->set_specific_version(SpecificVersion::BB_V4_1_25_13);
 
     // Note: Tethealla PSOBB is actually Japanese PSOBB, but with most of the files replaced with English
     // text/graphics/etc. For this reason, it still reports its language as Japanese, so we have to account for that
@@ -3363,7 +3337,7 @@ static void on_61_98(std::shared_ptr<Client> c, Channel::Message& msg) {
         c->log.info_f("Card rare tokens are {}", c->ep3_config->rare_tokens_correct() ? "correct" : "incorrect");
         cmd = reinterpret_cast<const C_CharacterData_V3_61_98*>(cmd3);
         if (specific_version_is_indeterminate(c->specific_version)) {
-          c->set_specific_version(SPECIFIC_VERSION_GC_EP3_JP); // 3SJ0
+          c->set_specific_version(SpecificVersion::GC_EP3_JP);
         }
       } else {
         if (is_ep3(c->version())) {
@@ -3371,7 +3345,7 @@ static void on_61_98(std::shared_ptr<Client> c, Channel::Message& msg) {
           c->log.info_f("Game version changed to GC_EP3_NTE");
           c->clear_flag(Client::Flag::ENCRYPTED_SEND_FUNCTION_CALL);
           if (specific_version_is_indeterminate(c->specific_version)) {
-            c->set_specific_version(SPECIFIC_VERSION_GC_EP3_NTE); // 3SJT
+            c->set_specific_version(SpecificVersion::GC_EP3_NTE);
           }
           c->convert_account_to_temporary_if_nte();
         }

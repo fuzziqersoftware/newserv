@@ -47,7 +47,7 @@ start:
 construct_editors:
   # Call the constructors for all the editors and save the object pointers. If an editor already exists, set its
   # disable flags. (This behavior allows this patch to run again to switch to a different editor without changing
-  # rooms.) In PSO PC (2OJW) this table is at 00691FA8.
+  # rooms.) In PSO PC (2W23) this table is at 00691FA8.
   lis    r30, 0x8043
   ori    r30, r30, 0x3760
   addi   r31, r30, 0xB4  # 15 entries * 12 bytes per entry

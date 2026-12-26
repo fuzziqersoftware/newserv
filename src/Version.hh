@@ -4,6 +4,7 @@
 
 #include <array>
 #include <phosg/Types.hh>
+#include <resource_file/ResourceTypes.hh>
 #include <string>
 #include <vector>
 
@@ -184,51 +185,80 @@ constexpr bool uses_utf16(Version version) {
       (version == Version::BB_V4);
 }
 
-constexpr uint32_t SPECIFIC_VERSION_SH4_INDETERMINATE = 0x53483400; // SH4_
-constexpr uint32_t SPECIFIC_VERSION_PPC_INDETERMINATE = 0x50504300; // PPC_
-constexpr uint32_t SPECIFIC_VERSION_X86_INDETERMINATE = 0x58383600; // X86_
+enum class SpecificVersion : uint32_t {
+  ANY_SH4 = ResourceDASM::resource_type("SH4\0"),
+  ANY_PPC = ResourceDASM::resource_type("PPC\0"),
+  ANY_X86 = ResourceDASM::resource_type("X86\0"),
 
-constexpr uint32_t SPECIFIC_VERSION_DC_NTE = 0x314F4A31; // 1OJ1
-constexpr uint32_t SPECIFIC_VERSION_DC_11_2000_PROTOTYPE = 0x314F4A32; // 1OJ2
-constexpr uint32_t SPECIFIC_VERSION_DC_12_2000_PROTOTYPE = 0x314F4A33; // 1OJ3
-constexpr uint32_t SPECIFIC_VERSION_DC_01_2001_PROTOTYPE = 0x314F4A34; // 1OJ4
-constexpr uint32_t SPECIFIC_VERSION_DC_V1_JP = 0x314F4A46; // 1OJF
-constexpr uint32_t SPECIFIC_VERSION_DC_V1_US = 0x314F4546; // 1OEF
-constexpr uint32_t SPECIFIC_VERSION_DC_V1_EU_INDETERMINATE = 0x314F5000; // 1OP_
-constexpr uint32_t SPECIFIC_VERSION_DC_V1_INDETERMINATE = 0x31000000; // 1___
-constexpr uint32_t SPECIFIC_VERSION_DC_V2_INDETERMINATE = 0x32000000; // 2___
-constexpr uint32_t SPECIFIC_VERSION_PC_V2_INDETERMINATE = 0x324F4A00; // 2OJ_
-constexpr uint32_t SPECIFIC_VERSION_PC_V2_NTE = 0x324F4A54; // 2OJT
-constexpr uint32_t SPECIFIC_VERSION_PC_V2_DEFAULT = 0x324F4A57; // 2OJW
-constexpr uint32_t SPECIFIC_VERSION_PC_V2_FINAL = 0x324F4A5A; // 2OJZ
-constexpr uint32_t SPECIFIC_VERSION_GC_NTE = 0x334F4A54; // 3OJT
-constexpr uint32_t SPECIFIC_VERSION_GC_GAMEJAM = 0x334F4A44; // 3OJD
-constexpr uint32_t SPECIFIC_VERSION_GC_V3_EU = 0x334F5030; // 3OP0
-constexpr uint32_t SPECIFIC_VERSION_GC_V3_US_12 = 0x334F4532; // 3OE2
-constexpr uint32_t SPECIFIC_VERSION_GC_V3_JP_13 = 0x334F4A33; // 3OJ3
-constexpr uint32_t SPECIFIC_VERSION_GC_V3_JP_14 = 0x334F4A34; // 3OJ4
-constexpr uint32_t SPECIFIC_VERSION_GC_V3_JP_15 = 0x334F4A35; // 3OJ5
-constexpr uint32_t SPECIFIC_VERSION_GC_V3_INDETERMINATE = 0x334F0000; // 3O__
-constexpr uint32_t SPECIFIC_VERSION_GC_EP3_INDETERMINATE = 0x33534A00; // 3SJ_
-constexpr uint32_t SPECIFIC_VERSION_GC_EP3_NTE = 0x33534A54; // 3SJT
-constexpr uint32_t SPECIFIC_VERSION_GC_EP3_JP = 0x33534A30; // 3SJ0
-constexpr uint32_t SPECIFIC_VERSION_GC_EP3_US = 0x33534530; // 3SE0
-constexpr uint32_t SPECIFIC_VERSION_GC_EP3_EU = 0x33535030; // 3SP0
-constexpr uint32_t SPECIFIC_VERSION_XB_V3_INDETERMINATE = 0x344F0000; // 4O__
-constexpr uint32_t SPECIFIC_VERSION_BB_V4_INDETERMINATE = 0x35000000; // 5___
-constexpr uint32_t SPECIFIC_VERSION_INDETERMINATE = 0x00000000; // ____
+  DC_NTE = ResourceDASM::resource_type("1OJ1"),
+  DC_11_2000_PROTOTYPE = ResourceDASM::resource_type("1OJ2"),
+  DC_12_2000_PROTOTYPE = ResourceDASM::resource_type("1OJ3"),
+  DC_01_2001_PROTOTYPE = ResourceDASM::resource_type("1OJ4"),
+  DC_V1_JP = ResourceDASM::resource_type("1OJF"),
+  DC_V1_US = ResourceDASM::resource_type("1OEF"),
+  DC_V1_EU = ResourceDASM::resource_type("1OPF"),
+  DC_V1_EU_INDETERMINATE = ResourceDASM::resource_type("1OP\0"),
+  DC_V1_INDETERMINATE = ResourceDASM::resource_type("1O\0\0"),
+  DC_V2_06_08_2001_PROTOTYPE = ResourceDASM::resource_type("2OJ4"),
+  DC_V2_22_08_2001_PROTOTYPE = ResourceDASM::resource_type("2OJ5"),
+  DC_V2_JP = ResourceDASM::resource_type("2OJF"),
+  DC_V2_US = ResourceDASM::resource_type("2OEF"),
+  DC_V2_EU = ResourceDASM::resource_type("2OPF"),
+  DC_V2_INDETERMINATE = ResourceDASM::resource_type("2O\0\0"),
+  PC_V2_INDETERMINATE = ResourceDASM::resource_type("2W\0\0"),
+  PC_V2_NTE = ResourceDASM::resource_type("2W00"),
+  PC_V2_COMMON = ResourceDASM::resource_type("2W23"),
+  PC_V2_FINAL = ResourceDASM::resource_type("2W35"),
+  GC_NTE = ResourceDASM::resource_type("3OJT"),
+  GC_GAMEJAM = ResourceDASM::resource_type("3OJD"),
+  GC_V3_JP_12 = ResourceDASM::resource_type("3OJ2"),
+  GC_V3_JP_13 = ResourceDASM::resource_type("3OJ3"),
+  GC_V3_JP_14 = ResourceDASM::resource_type("3OJ4"),
+  GC_V3_JP_15 = ResourceDASM::resource_type("3OJ5"),
+  GC_V3_US_10 = ResourceDASM::resource_type("3OE0"),
+  GC_V3_US_11 = ResourceDASM::resource_type("3OE1"),
+  GC_V3_US_12 = ResourceDASM::resource_type("3OE2"),
+  GC_V3_EU = ResourceDASM::resource_type("3OP0"),
+  GC_V3_INDETERMINATE = ResourceDASM::resource_type("3O\0\0"),
+  GC_EP3_JP_INDETERMINATE = ResourceDASM::resource_type("3SJ\0"),
+  GC_EP3_NTE = ResourceDASM::resource_type("3SJT"),
+  GC_EP3_JP = ResourceDASM::resource_type("3SJ0"),
+  GC_EP3_US = ResourceDASM::resource_type("3SE0"),
+  GC_EP3_EU = ResourceDASM::resource_type("3SP0"),
+  XB_V3_BETA = ResourceDASM::resource_type("4OJB"),
+  XB_V3_JP_DISC = ResourceDASM::resource_type("4OJD"),
+  XB_V3_JP_TU = ResourceDASM::resource_type("4OJU"),
+  XB_V3_US_DISC = ResourceDASM::resource_type("4OED"),
+  XB_V3_US_TU = ResourceDASM::resource_type("4OEU"),
+  XB_V3_EU_DISC = ResourceDASM::resource_type("4OPD"),
+  XB_V3_EU_TU = ResourceDASM::resource_type("4OPU"),
+  XB_V3_INDETERMINATE = ResourceDASM::resource_type("4O\0\0"),
+  BB_V4_1_24_3 = ResourceDASM::resource_type("50YJ"),
+  BB_V4_1_25_11 = ResourceDASM::resource_type("59NJ"),
+  BB_V4_1_25_13 = ResourceDASM::resource_type("59NL"),
+  BB_V4_INDETERMINATE = ResourceDASM::resource_type("5\0\0\0"),
+  INDETERMINATE = ResourceDASM::resource_type("\0\0\0\0"),
+};
+
+constexpr SpecificVersion mask_specific_version(SpecificVersion sv, uint32_t mask) {
+  return static_cast<SpecificVersion>(static_cast<uint32_t>(sv) & mask);
+}
 
 uint32_t default_sub_version_for_version(Version version);
-uint32_t default_specific_version_for_version(Version version, int64_t sub_version, uint64_t client_flags);
-bool specific_version_is_indeterminate(uint32_t specific_version);
-bool specific_version_is_dc(uint32_t specific_version);
-bool specific_version_is_pc_v2(uint32_t specific_version);
-bool specific_version_is_gc(uint32_t specific_version);
-bool specific_version_is_xb(uint32_t specific_version);
-bool specific_version_is_bb(uint32_t specific_version);
+SpecificVersion default_specific_version_for_version(Version version, int64_t sub_version, uint64_t client_flags);
+bool specific_version_is_indeterminate(SpecificVersion specific_version);
+bool specific_version_is_dc(SpecificVersion specific_version);
+bool specific_version_is_pc_v2(SpecificVersion specific_version);
+bool specific_version_is_gc(SpecificVersion specific_version);
+bool specific_version_is_xb(SpecificVersion specific_version);
+bool specific_version_is_bb(SpecificVersion specific_version);
 
-uint32_t specific_version_for_str(const std::string& specific_version);
-std::string str_for_specific_version(uint32_t specific_version);
+SpecificVersion specific_version_for_bb_version_string(const std::string& version_string);
+
+SpecificVersion specific_version_for_str(const std::string& s);
+std::string str_for_specific_version(SpecificVersion specific_version);
+
+const std::vector<SpecificVersion>& specific_version_order();
 
 enum class ServerBehavior {
   PC_CONSOLE_DETECT = 0,

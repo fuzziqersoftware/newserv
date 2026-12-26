@@ -466,9 +466,9 @@ The specific versions are:
 | PSO DC v2 JP                 | 2OJF | SH-4                           |
 | PSO DC v2 US                 | 2OEF | SH-4                           |
 | PSO DC v2 EU                 | 2OPF | SH-4                           |
-| PSO PC (v2) Trial Edition    | 2OJT | Client functions not supported |
-| PSO PC (v2) 04/2002          | 2OJW | x86 (3)                        |
-| PSO PC (v2) 02/2003          | 2OJZ | x86 (3)                        |
+| PSO PC (v2) Trial Edition    | 2W00 | Client functions not supported |
+| PSO PC (v2) 04/2002          | 2W23 | x86 (3)                        |
+| PSO PC (v2) 02/2003          | 2W35 | x86 (3)                        |
 | PSO GC Trial Edition         | 3OJT | PowerPC                        |
 | PSO GC GameJam demo          | 3OJD | PowerPC (2)                    |
 | PSO GC v1.2 JP               | 3OJ2 | PowerPC                        |

@@ -4350,7 +4350,7 @@ AssembledQuestScript assemble_quest_script(
           }
           phosg::strip_whitespace(tokens[0]);
           std::string native_text = get_native_include(tokens[0]);
-          std::unordered_map<uint32_t, std::string> preprocessed_texts;
+          std::unordered_map<SpecificVersion, std::string> preprocessed_texts;
           const std::string* effective_text = &native_text;
           if (tokens.size() > 1) {
             phosg::strip_whitespace(tokens[1]);

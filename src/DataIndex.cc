@@ -706,12 +706,7 @@ void DataIndex::load_config_early() {
   this->enable_send_function_call_quest_numbers.clear();
   try {
     for (const auto& it : this->config_json->get_dict("EnableSendFunctionCallQuestNumbers")) {
-      if (it.first.size() != 4) {
-        throw std::runtime_error(std::format(
-            "specific_version {} in EnableSendFunctionCallQuestNumbers is not a 4-byte string",
-            it.first));
-      }
-      uint32_t specific_version = phosg::StringReader(it.first).get_u32b();
+      SpecificVersion specific_version = specific_version_for_str(it.first);
       int64_t quest_num = it.second->as_int();
       this->enable_send_function_call_quest_numbers.emplace(specific_version, quest_num);
     }

@@ -151,7 +151,7 @@ public:
 
   // Basic state
   uint64_t enabled_flags = DEFAULT_FLAGS; // Client::Flag enum
-  uint32_t specific_version = 0;
+  SpecificVersion specific_version = SpecificVersion::INDETERMINATE;
   uint8_t override_section_id = 0xFF; // FF = no override
   uint8_t override_lobby_event = 0xFF; // FF = no override
   uint8_t override_lobby_number = 0x80; // 80 = no override
@@ -262,10 +262,9 @@ public:
   }
 
   void set_flags_for_version(Version version, int64_t sub_version);
-  inline void set_specific_version(uint32_t specific_version) {
+  inline void set_specific_version(SpecificVersion specific_version) {
     this->specific_version = specific_version;
-    this->log.info_f("Specific version set to {:08X} ({})",
-        this->specific_version, str_for_specific_version(this->specific_version));
+    this->log.info_f("Specific version set to {}", str_for_specific_version(this->specific_version));
   }
 
   ItemDropNotificationMode get_drop_notification_mode() const;

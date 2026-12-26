@@ -135,140 +135,222 @@ uint32_t default_sub_version_for_version(Version version) {
   }
 }
 
-uint32_t default_specific_version_for_version(Version version, int64_t sub_version, uint64_t client_flags) {
+SpecificVersion default_specific_version_for_version(Version version, int64_t sub_version, uint64_t client_flags) {
   // For versions that don't support send_function_call by default, we need to set the specific_version based on
   // sub_version. Fortunately, all versions that share sub_version values also support send_function_call, so for those
   // versions we get the specific_version later by sending VersionDetect.
   switch (version) {
     case Version::DC_NTE:
-      return SPECIFIC_VERSION_DC_NTE; // 1OJ1 (NTE)
+      return SpecificVersion::DC_NTE;
     case Version::DC_11_2000:
-      return SPECIFIC_VERSION_DC_11_2000_PROTOTYPE; // 1OJ2 (11/2000)
+      return SpecificVersion::DC_11_2000_PROTOTYPE;
     case Version::DC_V1:
       switch (sub_version) {
         case 0x20:
-          return SPECIFIC_VERSION_DC_V1_JP; // 1OJF (1OJ1 and 1OJ2 use 0x20 also, but are detected without sub_version)
+          return SpecificVersion::DC_V1_JP; // 1OJ1 and 1OJ2 use 0x20 also, but are detected without sub_version
         case 0x21:
-          return SPECIFIC_VERSION_DC_V1_US; // 1OEF
+          return SpecificVersion::DC_V1_US;
         case 0x22:
         case 0x23:
           if (client_flags & static_cast<uint64_t>(Client::Flag::RECEIVED_SHORT_LOGIN_DC)) {
-            return SPECIFIC_VERSION_DC_12_2000_PROTOTYPE; // 1OJ3
+            return SpecificVersion::DC_12_2000_PROTOTYPE; // 1OJ3
           } else {
-            return SPECIFIC_VERSION_DC_V1_EU_INDETERMINATE; // 1OPF or 1OJ4 (01/2001)
+            return SpecificVersion::DC_V1_EU_INDETERMINATE; // 1OPF or 1OJ4 (01/2001)
           }
         default:
-          return SPECIFIC_VERSION_DC_V1_INDETERMINATE;
+          return SpecificVersion::DC_V1_INDETERMINATE;
       }
     case Version::DC_V2:
-      return SPECIFIC_VERSION_DC_V2_INDETERMINATE; // 2___; need to send VersionDetect
+      return SpecificVersion::DC_V2_INDETERMINATE; // Need to send VersionDetect
     case Version::PC_NTE:
-      return SPECIFIC_VERSION_PC_V2_NTE; // 2OJT
+      return SpecificVersion::PC_V2_NTE;
     case Version::PC_V2:
-      return SPECIFIC_VERSION_PC_V2_INDETERMINATE; // 2OJ_; need to send checksum command
+      return SpecificVersion::PC_V2_INDETERMINATE; // Need to send checksum command
     case Version::GC_NTE:
-      return SPECIFIC_VERSION_GC_NTE; // 3OJT
+      return SpecificVersion::GC_NTE;
     case Version::GC_V3:
       switch (sub_version) {
         case 0x32: // GC Ep1&2 EU 50Hz
         case 0x33: // GC Ep1&2 EU 60Hz
-          return SPECIFIC_VERSION_GC_V3_EU; // 3OP0
+          return SpecificVersion::GC_V3_EU;
         case 0x36: // GC Ep1&2 US v1.2 (Plus)
-        case 0x3A: // GC Ep1&2 US v1.2 (Plus) GMK edition
-          return SPECIFIC_VERSION_GC_V3_US_12; // 3OE2
+        case 0x3A: // GC Ep1&2 US v1.2 (Plus) GMK edition (Return to Ragol)
+          return SpecificVersion::GC_V3_US_12;
         case 0x34: // GC Ep1&2 JP v1.3
-          return SPECIFIC_VERSION_GC_V3_JP_13; // 3OJ3
+          return SpecificVersion::GC_V3_JP_13;
         case 0x35: // GC Ep1&2 JP v1.4 (Plus)
-          return SPECIFIC_VERSION_GC_V3_JP_14; // 3OJ4
+          return SpecificVersion::GC_V3_JP_14;
         case 0x39: // GC Ep1&2 JP v1.5 (Plus)
-          return SPECIFIC_VERSION_GC_V3_JP_15; // 3OJ5
+          return SpecificVersion::GC_V3_JP_15;
         case -1: // Initial check (before sub_version recognition)
         case 0x30: // GC Ep1&2 GameJam demo, GC Ep1&2 Trial Edition, GC Ep1&2 JP v1.2, at least one version of PSO XB
         case 0x31: // GC Ep1&2 US v1.0, GC US v1.1, XB US
         default:
-          return SPECIFIC_VERSION_GC_V3_INDETERMINATE; // 3O__; need to send VersionDetect
+          return SpecificVersion::GC_V3_INDETERMINATE; // Need to send VersionDetect
       }
       throw std::logic_error("this should be impossible");
     case Version::GC_EP3_NTE:
-      return SPECIFIC_VERSION_GC_EP3_NTE; // 3SJT
+      return SpecificVersion::GC_EP3_NTE;
     case Version::GC_EP3:
       switch (sub_version) {
         case 0x41: // GC Ep3 US
-          return SPECIFIC_VERSION_GC_EP3_US; // 3SE0
+          return SpecificVersion::GC_EP3_US;
         case 0x42: // GC Ep3 EU 50Hz
         case 0x43: // GC Ep3 EU 60Hz
-          return SPECIFIC_VERSION_GC_EP3_EU; // 3SP0
+          return SpecificVersion::GC_EP3_EU;
         case -1: // Initial check (before sub_version recognition)
         case 0x40: // GC Ep3 trial and GC Ep3 JP
         default:
-          return SPECIFIC_VERSION_GC_EP3_INDETERMINATE; // 3SJ_; need to send VersionDetect
+          return SpecificVersion::GC_EP3_JP_INDETERMINATE; // Can determine version from verson in 61 command later
       }
     case Version::XB_V3:
-      return SPECIFIC_VERSION_XB_V3_INDETERMINATE; // 4O__; need to send VersionDetect
+      return SpecificVersion::XB_V3_INDETERMINATE; // Need to send VersionDetect
     case Version::BB_V4:
-      return SPECIFIC_VERSION_BB_V4_INDETERMINATE; // 5___; we should be able to determine version from initial login
+      return SpecificVersion::BB_V4_INDETERMINATE; // We should be able to determine version from initial login
     default:
-      return SPECIFIC_VERSION_INDETERMINATE;
+      return SpecificVersion::INDETERMINATE;
   }
 }
 
-bool specific_version_is_indeterminate(uint32_t specific_version) {
-  return ((specific_version & 0x000000FF) == 0);
+bool specific_version_is_indeterminate(SpecificVersion specific_version) {
+  return ((static_cast<uint32_t>(specific_version) & 0x000000FF) == 0);
 }
 
-bool specific_version_is_dc(uint32_t specific_version) {
-  uint8_t major_version = specific_version >> 24;
+bool specific_version_is_dc(SpecificVersion specific_version) {
+  uint8_t major_version = static_cast<uint32_t>(specific_version) >> 24;
   if (major_version < 0x31 || major_version > 0x32) {
     return false;
   }
   return !specific_version_is_pc_v2(specific_version);
 }
 
-bool specific_version_is_pc_v2(uint32_t specific_version) {
+bool specific_version_is_pc_v2(SpecificVersion specific_version) {
   // All v1 and v2 specific_versions are DC except these, which are PC
-  return ((specific_version == SPECIFIC_VERSION_PC_V2_NTE) ||
-      (specific_version == SPECIFIC_VERSION_PC_V2_DEFAULT) ||
-      (specific_version == SPECIFIC_VERSION_PC_V2_FINAL));
+  return ((static_cast<uint32_t>(specific_version) & 0xFFFF0000) ==
+      static_cast<uint32_t>(SpecificVersion::PC_V2_INDETERMINATE));
 }
 
-bool specific_version_is_gc(uint32_t specific_version) {
+bool specific_version_is_gc(SpecificVersion specific_version) {
   // GC specific_versions are 3___
-  return ((specific_version & 0xFF000000) == 0x33000000);
+  return ((static_cast<uint32_t>(specific_version) & 0xFF000000) == 0x33000000);
 }
 
-bool specific_version_is_xb(uint32_t specific_version) {
+bool specific_version_is_xb(SpecificVersion specific_version) {
   // XB specific_versions are 4O__
-  return ((specific_version & 0xFF000000) == 0x34000000);
+  return ((static_cast<uint32_t>(specific_version) & 0xFF000000) == 0x34000000);
 }
 
-bool specific_version_is_bb(uint32_t specific_version) {
+bool specific_version_is_bb(SpecificVersion specific_version) {
   // BB specific_versions are 5XXX, where X is an encoding of the revision number
-  return ((specific_version & 0xFF000000) == 0x35000000);
+  return ((static_cast<uint32_t>(specific_version) & 0xFF000000) == 0x35000000);
 }
 
-uint32_t specific_version_for_str(const std::string& s) {
+SpecificVersion specific_version_for_bb_version_string(const std::string& version_string) {
+  // Basic algorithm: take all numeric characters from the version string and ignore everything else. Treat that as a
+  // decimal integer, then base36-encode it into the low 3 bytes of specific_version.
+  uint64_t version = 0;
+  for (char ch : version_string) {
+    if (isdigit(ch)) {
+      version = (version * 10) + (ch - '0');
+    }
+  }
+  uint8_t shift = 0;
+  uint32_t specific_version = 0;
+  while (version) {
+    if (shift > 16) {
+      throw std::runtime_error("invalid version string");
+    }
+    uint8_t ch = (version % 36) + '0';
+    version /= 36;
+    if (ch > '9') {
+      ch += 7;
+    }
+    specific_version |= (ch << shift);
+    shift += 8;
+  }
+  if (!(specific_version & 0x00FF0000)) {
+    specific_version |= 0x00300000;
+  }
+  if (!(specific_version & 0x0000FF00)) {
+    specific_version |= 0x00003000;
+  }
+  if (!(specific_version & 0x000000FF)) {
+    specific_version |= 0x00000030;
+  }
+  return static_cast<SpecificVersion>(0x35000000 | specific_version);
+}
+
+SpecificVersion specific_version_for_str(const std::string& s) {
   switch (s.size()) {
     case 0:
-      return 0;
+      return static_cast<SpecificVersion>(0);
     case 1:
-      return (s[0] << 24);
+      return static_cast<SpecificVersion>(s[0] << 24);
     case 2:
-      return (s[0] << 24) | (s[1] << 16);
+      return static_cast<SpecificVersion>((s[0] << 24) | (s[1] << 16));
     case 3:
-      return (s[0] << 24) | (s[1] << 16) | (s[2] << 8);
+      return static_cast<SpecificVersion>((s[0] << 24) | (s[1] << 16) | (s[2] << 8));
     case 4:
-      return (s[0] << 24) | (s[1] << 16) | (s[2] << 8) | s[3];
+      return static_cast<SpecificVersion>((s[0] << 24) | (s[1] << 16) | (s[2] << 8) | s[3]);
     default:
       throw std::runtime_error("Invalid specific_version string");
   }
 }
 
-std::string str_for_specific_version(uint32_t specific_version) {
+std::string str_for_specific_version(SpecificVersion specific_version) {
   std::string ret;
   for (size_t z = 0; z < 4; z++) {
-    char ch = specific_version >> (24 - (z << 3));
+    char ch = static_cast<uint32_t>(specific_version) >> (24 - (z << 3));
     ret.push_back(isalnum(ch) ? ch : '_');
   }
+  return ret;
+}
+
+const std::vector<SpecificVersion>& specific_version_order() {
+  static const std::vector<SpecificVersion> ret{
+      SpecificVersion::ANY_SH4,
+      SpecificVersion::ANY_PPC,
+      SpecificVersion::ANY_X86,
+      SpecificVersion::DC_NTE,
+      SpecificVersion::DC_11_2000_PROTOTYPE,
+      SpecificVersion::DC_12_2000_PROTOTYPE,
+      SpecificVersion::DC_01_2001_PROTOTYPE,
+      SpecificVersion::DC_V1_JP,
+      SpecificVersion::DC_V1_US,
+      SpecificVersion::DC_V1_EU,
+      SpecificVersion::DC_V2_06_08_2001_PROTOTYPE,
+      SpecificVersion::DC_V2_22_08_2001_PROTOTYPE,
+      SpecificVersion::DC_V2_JP,
+      SpecificVersion::DC_V2_US,
+      SpecificVersion::DC_V2_EU,
+      SpecificVersion::PC_V2_NTE,
+      SpecificVersion::PC_V2_COMMON,
+      SpecificVersion::PC_V2_FINAL,
+      SpecificVersion::GC_NTE,
+      SpecificVersion::GC_GAMEJAM,
+      SpecificVersion::GC_V3_JP_12,
+      SpecificVersion::GC_V3_JP_13,
+      SpecificVersion::GC_V3_JP_14,
+      SpecificVersion::GC_V3_JP_15,
+      SpecificVersion::GC_V3_US_10,
+      SpecificVersion::GC_V3_US_11,
+      SpecificVersion::GC_V3_US_12,
+      SpecificVersion::GC_V3_EU,
+      SpecificVersion::GC_EP3_NTE,
+      SpecificVersion::GC_EP3_JP,
+      SpecificVersion::GC_EP3_US,
+      SpecificVersion::GC_EP3_EU,
+      SpecificVersion::XB_V3_BETA,
+      SpecificVersion::XB_V3_JP_DISC,
+      SpecificVersion::XB_V3_JP_TU,
+      SpecificVersion::XB_V3_US_DISC,
+      SpecificVersion::XB_V3_US_TU,
+      SpecificVersion::XB_V3_EU_DISC,
+      SpecificVersion::XB_V3_EU_TU,
+      SpecificVersion::BB_V4_1_24_3,
+      SpecificVersion::BB_V4_1_25_11,
+      SpecificVersion::BB_V4_1_25_13,
+  };
   return ret;
 }
 
