@@ -15,7 +15,7 @@ start:
   .include  WriteCodeBlocks
 
   .data     0x8000BAB4
-  .data     hooks_end - hook1
+  .data     assert_eq(hooks_end - hook1, 0x9C)
   .address  0x8000BAB4
 
 hook1:

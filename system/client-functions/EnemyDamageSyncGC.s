@@ -137,7 +137,7 @@ start:
 
 
   .data     0x800041C0
-  .data     code_end - code_start
+  .data     assert_le(code_end - code_start, 0x300)
   .address  0x800041C0
 code_start:
 handle_6xE4:  # [std] (G_IncrementEnemyDamage_Extension_6xE4* cmd @ r3) -> void

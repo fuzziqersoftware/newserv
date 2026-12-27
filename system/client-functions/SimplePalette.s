@@ -8,38 +8,70 @@
 
 entry_ptr:
 reloc0:
-  .data   start
+  .data     start
 start:
- .include WriteCodeBlocks
-#TODO: maybe code not in raw bytes, v1 porting
+  .include  WriteCodeBlocks
 
-#Patch code call
- .align 4
- .data <VERS 0x8c027076 0x8c026f0e 0x8c026f0e 0x8c026f0e>
- .data 14
- .data 0x400bd002 #mov.l +0x02,r0/jsr @r0 | Move custom code address and call it
- .data 0xa0192008 #_tst r0,r0/bra +0x19 | run replaced original code as delayed instruction/branch to normal code after custom code is ran
- nop
- .data <VERS 0x8c2f8610 0x8c2faba0 0x8c2fab90 0x8c2ef140> #Custom code address
- nop
+  .label    hook_addr, <VERS 0x8C2F8610 0x8C2FABA0 0x8C2FAB90 0x8C2EF140>
 
-#Custom code
- .align 4
- .data <VERS 0x8c2f8610 0x8c2faba0 0x8c2fab90 0x8c2ef140>
- .data 48
- .data 0x7d013dda #subc r13,r13/add #0x1,r13 | Original code replacement
- .data 0x890d2dd8 #tst r13,r13/bt (exit) | Original code replacement end
- .data 0x6000d007 #mov.l +0x07,r0/mov.b @r0,r0 | Get trigger press status in r0
- .data 0x8905c802 #tst #0x02,r0/bt +0x05 | Test and branch if L trigger isn't held down to code for not showing photon blasts
- .data 0x8903c801 #tst #0x01,r0/bt +0x03 | Test and branch if R trigger isn't held down to code for not showing photon blasts (required for alternate L/R button config)
- .data 0xe401d005 #mov.l +0x05,r0/mov #0x1,r4 | Move struct thing and flag to show photon blasts to r4
- .data 0x0e46000b #rts/_mov.l r4,@(r0,r14) | Exit code + write flag to struct
- .data 0xe400d003 #mov.l +0x03,r0/mov #0x0,r4 | Move struct thing and flag to not show photon blasts to r4
- .data 0x0e46000b #rts/_mov.l r4,@(r0,r14) | Exit code + write flag to struct
- .data 0x0009000b #rts/nop | regular exit for no pb charge condition
- .data <VERS 0x8c4270c2 0x8c42d6c2 0x8c42d6c2 0x8c41cbc2>
- .data 0x000004e4 #struct thing for photon blast showing
+  # Patch code call
+  .align    4
+  .data     <VERS 0x8C027074 0x8C026F0C 0x8C026F0C 0x8C026F0C>
+  .data     assert_eq(patch_call_end - patch_call_start, 0x10)
+patch_call_start:
+  and       r0, 1
+  mov.l     r0, [hook_addr_ptr]
+  calls     [r0]
+  test      r0, r0  # Replaced original opcode
+  bs        +0x36
+  nop
+hook_addr_ptr:
+  .data     hook_addr
+patch_call_end:
 
- .align 4
- .data 0x00000000
- .data 0x00000000
+  # Patch implementation
+  .align    4
+  .data     hook_addr
+  .data     assert_eq(hook_end - hook_start, 0x30)
+hook_start:
+  # Original code replacement
+  subc      r13, r13
+  add       r13, 0x1
+  test      r13, r13
+  bt        skip_pb_palette_update
+
+  # Get trigger press status in r0 and branch if either L or R trigger isn't held down to code for not showing photon
+  # blasts (checking both is required for alternate L/R button config)
+  mov.l     r0, [trigger_ptr]
+  mov.b     r0, [r0]
+  test      r0, 0x2
+  bt        hide_pb_palette
+  test      r0, 0x1
+  bt        hide_pb_palette
+
+  # Set flag to show photon blasts and return
+  mov.l     r0, [struct_field_offset_ptr]
+  mov       r4, 0x1
+  rets
+  mov.l     [r14 + r0], r4
+
+hide_pb_palette:
+  # Set flag to not show photon blasts to r4 and return
+  mov.l     r0, [struct_field_offset_ptr]
+  mov       r4, 0x0
+  rets
+  mov.l     [r14 + r0], r4
+
+skip_pb_palette_update:
+  rets
+  nop
+
+trigger_ptr:
+  .data     <VERS 0x8C4270C2 0x8C42D6C2 0x8C42D6C2 0x8C41CBC2>
+struct_field_offset_ptr:
+  .data     0x000004E4
+hook_end:
+
+  .align 4
+  .data 0x00000000
+  .data 0x00000000

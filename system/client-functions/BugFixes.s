@@ -16,14 +16,29 @@ start:
 
 
 
+  # Palace/Spaceship music bug fix
+  # TODO: Is this needed on PCv2 also?
+
+  .versions 2OJ4 2OJ5 2OJF 2OEF 2OPF
+  .align    4
+  # mambo.adx -> duel1.adx
+  .data     <VERS 0x8C336860 0x8C336860 0x8C333FC0 0x8C336860 0x8C32AE38>
+  .data     4
+  .data     <VERS 0x8C347CE8 0x8C347D48 0x8C345430 0x8C347D48 0x8C33AE08>
+  # chu_f.adx -> duel2.adx
+  .data     <VERS 0x8C336874 0x8C336874 0x8C333FD4 0x8C336874 0x8C32AE4C>
+  .data     4
+  .data     <VERS 0x8C347CF2 0x8C347D52 0x8C34543A 0x8C347D52 0x8C33AE12>
+
+
+
   # Olga Flow Barta Bug Fix (makes barta work on ice weakness Olga Flow instead of damaging player)
 
   .versions 3OJ2 3OJ3 3OJ4 3OJ5 3OE0 3OE1 3OE2 3OP0
-
   .label    ofb_hook_call, <VERS 0x802BB4B0 0x802BC3E0 0x802BD528 0x802BD2C0 0x802BBEF4 0x802BBF38 0x802BD474 0x802BCC08>
   .label    ofb_hook_loc, 0x8000D980
   .data     ofb_hook_loc
-  .data     ofb_hook_end - ofb_hook_start
+  .data     assert_eq(ofb_hook_end - ofb_hook_start, 0x14)
   .address  ofb_hook_loc
 ofb_hook_start:
   lwz       r3, [r28]
@@ -39,18 +54,18 @@ ofb_hook_end:
   bl        ofb_hook_loc
 
   .versions 4OJB 4OJD 4OJU 4OED 4OEU 4OPD 4OPU
-
   .label    ofb_hook_call, <VERS 0x000970E0 0x000973F0 0x00097460 0x00097140 0x000970E0 0x00097160 0x00096FE0>
   .label    ofb_hook_loc, <VERS 0x00097124 0x00097434 0x000974A4 0x00097184 0x00097124 0x000971A4 0x00097024>
   .data     ofb_hook_call
-  .data     6
+  .data     assert_eq(ofb_hook_call_end - ofb_hook_call_start, 6)
   .address  ofb_hook_call
+ofb_hook_call_start:
   mov       eax, esi
   cmp       al, 19
   jmp       ofb_hook_loc
 ofb_hook_call_end:
   .data     ofb_hook_loc
-  .data     ofb_hook_end - ofb_hook_start
+  .data     assert_le(ofb_hook_end - ofb_hook_start, 0x0C)
   .address  ofb_hook_loc
 ofb_hook_start:
   jne       ofb_hook_skip_replace_value
@@ -61,20 +76,18 @@ ofb_hook_skip_replace_value:
 ofb_hook_end:
 
   .versions 50YJ 59NJ 59NL
-
   .label    ofb_hook_call, <VERS 0x0049CD0A 0x0049D2D2 0x0049D176>
   .label    ofb_hook_loc, <VERS 0x0049CDA1 0x0049D369 0x0049D20D>
   .label    TObjectV00b441c0::v18_accept_hit, <VERS 0x0076D830 0x007748D8 0x00773AFC>
-
   .data     ofb_hook_call
-  .data     6
+  .data     assert_eq(ofb_hook_call_end - ofb_hook_call_start, 6)
   .address  ofb_hook_call
+ofb_hook_call_start:
   call      ofb_hook_conditional_replace_value
   nop
-
+ofb_hook_call_end:
   .data     ofb_hook_loc
-  .data     (ofb_hook_end - ofb_hook_start)
-  .assert   (ofb_hook_end - ofb_hook_start) <= 0x27
+  .data     assert_le(ofb_hook_end - ofb_hook_start, 0x27)
   .address  ofb_hook_loc
 ofb_hook_start:
   mov       cl, 6
@@ -105,7 +118,7 @@ ofb_hook_end:
   .label    mfp_hook_call, <VERS 0x80335060 0x803360CC 0x803375E8 0x8033739C 0x80335A50 0x80335A94 0x80337570 0x803369B4>
   .label    mfp_hook_loc, 0x8000D9A0
   .data     mfp_hook_loc
-  .data     mfp_hook_end - mfp_hook_start
+  .data     assert_eq(mfp_hook_end - mfp_hook_start, 0x18)
   .address  mfp_hook_loc
 mfp_hook_start:
   lfs       f2, [r2 - <VERS 0x0388 0x0380 0x0380 0x0380 0x0378 0x0378 0x0378 0x0378>]
@@ -127,12 +140,14 @@ mfp_hook_end:
   .label    mfp_hook_loc1, <VERS 0x0012E5F4 0x0012E724 0x0012E884 0x0012E8D4 0x0012E904 0x0012E8F4 0x0012E944>
   .label    mfp_hook_loc2, <VERS 0x0012E622 0x0012E752 0x0012E8B2 0x0012E902 0x0012E932 0x0012E922 0x0012E972>
   .data     mfp_hook_call
-  .data     6
+  .data     assert_eq(mfp_hook_call_end - mfp_hook_call_start, 6)
   .address  mfp_hook_call
+mfp_hook_call_start:
   call      mfp_hook_loc1
   nop
+mfp_hook_call_end:
   .data     mfp_hook_loc1
-  .data     mfp_hook_end1 - mfp_hook_start1
+  .data     assert_le(mfp_hook_end1 - mfp_hook_start1, 0x0C)
   .address  mfp_hook_loc1
 mfp_hook_start1:
   fld1      st0  # st = [1.0, speed]
@@ -143,7 +158,7 @@ mfp_hook_start1:
 mfp_hook_end1:
 
   .data     mfp_hook_loc2
-  .data     mfp_hook_end2 - mfp_hook_start2
+  .data     assert_le(mfp_hook_end2 - mfp_hook_start2, 0x0E)
   .address  mfp_hook_loc2
 mfp_hook_start2:
   test      byte [esi + 0x30], 0x20  # If not set, use 1.5; if set, use 0.5
@@ -158,8 +173,7 @@ mfp_hook_end2:
   .versions 50YJ 59NJ 59NL
 
   .data     <VERS 0x0057C045 0x0057D131 0x0057D071>
-  .data     (mfp_hook_end - mfp_hook_start)
-  .assert   (mfp_hook_end - mfp_hook_start) == 0x25
+  .data     assert_eq(mfp_hook_end - mfp_hook_start, 0x25)
 mfp_hook_start:
   xor       eax, eax
   test      byte [edi + 0x30], 0x20
@@ -210,8 +224,7 @@ mfp_hook_end:
 
   .versions 4OJB 4OJD 4OJU 4OED 4OEU 4OPD 4OPU
   .data     <VERS 0x000EAE63 0x000EAEC3 0x000EAF03 0x000EAF83 0x000EAFD3 0x000EAFA3 0x000EAFD3>
-  .data     (bulclaw_hp_patch_end - bulclaw_hp_patch_start)
-  .assert   (bulclaw_hp_patch_end - bulclaw_hp_patch_start) == 0x23
+  .data     assert_eq(bulclaw_hp_patch_end - bulclaw_hp_patch_start, 0x23)
 bulclaw_hp_patch_start:
   mov       edx, [ebx + 0x28]
   mov       [esi + 0x28], edx
@@ -228,8 +241,7 @@ bulclaw_hp_patch_end:
 
   .versions 50YJ 59NJ 59NL
   .data     <VERS 0x0053471D 0x00535759 0x005356A5>
-  .data     (bulclaw_hp_patch_end - bulclaw_hp_patch_start)
-  .assert   (bulclaw_hp_patch_end - bulclaw_hp_patch_start) == 0x10
+  .data     assert_eq(bulclaw_hp_patch_end - bulclaw_hp_patch_start, 0x10)
 bulclaw_hp_patch_start:
   mov       esi, [eax + 0x28]
   mov       [ecx + 0x28], esi
@@ -246,7 +258,7 @@ bulclaw_hp_patch_end:
 
   .label    ddsfx_patch_loc, <VERS 0x80301600 0x803025CC 0x80303A1C 0x803037D0 0x80301F58 0x80301F9C 0x8030398C 0x80302D64>
   .data     ddsfx_patch_loc
-  .data     ddsfx_code_end - ddsfx_code_start
+  .data     assert_eq(ddsfx_code_end - ddsfx_code_start, 0x1C)
   .address  ddsfx_patch_loc
 ddsfx_code_start:
   b         +0x20
@@ -260,7 +272,7 @@ ddsfx_skip:
 ddsfx_code_end:
 
   .data     <VERS 0x803016A0 0x8030266C 0x80303ABC 0x80303870 0x80301FF8 0x8030203C 0x80303A2C 0x80302E04>
-  .data     0x00000004
+  .data     4
   b         -0x9C
 
 
@@ -273,7 +285,7 @@ ddsfx_code_end:
   .label    wa_hook_call2, <VERS 0x80015D04 0x80015D34 0x80016174 0x80015CE4 0x80015D1C 0x80015D1C 0x80015CE4 0x80015D5C>
   .label    wa_hook_loc, 0x8000C8C0
   .data     wa_hook_loc
-  .data     wa_hook_end - wa_hook_start
+  .data     assert_eq(wa_hook_end - wa_hook_start, 0x10)
   .address  wa_hook_loc
 wa_hook_start:
   andi.     r0, r0, 0x000F
@@ -296,8 +308,7 @@ wa_hook_end:
   .versions 4OJB 4OJD 4OJU 4OED 4OEU 4OPD 4OPU
 
   .data     <VERS 0x002A5D53 0x002A6833 0x002A7D03 0x002A7793 0x002A7973 0x002A77B3 0x002A7A33>
-  .data     (wa_patch1_end - wa_patch1_start)
-  .assert   (wa_patch1_end - wa_patch1_start) == 0x19
+  .data     assert_eq(wa_patch1_end - wa_patch1_start, 0x19)
   .address  <VERS 0x002A5D53 0x002A6833 0x002A7D03 0x002A7793 0x002A7973 0x002A77B3 0x002A7A33>
 wa_patch1_start:
   and       eax, 0x0F
@@ -310,8 +321,7 @@ wa_patch1_start:
 wa_patch1_end:
 
   .data     <VERS 0x002A5030 0x002A5B10 0x002A6FE0 0x002A6A60 0x002A6C50 0x002A6A80 0x002A6D10>
-  .data     (wa_patch2_end - wa_patch2_start)
-  .assert   (wa_patch2_end - wa_patch2_start) == 0x0F
+  .data     assert_eq(wa_patch2_end - wa_patch2_start, 0x0F)
   .address  <VERS 0x002A5030 0x002A5B10 0x002A6FE0 0x002A6A60 0x002A6C50 0x002A6A80 0x002A6D10>
 wa_patch2_start:
   test      byte [eax + 0x33], 0x02
@@ -323,16 +333,14 @@ wa_patch2_end:
   .versions 50YJ 59NJ 59NL
 
   .data     <VERS 0x0076D164 0x0077422C 0x00773450>
-  .data     (wa_patch1_end - wa_patch1_start)
-  .assert   (wa_patch1_end - wa_patch1_start) == 3
+  .data     assert_eq(wa_patch1_end - wa_patch1_start, 3)
 wa_patch1_start:
   and       al, 0x0F
-  inc edx
+  inc       edx
 wa_patch1_end:
 
   .data     <VERS 0x0076F010 0x007760B8 0x007752DC>
-  .data     (wa_patch2_end - wa_patch2_start)
-  .assert   (wa_patch2_end - wa_patch2_start) == 0x10
+  .data     assert_eq(wa_patch2_end - wa_patch2_start, 0x10)
   .address  <VERS 0x0076F010 0x007760B8 0x007752DC>
 wa_patch2_start:
   test      byte [ecx + 0x33], 0x02
@@ -828,10 +836,10 @@ wa_patch2_end:
 
   .versions 4OJB 4OJD 4OJU 4OED 4OEU 4OPD 4OPU
   .data     <VERS 0x00185D8E 0x00185F4E 0x0018600E 0x00185F0E 0x00185F6E 0x00185F2E 0x00185F2E>
-  .data     0x00000001
+  .data     1
   .binary   16
   .data     <VERS 0x00185D97 0x00185F57 0x00186017 0x00185F17 0x00185F77 0x00185F37 0x00185F37>
-  .data     0x00000001
+  .data     1
   .binary   17
 
 
@@ -877,16 +885,14 @@ wa_patch2_end:
 
   .versions 4OJB 4OJD 4OJU 4OED 4OEU 4OPD 4OPU
   .data     <VERS 0x001894EB 0x0018966B 0x001897AB 0x0018969B 0x001896DB 0x001896BB 0x0018969B>
-  .data     (ii_mag_end - ii_mag_start)
-  .assert   (ii_mag_end - ii_mag_start) <= 0x15
+  .data     assert_le(ii_mag_end - ii_mag_start, 0x15)
 ii_mag_start:
   lea       ecx, [ecx + ecx * 2 - 3]
   lea       eax, [edx + ecx * 8]
   ret
 ii_mag_end:
   .data     <VERS 0x00189460 0x001895E0 0x00189720 0x00189610 0x00189650 0x00189630 0x00189610>
-  .data     (ii_unit_end - ii_unit_start)
-  .assert   (ii_unit_end - ii_unit_start) <= 0x10
+  .data     assert_le(ii_unit_end - ii_unit_start, 0x10)
 ii_unit_start:
   dec       eax
   shl       eax, 0x4
@@ -894,8 +900,7 @@ ii_unit_start:
   ret
 ii_unit_end:
   .data     <VERS 0x0018943E 0x001895BE 0x001896FE 0x001895EE 0x0018962E 0x0018960E 0x001895EE>
-  .data     (ii_armor_end - ii_armor_start)
-  .assert   (ii_armor_end - ii_armor_start) <= 9
+  .data     assert_le(ii_armor_end - ii_armor_start, 9)
 ii_armor_start:
   dec       eax
   imul      eax, eax, 0x1C
@@ -918,7 +923,7 @@ ii_armor_end:
   .label    irms_hook3_apply_bonuses, <VERS 0x8010B90C 0x8010BB0C 0x8010BBA0 0x8010BA8C 0x8010BBB0 0x8010BBB0 0x8010BA9C 0x8010BC8C>
   .label    irms_hooks_loc, 0x8000B088
   .data     irms_hooks_loc
-  .data     irms_hooks_end - irms_hook1_start
+  .data     assert_eq(irms_hooks_end - irms_hook1_start, 0x58)
   .address  irms_hooks_loc
 irms_hook1_start:
   mr        r3, r29
@@ -968,7 +973,7 @@ irms_hooks_end:
   .label    TItemEquipBase_v16, <VERS 0x8010B094 0x8010B294 0x8010B390 0x8010B214 0x8010B338 0x8010B338 0x8010B224 0x8010B414>
   .label    TItemEquipBase_v17, <VERS 0x8010AF18 0x8010B118 0x8010B204 0x8010B098 0x8010B1BC 0x8010B1BC 0x8010B0A8 0x8010B298>
   .data     irms_hook4_loc
-  .data     irms_hook4_end - irms_hook4_start
+  .data     assert_eq(irms_hook4_end - irms_hook4_start, 0x7C)
   .address  irms_hook4_loc
 irms_hook4_start:
   cmplwi    r4, 0
@@ -1020,7 +1025,7 @@ irms_hook4_end:
   .label    up_hook_loc, 0x8000C640
   .label    up_hook_call, <VERS 0x80118CE0 0x80118EFC 0x80118FD8 0x80118E94 0x80118F84 0x80118F84 0x80118EA4 0x8011907C>
   .data     up_hook_loc
-  .data     up_hook_end - up_hook_start
+  .data     assert_eq(up_hook_end - up_hook_start, 0x14)
   .address  up_hook_loc
 up_hook_start:
   rlwinm.   r0, r4, 0, 25, 25
@@ -1037,8 +1042,7 @@ up_hook_end:
 
   .versions 4OJB 4OJD 4OJU 4OED 4OEU 4OPD 4OPU
   .data     <VERS 0x0018656A 0x0018672A 0x0018681A 0x0018671A 0x0018674A 0x0018673A 0x0018670A>
-  .data     (up_patch_end - up_patch_start)
-  .assert   (up_patch_end - up_patch_start) == 0x14
+  .data     assert_eq(up_patch_end - up_patch_start, 0x14)
 up_patch_start:
   xor       ecx, ecx
   movzx     eax, byte [edi + 4]
@@ -1050,8 +1054,7 @@ up_patch_end:
 
   .versions 50YJ 59NJ 59NL
   .data     <VERS 0x005E0019 0x005E2E7D 0x005E2EA1>
-  .data     (up_patch_end - up_patch_start)
-  .assert   (up_patch_end - up_patch_start) == 0x2B
+  .data     assert_eq(up_patch_end - up_patch_start, 0x2B)
 up_patch_start:
   xor       edx, edx
   movzx     eax, byte [edi + 4]
@@ -1079,7 +1082,7 @@ up_patch_end:
   .label    bis_hook1_call, <VERS 0x8021D098 0x8021D9FC 0x8021E8E8 0x8021E69C 0x8021D91C 0x8021D91C 0x8021E9D0 0x8021E268>
   .label    bis_hook2_call, <VERS 0x80220528 0x80220EBC 0x80221DA8 0x80221B5C 0x80220DDC 0x80220DDC 0x80221E90 0x80221728>
   .data     bis_hook1_loc
-  .data     bis_hooks_end - bis_hook1_start
+  .data     assert_eq(bis_hooks_end - bis_hook1_start, 0x20)
   .address  bis_hook1_loc
 bis_hook1_start:
   li        r0, 1
@@ -1136,8 +1139,7 @@ bis_hooks_end:
 
   .versions 4OJB 4OJD 4OJU 4OED 4OEU 4OPD 4OPU
   .data     <VERS 0x00177428 0x00177508 0x00177618 0x00177578 0x001775B8 0x00177598 0x00177578>
-  .data     (mds_patch_end - mds_patch_start)
-  .assert   (mds_patch_end - mds_patch_start) == 0x16
+  .data     assert_eq(mds_patch_end - mds_patch_start, 0x16)
 mds_patch_start:
   cmp       cx, ax
   jb        mds_patch_end
@@ -1149,7 +1151,7 @@ mds_patch_end:
 
 
   # Present Color Bug Fix
-  # This was fixed after the first few versions of GC; it's not needed on XB or BB
+  # Sega fixed this after the first few versions of GC; the fix here isn't needed on XB or BB either
 
   .versions 3OJ2 3OE0 3OE1
   .data     <VERS 0x80101C14 0x80101EB8 0x80101EB8>
@@ -1180,7 +1182,7 @@ mds_patch_end:
   .label    mrp_hook_loc, 0x8000C8A0
   .label    mrp_hook_call, <VERS 0x80112664 0x80112864 0x80112A3C 0x801127F0 0x80112908 0x80112908 0x80112800 0x801129E4>
   .data     mrp_hook_loc
-  .data     mrp_hook_end - mrp_hook_start
+  .data     assert_eq(mrp_hook_end - mrp_hook_start, 0x14)
   .address  mrp_hook_loc
 mrp_hook_start:
   mulli     r0, r0, 10
@@ -1261,7 +1263,7 @@ mrp_hook_end:
   .label    dhsg_hook_call1, <VERS 0x80355984 0x80356D88 0x803582E4 0x80358098 0x80356838 0x8035687C 0x80358464 0x80357858>
   .label    dhsg_hook_call2, <VERS 0x80355A04 0x80356E08 0x80358364 0x80358118 0x803568B8 0x803568FC 0x803584E4 0x803578D8>
   .data     dhsg_hook_loc
-  .data     dhsg_hook_end - dhsg_hook_start
+  .data     assert_eq(dhsg_hook_end - dhsg_hook_start, 0x1C)
   .address  dhsg_hook_loc
 dhsg_hook_start:
   mflr      r30
@@ -1294,8 +1296,7 @@ dhsg_hook_end:
   # [std](const Vector3F* position @ [esp], int32_t definition_index @ eax, uint32_t flags @ [esp + 4], uint32_t duration @ ebx, uint32_t priority @ edi) -> void
   .label    TParticleCtrl___new___from_definition_index_and_params, <VERS 0x000E0590 0x000E05D0 0x000E0580 0x000E0610 0x000E0670 0x000E0630 0x000E0670>
   .data     <VERS 0x0017A4F0 0x0017A5E0 0x0017A6E0 0x0017A650 0x0017A680 0x0017A670 0x0017A640>
-  .data     (dhsg_patch_end - dhsg_fn1_start)
-  .assert   (dhsg_patch_end - dhsg_fn1_start) <= 0xC0
+  .data     assert_le(dhsg_patch_end - dhsg_fn1_start, 0xC0)
   .assert   dhsg_fn2_start == (dhsg_fn1_start + 0x50)
 dhsg_fn1_start:
   push      edi
@@ -1435,16 +1436,16 @@ dhsg_patch_end:
 
   .versions 4OJB 4OJD 4OJU 4OED 4OEU 4OPD 4OPU
   .data     <VERS 0x002779CE 0x00277C7E 0x0027808E 0x00277DAE 0x00277ECE 0x00277DCE 0x00277F9E>
-  .data     0x00000004
+  .data     4
   .data     0xFF00AAFA
   .data     <VERS 0x002779DE 0x00277C8E 0x0027809E 0x00277DBE 0x00277EDE 0x00277DDE 0x00277FAE>
-  .data     0x00000004
+  .data     4
   .data     0xFF00AAFA
   .data     <VERS 0x00277A24 0x00277CD4 0x002780E4 0x00277E04 0x00277F24 0x00277E24 0x00277FF4>
-  .data     0x00000004
+  .data     4
   .data     0xFF00AAFA
   .data     <VERS 0x0054543C 0x00545ACC 0x0054D5B4 0x0054AA34 0x0054A2D4 0x0054AA34 0x0054ADD4>
-  .data     0x00000004
+  .data     4
   .data     0xFF0074EE
 
 
@@ -1468,7 +1469,7 @@ dhsg_patch_end:
   .label    ct_hook_call, <VERS 0x80183E94 0x8018425C 0x801843C0 0x80184320 0x80184250 0x80184250 0x80184384 0x80184848>
   .label    ct_hook_ret, <VERS 0x80183E98 0x80184260 0x801843C4 0x80184324 0x80184254 0x80184254 0x80184388 0x8018484C>
   .data     ct_hook_loc
-  .data     ct_hook_end - ct_hook_start
+  .data     assert_eq(ct_hook_end - ct_hook_start, 0x14)
   .address  ct_hook_loc
 ct_hook_start:
   lwz       r3, [r3 + 0x98]
@@ -1500,7 +1501,7 @@ ct_hook_end:
 
   .versions 4OJB 4OJD 4OJU 4OED 4OEU 4OPD 4OPU
   .data     <VERS 0x0054D670 0x0054DD00 0x005557E8 0x00552C68 0x00552508 0x00552C68 0x00553008>
-  .data     0x00000008
+  .data     8
   .binary   7080808060707070
 
 
@@ -1569,7 +1570,7 @@ ct_hook_end:
   .label    ta_hook_loc, 0x8000BBD0
   .label    ta_hook_call, <VERS 0x80170C54 0x80171008 0x80171260 0x801710CC 0x80171010 0x80171010 0x80171130 0x801715F4>
   .data     ta_hook_loc
-  .data     ta_hook_end - ta_hook_start
+  .data     assert_eq(ta_hook_end - ta_hook_start, 0x20)
   .address  ta_hook_loc
 ta_hook_start:
   lwz       r4, [r31 + 0x0370]
@@ -1602,7 +1603,7 @@ ta_hook_end:
   .label    dba_hook2_call, <VERS 0x80095734 0x800959C0 0x800959C0>
   .label    dba_hook_loc, 0x8000B06C
   .data     dba_hook_loc
-  .data     dba_hook_end - dba_hook1_start
+  .data     assert_eq(dba_hook_end - dba_hook1_start, 0x1C)
   .address  dba_hook_loc
 dba_hook1_start:
   li        r0, 1
@@ -1635,7 +1636,7 @@ dba_hook_end:
   .label    tjs_switch_fix_hook_call, <VERS 0x8034CFA8 0x8034E3AC 0x8034F908 0x8034F6BC 0x8034DE5C 0x8034DEA0 0x8034FA88 0x8034EE7C>
   .label    tjs_switch_fix_hook_loc, 0x8000B050
   .data     tjs_switch_fix_hook_loc
-  .data     tjs_switch_fix_hook_end - tjs_switch_fix_hook_start
+  .data     assert_eq(tjs_switch_fix_hook_end - tjs_switch_fix_hook_start, 0x1C)
   .address  tjs_switch_fix_hook_loc
 tjs_switch_fix_hook_start:
   lwz       r0, [r3 + 0x0188]
@@ -1664,7 +1665,7 @@ tjs_switch_fix_hook_end:
   .label    bp_reload_hook_loc, 0x8000E1BC
   .label    bp_reload_hook_call, <VERS 0x801A3A70 0x801A3E4C 0x801A3E4C>
   .data     bp_reload_hook_loc
-  .data     bp_reload_hook_end - bp_reload_hook_start
+  .data     assert_eq(bp_reload_hook_end - bp_reload_hook_start, 0x24)
   .address  bp_reload_hook_loc
 bp_reload_hook_start:
   mflr      r0

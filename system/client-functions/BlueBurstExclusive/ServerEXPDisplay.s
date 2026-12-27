@@ -78,7 +78,7 @@ apply_static_patches:
   .include  WriteCodeBlocks
 
   .data     <VERS 0x00780FA1 0x0078827D 0x0078749D>
-  .data     disable_kill_enemy_callsite_end - disable_kill_enemy_callsite_start
+  .data     assert_eq(disable_kill_enemy_callsite_end - disable_kill_enemy_callsite_start, 5)
 disable_kill_enemy_callsite_start:
   nop
   nop
@@ -88,7 +88,7 @@ disable_kill_enemy_callsite_start:
 disable_kill_enemy_callsite_end:
 
   .data     <VERS 0x007702DD 0x00777381 0x007765A5>
-  .data     disable_exp_steal_callsite_end - disable_exp_steal_callsite_start
+  .data     assert_eq(disable_exp_steal_callsite_end - disable_exp_steal_callsite_start, 5)
 disable_exp_steal_callsite_start:
   add       esp, 0x0C  # Original function has `ret 0x0C`
   nop

@@ -22,13 +22,21 @@ start:
   mov       r5, count
   .align    4
 
-  .versions 2W23 2W35 50YJ 59NJ 59NL
-  .data     <VERS 0x005AA2FE 0x005A908E 0x008075C3 0x0080FA3F 0x0080ECB7>
+  .versions 2W00 2W23 2W35 50YJ 59NJ 59NL
+  .data     <VERS 0x004F33BE 0x005AA2FE 0x005A908E 0x008075C3 0x0080FA3F 0x0080ECB7>
   .data     4
   .data     (count * 4)
-  .data     <VERS 0x005AA30C 0x005A909D 0x008075DC 0x0080FA58 0x0080ECD0>
+  .data     <VERS 0x004F33CC 0x005AA30C 0x005A909D 0x008075DC 0x0080FA58 0x0080ECD0>
   .data     4
   .data     count
+
+  .versions 3OJT
+  .data     0x8025A960
+  .data     4
+  li        r3, (count * 4)
+  .data     0x8025A970
+  .data     4
+  li        r0, count
 
   .versions 3OJ2 3OJ3 3OJ4 3OJ5 3OE0 3OE1 3OE2 3OP0
   .data     <VERS 0x80208C4C 0x802094C0 0x8020A5A8 0x80209FFC 0x80209448 0x80209448 0x8020A330 0x80209D2C>

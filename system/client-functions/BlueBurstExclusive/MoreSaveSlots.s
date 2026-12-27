@@ -452,8 +452,7 @@ apply_static_patches:
 
   # Signature check on all save files (rewritten as loop)
   .data    <VERS 0x006BBB04 0x006C1C69 0x006C1C2D>
-  .data    (sig_check_end - sig_check_begin)
-  .assert  (sig_check_end - sig_check_begin) == 0x49
+  .data    assert_eq(sig_check_end - sig_check_begin, 0x49)
 sig_check_begin:
   mov      edx, 0xC87ED5B1   # Expected signature value
   add      eax, 0x04E8       # &char_file_list->chars[0].part2.signature
@@ -478,8 +477,7 @@ sig_check_end:  # <VERS 006BBB25 006C1CB2 006C1C76>
 
   # Send slot count in E3 command
   .data    <VERS 0x0046E798 0x0046EC10 0x0046EB20>  # TDataProtocol::send_E3_for_index
-  .data    (send_slot_count_in_E3_end - send_slot_count_in_E3_begin)
-  .assert  (send_slot_count_in_E3_end - send_slot_count_in_E3_begin) <= 0x40
+  .data    assert_le(send_slot_count_in_E3_end - send_slot_count_in_E3_begin, 0x40)
 send_slot_count_in_E3_begin:  # [std](TDataProtocol* this @ ecx, uint32_t slot_index @ [esp + 4])
   push     0
   push     dword [esp + 8]  # slot_index
@@ -501,8 +499,7 @@ send_slot_count_in_E3_end:
   # This is the same on all versions we support so far, but we use VERS anyway to document that it may not be the same
   # for other versions which we may support later
   .data    <VERS 0x00401D57 0x00401D57 0x00401D57>
-  .data    (show_slot_number_end - show_slot_number_begin)
-  .assert  (show_slot_number_end - show_slot_number_begin) == 0xF6
+  .data    assert_eq(show_slot_number_end - show_slot_number_begin, 0xF6)
 show_slot_number_begin:
   # Original call (sprintf(line_buf, "LV%d", preview_info->visual.disp.level + 1))
   lea      edx, [esp + 0x02C4]

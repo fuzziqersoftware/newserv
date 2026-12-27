@@ -18,7 +18,7 @@ start:
   .versions 3OJ2 3OJ3 3OJ4 3OJ5 3OE0 3OE1 3OE2 3OP0
 
   .data     0x8000B86C
-  .data     code_end - code_start
+  .data     assert_eq(code_end - code_start, 0x54)
   .address  0x8000B86C
 code_start:
   mr        r3, r0
@@ -64,8 +64,7 @@ code_end:
   call      code_dest
 
   .data     code_dest
-  .data     code_end - code_start
-  .assert   (code_end - code_start) <= 0xB0
+  .data     assert_le(code_end - code_start, 0xB0)
   .address  code_dest
 code_start:
   push      eax

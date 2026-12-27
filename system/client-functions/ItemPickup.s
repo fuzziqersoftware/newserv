@@ -72,7 +72,7 @@ patch_code_end:
 
   .label    hook_loc, 0x8000B938
   .data     hook_loc
-  .data     hook_end - hook_start
+  .data     assert_eq(hook_end - hook_start, 0x20)
   .address  hook_loc
 hook_start:
   addi      r3, r28, 0x0550
@@ -99,29 +99,47 @@ hook_end:
 
 
 
-  .versions 4OED 4OEU 4OJB 4OJD 4OJU 4OPD 4OPU
+  .versions 4OJB 4OJD 4OJU 4OED 4OEU 4OPD 4OPU
 
   .meta description="Prevents picking\nup items unless you\nhold the black or\nwhite button"
 
   .include  WriteCodeBlocks
 
-  .data     <VERS 0x001FDC99 0x001FDC99 0x001FDA89 0x001FDBE9 0x001FDE69 0x001FDCB9 0x001FDD29>
+  .data     <VERS 0x001FDA89 0x001FDBE9 0x001FDE69 0x001FDC99 0x001FDC99 0x001FDCB9 0x001FDD29>
   .data     0x07
   .binary   E8880100009090
 
-  .data     <VERS 0x001FDE26 0x001FDE26 0x001FDC16 0x001FDD76 0x001FDFF6 0x001FDE46 0x001FDEB6>
-  .data     0x0A
-  .binary   8B866C05000085C0EB46
+  .data     <VERS 0x001FDC16 0x001FDD76 0x001FDFF6 0x001FDE26 0x001FDE26 0x001FDE46 0x001FDEB6>
+  .data     assert_le(hook1_end - hook1_start, 0x0A)
+  .address  <VERS 0x001FDC16 0x001FDD76 0x001FDFF6 0x001FDE26 0x001FDE26 0x001FDE46 0x001FDEB6>
+hook1_start:
+  mov       eax, [esi + 0x056C]
+  test      eax, eax
+  jmp       hook2_start
+hook1_end:
 
-  .data     <VERS 0x001FDE76 0x001FDE76 0x001FDC66 0x001FDDC6 0x001FE046 0x001FDE96 0x001FDF06>
-  .data     0x09
-  .binary   74038A40013408EB46
+  .data     <VERS 0x001FDC66 0x001FDDC6 0x001FE046 0x001FDE76 0x001FDE76 0x001FDE96 0x001FDF06>
+  .data     assert_le(hook2_end - hook2_start, 0x0A)
+  .address  <VERS 0x001FDC66 0x001FDDC6 0x001FE046 0x001FDE76 0x001FDE76 0x001FDE96 0x001FDF06>
+hook2_start:
+  je        hook2_skip
+  mov       al, byte [eax + 1]
+hook2_skip:
+  xor       al, 0x08
+  jmp       hook3_start
+hook2_end:
 
-  .data     <VERS 0x001FDEC5 0x001FDEC5 0x001FDCB5 0x001FDE15 0x001FE095 0x001FDEE5 0x001FDF55>
-  .data     0x0A
-  .binary   7507F68624030000E0C3
+  .data     <VERS 0x001FDCB5 0x001FDE15 0x001FE095 0x001FDEC5 0x001FDEC5 0x001FDEE5 0x001FDF55>
+  .data     assert_le(hook3_end - hook3_start, 0x0B)
+  .address  <VERS 0x001FDCB5 0x001FDE15 0x001FE095 0x001FDEC5 0x001FDEC5 0x001FDEE5 0x001FDF55>
+hook3_start:
+  jne       hook3_skip
+  test      byte [esi + 0x0324], 0xE0
+hook3_skip:
+  ret
+hook3_end:
 
-  .data     <VERS 0x0025ADAD 0x0025AEED 0x0025A94D 0x0025ACCD 0x0025B07D 0x0025ADCD 0x0025AF1D>
+  .data     <VERS 0x0025A94D 0x0025ACCD 0x0025B07D 0x0025ADAD 0x0025AEED 0x0025ADCD 0x0025AF1D>
   .data     0x01
   .binary   00
 

@@ -32,7 +32,7 @@ start:
   # Chat Log Window: Scroll Lock (Hold L+R)
   .label    scroll_lock_hook_loc, 0x8000D6A0
   .data     scroll_lock_hook_loc
-  .data     scroll_lock_hook_end - scroll_lock_hook_start
+  .data     assert_eq(scroll_lock_hook_end - scroll_lock_hook_start, 0x1C)
   .address  scroll_lock_hook_loc
 scroll_lock_hook_start:
   lis       r3, <VERS 0x8051 0x8051 0x8051 0x8051 0x8051 0x8051 0x8051 0x8051 0x8048 0x804A 0x804A 0x804A>

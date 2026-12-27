@@ -27,10 +27,10 @@ start:
 
 
 
-  .versions 4OED 4OEU 4OJB 4OJD 4OJU 4OPD 4OPU
+  .versions 4OJB 4OJD 4OJU 4OED 4OEU 4OPD 4OPU
 
-  .data     <VERS 0x00308E88 0x00308F08 0x003067D8 0x003073D8 0x00308F08 0x00308EB8 0x00309078>
-  .data     code_end - code_start
+  .data     <VERS 0x003067D8 0x003073D8 0x00308F08 0x00308E88 0x00308F08 0x00308EB8 0x00309078>
+  .data     assert_eq(code_end - code_start, 0xAC)
 code_start:
   call      process_stick_value
   push      esi

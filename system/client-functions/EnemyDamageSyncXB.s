@@ -300,7 +300,7 @@ flag_check_end:
 
   # Rewrite TObjectV004434c8::subtract_hp_if_not_in_state_2
   .data     <VERS 0x002A8080 0x002A8B60 0x002AA030 0x002A9AC0 0x002A9CA0 0x002A9AE0 0x002A9D60>
-  .data     on_subtract_hp_if_not_in_state_2_end - on_subtract_hp_if_not_in_state_2_start
+  .data     assert_le(on_subtract_hp_if_not_in_state_2_end - on_subtract_hp_if_not_in_state_2_start, 0x40)
   .address  <VERS 0x002A8080 0x002A8B60 0x002AA030 0x002A9AC0 0x002A9CA0 0x002A9AE0 0x002A9D60>
 on_subtract_hp_if_not_in_state_2_start:  # (TObjectV004434c8* this @ eax, int16_t amount @ cx) -> bool @ eax
   cmp       word [eax + 0x328], 2
@@ -316,7 +316,7 @@ on_subtract_hp_if_not_in_state_2_end:
 
   # Inlined callsite of subtract_hp in TObjectV004434c8::v17
   .data     <VERS 0x002A60CA 0x002A6BAA 0x002A807A 0x002A7B0A 0x002A7CEA 0x002A7B2A 0x002A7DAA>
-  .data     v17_subtract_hp_inlined_callsite_end - v17_subtract_hp_inlined_callsite_start
+  .data     assert_eq(v17_subtract_hp_inlined_callsite_end - v17_subtract_hp_inlined_callsite_start, 0x1A)
   .address  <VERS 0x002A60CA 0x002A6BAA 0x002A807A 0x002A7B0A 0x002A7CEA 0x002A7B2A 0x002A7DAA>
 v17_subtract_hp_inlined_callsite_start:
   # This must assemble to exactly 0x1A bytes. There is a vfn call shortly after this, and fortunately it appears eax,

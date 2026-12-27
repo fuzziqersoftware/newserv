@@ -12,6 +12,8 @@ entry_ptr:
 reloc0:
   .data     start
 
+.label set_palette_hot_key, <VERS 0x00687710 0x0068CE4C 0x0068CDE0>
+
 write_call_func:
   .include  WriteCallToCode
 
@@ -31,7 +33,7 @@ start:
   call      patch_func_7                      # CheckHotkey3_2
   jmp       write_code_blocks                 # UnsetHotkey1, UnsetHotkey2, SetHotkey
 
-# GetCurrentPalette
+  # GetCurrentPalette
 patch_func_1:
   pop       ecx
   push      8
@@ -43,7 +45,7 @@ patch_code1:
   mov       edx, [edx + 0x2C]
   movzx     edx, byte [edx + 0x62]
   test      edx, edx
-  setnz     byte [<VERS 0x00741B59 0x00748B1B 0x00748ACF>]
+  setnz     byte [current_palette_push_opcode + 1]
   mov       edx, edi
   and       edx, 0xFF
   ret
@@ -51,7 +53,7 @@ patch_code_end1:
   push      ecx
   jmp       write_call_func
 
-# CheckHotkey1_1
+  # CheckHotkey1_1
 patch_func_2:
   pop       ecx
   push      5
@@ -59,7 +61,7 @@ patch_func_2:
   push      patch_code_end2 - patch_code2
   call      patch_code_end2
 patch_code2:
-  cmp       byte [<VERS 0x00741B59 0x00748B1B 0x00748ACF>], 0
+  cmp       byte [current_palette_push_opcode + 1], 0
   jnz       +0x06
   movzx     edx, byte [eax + esi * 4 + 0x04]  # main palette
   ret
@@ -69,7 +71,7 @@ patch_code_end2:
   push      ecx
   jmp       write_call_func
 
-# CheckHotkey1_2
+  # CheckHotkey1_2
 patch_func_3:
   pop       ecx
   push      5
@@ -77,7 +79,7 @@ patch_func_3:
   push      patch_code_end3 - patch_code3
   call      patch_code_end3
 patch_code3:
-  cmp       byte [<VERS 0x00741B59 0x00748B1B 0x00748ACF>], 0
+  cmp       byte [current_palette_push_opcode + 1], 0
   jnz       +0x06
   movzx     ecx, byte [eax + ecx * 2 + 0x05]  # main palette
   ret
@@ -87,7 +89,7 @@ patch_code_end3:
   push      ecx
   jmp       write_call_func
 
-# CheckHotkey2_1
+  # CheckHotkey2_1
 patch_func_4:
   pop       ecx
   push      5
@@ -95,7 +97,7 @@ patch_func_4:
   push      patch_code_end4 - patch_code4
   call      patch_code_end4
 patch_code4:
-  cmp       byte [<VERS 0x00741B59 0x00748B1B 0x00748ACF>], 0
+  cmp       byte [current_palette_push_opcode + 1], 0
   jnz       +0x06
   movzx     edx, byte [edx + ebx * 4 + 0x04]  # main palette
   ret
@@ -105,7 +107,7 @@ patch_code_end4:
   push      ecx
   jmp       write_call_func
 
-# CheckHotkey2_2
+  # CheckHotkey2_2
 patch_func_5:
   pop       ecx
   push      5
@@ -113,7 +115,7 @@ patch_func_5:
   push      patch_code_end5 - patch_code5
   call      patch_code_end5
 patch_code5:
-  cmp       byte [<VERS 0x00741B59 0x00748B1B 0x00748ACF>], 0
+  cmp       byte [current_palette_push_opcode + 1], 0
   jnz       +0x06
   movzx     ecx, byte [edx + eax * 2 + 0x05]  # main palette
   ret
@@ -123,7 +125,7 @@ patch_code_end5:
   push      ecx
   jmp       write_call_func
 
-# CheckHotkey3_1
+  # CheckHotkey3_1
 patch_func_6:
   pop       ecx
   push      5
@@ -131,7 +133,7 @@ patch_func_6:
   push      patch_code_end6 - patch_code6
   call      patch_code_end6
 patch_code6:
-  cmp       byte [<VERS 0x00741B59 0x00748B1B 0x00748ACF>], 0
+  cmp       byte [current_palette_push_opcode + 1], 0
   jnz       +0x06
   movzx     ecx, byte [eax + edx * 4 + 0x04]  # main palette
   ret
@@ -141,7 +143,7 @@ patch_code_end6:
   push      ecx
   jmp       write_call_func
 
-# CheckHotkey3_2
+  # CheckHotkey3_2
 patch_func_7:
   pop       ecx
   push      5
@@ -149,7 +151,7 @@ patch_func_7:
   push      patch_code_end7 - patch_code7
   call      patch_code_end7
 patch_code7:
-  cmp       byte [<VERS 0x00741B59 0x00748B1B 0x00748ACF>], 0
+  cmp       byte [current_palette_push_opcode + 1], 0
   jnz       +0x06
   movzx     ecx, byte [eax + edx * 4 + 0x05]  # main palette
   ret
@@ -162,31 +164,37 @@ patch_code_end7:
 write_code_blocks:
   .include  WriteCodeBlocks
 
-# UnsetHotkey1
+  # UnsetHotkey1
   .data     <VERS 0x007419E0 0x00748A05 0x007489B9>
-  .data     code_block1_end - code_block1_start
+  .data     assert_eq(code_block1_end - code_block1_start, 0x17)
 code_block1_start:
-  push      dword [<VERS 0x00741B59 0x00748B1B 0x00748ACF>]
+  xor       edx, edx
+  mov       dl, [current_palette_push_opcode + 1]
+  push      edx
   push      eax
-  mov       eax, <VERS 0x00687710 0x0068CE4C 0x0068CDE0>                   # SetPaletteHotkey
+  mov       eax, set_palette_hot_key
   call      eax
-  .binary   909090909090909090
+  .binary   909090909090
 code_block1_end:
 
-# UnsetHotkey2
+  # UnsetHotkey2
   .data     <VERS 0x00741A86 0x00748AAB 0x00748A5F>
-  .data     code_block2_end - code_block2_start
+  .data     assert_eq(code_block2_end - code_block2_start, 0x17)
 code_block2_start:
-  push      dword [<VERS 0x00741B59 0x00748B1B 0x00748ACF>]
+  xor       edx, edx
+  mov       dl, [current_palette_push_opcode + 1]
+  push      edx
   push      eax
-  mov       eax, <VERS 0x00687710 0x0068CE4C 0x0068CDE0>                   # SetPaletteHotkey
+  mov       eax, set_palette_hot_key
   call      eax
-  .binary   909090909090909090
+  .binary   909090909090
 code_block2_end:
 
-# SetHotkey
-  .data     <VERS 0x00741B48 0x00748B0A 0x00748ABE>
-  .data     code_block3_end - code_block3_start
+  # SetHotkey
+  .label    SetHotkey, <VERS 0x00741B48 0x00748B0A 0x00748ABE>
+  .data     SetHotkey
+  .data     assert_eq(code_block3_end - code_block3_start, 0x2E)
+  .address  SetHotkey
 code_block3_start:
   mov       eax, [ebp - 0x24]
   mov       ecx, [ebp - 0x28]
@@ -195,11 +203,12 @@ code_block3_start:
   push      edx
   push      ebx
   push      esi
-  .binary   6800000000                        # tmpCurrentPalette = <VERS 0x00741B59 0x00748B1B 0x00748ACF>
+current_palette_push_opcode:
+  push      0  # This is overwritten by other code segments defined above
   push      0
-  mov       eax, <VERS 0x00687710 0x0068CE4C 0x0068CDE0>                   # SetPaletteHotkey
+  mov       eax, set_palette_hot_key
   call      eax
-  .binary   90909090909090909090909090909090
+  .binary   90909090909090909090909090909090909090
 code_block3_end:
   .data     0x00000000
   .data     0x00000000
