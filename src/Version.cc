@@ -72,6 +72,8 @@ Version phosg::enum_for_name<Version>(const char* name) {
     return Version::XB_V3;
   } else if (!strcmp(name, "BB_V4") || !strcmp(name, "bb-v4") || !strcasecmp(name, "bb") || !strcasecmp(name, "v4")) {
     return Version::BB_V4;
+  } else if (!strcmp(name, "UNKNOWN")) {
+    return Version::UNKNOWN;
   } else {
     throw std::invalid_argument("incorrect version name");
   }

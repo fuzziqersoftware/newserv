@@ -386,6 +386,17 @@ Action a_decompress_prc("decompress-prc", "\
     Decompress data compressed using the PRS, PR2, PRC, or BC0 algorithms.\n",
     a_compress_decompress_fn);
 
+Action a_bindiff_prs("bindiff-prs", "\
+  bindiff-prs INPUT-FILENAME1 INPUT-FILENAME2\n\
+    Decompress two PRS-compressed files and show the differences in the\n\
+    decompressed contents.\n",
+    [](phosg::Arguments& args) -> void {
+      std::string data1 = prs_decompress(phosg::load_file(args.get<std::string>(1)));
+      std::string data2 = prs_decompress(phosg::load_file(args.get<std::string>(2)));
+      bool use_color = isatty(fileno(stdout));
+      phosg::print_binary_diff(stdout, data1.data(), data1.size(), data2.data(), data2.size(), use_color);
+    });
+
 Action a_prs_size(
     "prs-size", "\
   prs-size [INPUT-FILENAME]\n\
@@ -4005,16 +4016,68 @@ Action a_print_quest_supermap(
       map_state.print(stdout);
     });
 
+Action a_quest_file_info(
+    "quest-file-info", "\
+  quest-file-info FILENAME --language=L OPTIONS...\n\
+    Show information about the given quest file. A version option is required,\n\
+    as is the --language option.\n",
+    +[](phosg::Arguments& args) {
+      auto version = get_cli_version(args);
+      Language language = phosg::enum_for_name<Language>(args.get<std::string>("language", true));
+
+      DataIndex di;
+      di.load_quest_opcode_defs();
+
+      auto source_path = args.get<std::string>(1, true);
+      QuestFile qf(source_path, phosg::load_file(source_path), *di.quest_opcodes, version, language);
+      qf.print_info(stdout);
+    });
+
+Action a_quest_import_shell(
+    "quest-import-shell", nullptr,
+    +[](phosg::Arguments& args) {
+      auto di = std::make_shared<DataIndex>(get_config_filename(args));
+      di->is_debug = true;
+      di->load_config_before();
+      di->load_config_early();
+      di->load_patch_indexes();
+      di->load_set_data_tables();
+      di->load_maps();
+      di->load_quest_opcode_defs();
+      di->load_quest_index();
+      di->quest_index->import_shell();
+    });
+
+Action a_show_quest_info(
+    "show-quest-info", "\
+  show-quest-info\n\
+    Show a table for each installed quest detailing which versions exist.\n",
+    +[](phosg::Arguments& args) {
+      auto di = std::make_shared<DataIndex>(get_config_filename(args));
+      di->is_debug = true;
+      di->load_config_before();
+      di->load_config_early();
+      di->load_patch_indexes();
+      di->load_set_data_tables();
+      di->load_maps();
+      di->load_quest_opcode_defs();
+      di->load_quest_index();
+      for (const auto& [_, cat] : di->quest_index->categories) {
+        for (const auto& [_, q] : cat->quests_by_number) {
+          q->print_info(stderr);
+        }
+      }
+    });
+
 Action a_check_quests(
     "check-quests", "\
-  check-quests [--threads=NUM-THREADS] [--allow-commit]\n\
+  check-quests [--threads=NUM-THREADS] [OPTIONS...]\n\
     Load all quests, decompress them, disassemble them, reassemble them, and\n\
-    check that the reassembled data matches the input data. This action is\n\
-    used during testing, but the --allow-commit option make it interactive: if\n\
-    any reassembled .bin file doesn't match the original input, you will be\n\
-    shown a diff of the contents and asked if you want to overwrite the input\n\
-    file with the new data. This can be used for sweeping metadata updates,\n\
-    for example.\n",
+    check that the reassembled data matches the input data. Options:\n\
+      --threads=N: Use this many threads for disassembly/reassembly work.\n\
+      --allow-commit: If a reassembled .bin file doesn't match the original,\n\
+          show a diff of the contents and ask to write the new version back to\n\
+          disk instead of failing. This option implies --threads=1.\n",
     +[](phosg::Arguments& args) {
       size_t num_threads = args.get<size_t>("threads", 0);
       bool allow_commit = args.get<bool>("allow-commit");

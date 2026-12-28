@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 
+#include <phosg/Algorithms.hh>
 #include <phosg/Filesystem.hh>
 #include <phosg/Hash.hh>
 #include <phosg/Random.hh>
@@ -3522,6 +3523,14 @@ std::string MapFile::name_for_enemy_type(uint16_t type, Version version, uint8_t
   return name_for_entity_definitions(type, defs);
 }
 
+void MapFile::ObjectSetEntry::clear_unused_fields() {
+  this->set_flags = 0;
+  this->index = 0;
+  this->entity_id = 0;
+  this->unused.clear(0);
+  this->unused_obj_ptr = 0;
+}
+
 std::string MapFile::ObjectSetEntry::str(Version version, uint8_t area) const {
   auto defs = definitions_for_entity_type(default_object_definitions(), this->base_type, version, area);
 
@@ -3619,6 +3628,14 @@ uint64_t MapFile::ObjectSetEntry::semantic_hash(uint8_t floor) const {
   ret = phosg::fnv1a64(&this->param6, sizeof(this->param6), ret);
   ret = phosg::fnv1a64(&this->floor, sizeof(floor), ret);
   return ret;
+}
+
+void MapFile::EnemySetEntry::clear_unused_fields() {
+  this->set_flags = 0;
+  this->index = 0;
+  this->entity_id = 0;
+  this->unused.clear(0);
+  this->unused_obj_ptr = 0;
 }
 
 std::string MapFile::EnemySetEntry::str(Version version, uint8_t area) const {
@@ -3740,12 +3757,20 @@ std::string MapFile::Event1Entry::str() const {
       this->action_stream_offset);
 }
 
+void MapFile::Event1Entry::clear_unused_fields() {
+  this->flags = 0;
+}
+
 uint64_t MapFile::Event1Entry::semantic_hash(uint8_t floor) const {
   uint64_t ret = phosg::fnv1a64(&this->event_id, sizeof(this->event_id));
   ret = phosg::fnv1a64(&this->room, sizeof(this->room), ret);
   ret = phosg::fnv1a64(&this->wave_number, sizeof(this->wave_number), ret);
   ret = phosg::fnv1a64(&floor, sizeof(floor), ret);
   return ret;
+}
+
+void MapFile::Event2Entry::clear_unused_fields() {
+  this->flags = 0;
 }
 
 std::string MapFile::Event2Entry::str() const {
@@ -3772,9 +3797,18 @@ std::string MapFile::RandomEnemyRoom::str() const {
       this->room_id, this->count, count_warning_str, this->offset, this->offset / sizeof(RandomEnemyRoom));
 }
 
+void MapFile::RandomEnemyLocation::clear_unused_fields() {
+  this->unused1 = 0;
+  this->unused2 = 0;
+}
+
 std::string MapFile::RandomEnemyLocation::str() const {
   return std::format("[RandomEnemyLocation pos=({:g}, {:g}, {:g}) angle=({}, {}, {})]",
       this->pos.x, this->pos.y, this->pos.z, this->angle.x, this->angle.y, this->angle.z);
+}
+
+void MapFile::RandomEnemyDefinition::clear_unused_fields() {
+  this->unused = 0;
 }
 
 std::string MapFile::RandomEnemyDefinition::str() const {
@@ -4583,7 +4617,7 @@ std::string MapFile::disassemble(bool reassembly, Version version) const {
   return phosg::join(ret, "\n");
 }
 
-std::string MapFile::serialize() const {
+std::string MapFile::serialize(bool clear_unused) const {
   using T = SectionHeader::Type;
   phosg::StringWriter w;
 
@@ -4637,6 +4671,21 @@ std::string MapFile::serialize() const {
     }
   }
 
+  auto write_list = [&w, &clear_unused]<typename T>(const T* objs, size_t data_size) -> void {
+    if constexpr (requires { const_cast<T*>(objs)->clear_unused_fields(); }) {
+      if (clear_unused) {
+        for (size_t z = 0; z < (data_size / sizeof(T)); z++) {
+          w.put<T>(objs[z]);
+          reinterpret_cast<T*>(w.str().data() + w.str().size() - sizeof(T))->clear_unused_fields();
+        }
+      } else {
+        w.write(objs, data_size);
+      }
+    } else {
+      w.write(objs, data_size);
+    }
+  };
+
   for (const auto& section : sections_to_serialize) {
     const auto& sf = this->sections_for_floor[section.floor];
 
@@ -4644,13 +4693,13 @@ std::string MapFile::serialize() const {
       case T::OBJECT_SETS: {
         size_t data_size = sizeof(ObjectSetEntry) * sf.object_set_count;
         write_section_header(T::OBJECT_SETS, section.floor, data_size);
-        w.write(sf.object_sets, data_size);
+        write_list(sf.object_sets, data_size);
         break;
       }
       case T::ENEMY_SETS: {
         size_t data_size = sizeof(EnemySetEntry) * sf.enemy_set_count;
         write_section_header(T::ENEMY_SETS, section.floor, data_size);
-        w.write(sf.enemy_sets, data_size);
+        write_list(sf.enemy_sets, data_size);
         break;
       }
       case T::EVENTS: {
@@ -4665,7 +4714,7 @@ std::string MapFile::serialize() const {
           data_size = (data_size + 3) & (~3);
           write_section_header(T::EVENTS, section.floor, data_size);
           w.put(ev_header);
-          w.write(events, sf.event_count * sizeof(EventT));
+          write_list(events, sf.event_count * sizeof(EventT));
           w.write(sf.event_action_stream, sf.event_action_stream_bytes);
           while (w.size() & 3) {
             w.put_u8(0x00);
@@ -4688,8 +4737,8 @@ std::string MapFile::serialize() const {
             .entries_offset = sizeof(RandomEnemyLocationsHeader) + sf.random_enemy_room_count * sizeof(RandomEnemyRoom),
             .num_rooms = sf.random_enemy_room_count,
         });
-        w.write(sf.random_enemy_rooms, sf.random_enemy_room_count * sizeof(RandomEnemyRoom));
-        w.write(sf.random_enemy_locations, sf.random_enemy_location_count * sizeof(RandomEnemyLocation));
+        write_list(sf.random_enemy_rooms, sf.random_enemy_room_count * sizeof(RandomEnemyRoom));
+        write_list(sf.random_enemy_locations, sf.random_enemy_location_count * sizeof(RandomEnemyLocation));
         break;
       }
       case T::RANDOM_ENEMY_DEFINITIONS: {
@@ -4703,8 +4752,8 @@ std::string MapFile::serialize() const {
             .entry_count = sf.random_enemy_definition_count,
             .weight_entry_count = sf.random_enemy_weight_count,
         });
-        w.write(sf.random_enemy_definitions, sf.random_enemy_definition_count * sizeof(RandomEnemyDefinition));
-        w.write(sf.random_enemy_weights, sf.random_enemy_weight_count * sizeof(RandomEnemyWeight));
+        write_list(sf.random_enemy_definitions, sf.random_enemy_definition_count * sizeof(RandomEnemyDefinition));
+        write_list(sf.random_enemy_weights, sf.random_enemy_weight_count * sizeof(RandomEnemyWeight));
         break;
       }
       default:
@@ -5507,161 +5556,23 @@ void SuperMap::link_event_version(
   entities.event_for_floor_and_event_id.emplace(k, ev);
 }
 
-// This is a modified version of a simple dynamic programming edit distance algorithm. Conceptually, the previous map
-// file's entries go down the left side of the matrix, and the current map file's entries go across the top. To save
-// time, we run it once per floor, since we never expect objects on different floors in different versions to logically
-// be the same object.
-
-enum class EditAction {
-  STOP = 0, // Reverse path ends here (at end, this should only be at (0, 0))
-  ADD, // Reverse path goes left
-  EDIT, // Reverse path goes up-left
-  DELETE, // Reverse path goes up
-};
-
-template <typename EntityT, typename Score1, typename Score2>
-std::vector<EditAction> compute_edit_path(
-    const EntityT* prev,
-    size_t prev_count,
-    const EntityT* curr,
-    size_t curr_count,
-    Score1 get_add_cost,
-    Score1 get_delete_cost,
-    Score2 get_edit_cost) {
-  struct Matrix {
-    struct Entry {
-      double cost = 0.0;
-      EditAction action = EditAction::STOP;
-    };
-    size_t width;
-    std::vector<Entry> entries;
-
-    Matrix(size_t w, size_t h) : width(w), entries(w * h) {}
-
-    inline Entry& at(size_t x, size_t y) {
-      if (x >= this->width) {
-        throw std::out_of_range("x coordinate out of range");
-      }
-      return this->entries.at(y * this->width + x);
-    }
-    inline const Entry& at(size_t x, size_t y) const {
-      return const_cast<Matrix*>(this)->at(x, y);
-    }
-
-    void print(FILE* stream) const {
-      for (size_t y = 0; y < this->entries.size() / this->width; y++) {
-        for (size_t x = 0; x < this->width; x++) {
-          const auto& entry = this->at(x, y);
-          char action_ch = '?';
-          switch (entry.action) {
-            case EditAction::STOP:
-              action_ch = 'S';
-              break;
-            case EditAction::ADD:
-              action_ch = 'A';
-              break;
-            case EditAction::EDIT:
-              action_ch = 'E';
-              break;
-            case EditAction::DELETE:
-              action_ch = 'D';
-              break;
-          }
-          phosg::fwrite_fmt(stream, "  {} {:03.2g}", action_ch, entry.cost);
-        }
-        fputc('\n', stream);
-      }
-    }
-  };
-
-  Matrix mtx(curr_count + 1, prev_count + 1);
-
-  // Along the top and left edges, there is only one possible reverse path, so fill those in first
-  for (size_t x = 1; x <= curr_count; x++) {
-    auto& e = mtx.at(x, 0);
-    e.cost = mtx.at(x - 1, 0).cost + get_add_cost(curr[x - 1]);
-    e.action = EditAction::ADD;
-  }
-  for (size_t y = 1; y <= prev_count; y++) {
-    auto& e = mtx.at(0, y);
-    e.cost = mtx.at(0, y - 1).cost + get_delete_cost(prev[y - 1]);
-    e.action = EditAction::DELETE;
-  }
-
-  // Fill in the rest of the cells based on the best cost for each action
-  for (size_t y = 1; y <= prev_count; y++) {
-    for (size_t x = 1; x <= curr_count; x++) {
-      double add_cost = mtx.at(x - 1, y).cost + get_add_cost(curr[x - 1]);
-      double delete_cost = mtx.at(x, y - 1).cost + get_delete_cost(prev[y - 1]);
-      double edit_cost = mtx.at(x - 1, y - 1).cost + get_edit_cost(prev[y - 1], curr[x - 1]);
-
-      auto& e = mtx.at(x, y);
-      if (edit_cost <= add_cost) { // EDIT is better than ADD
-        if (edit_cost <= delete_cost) { // EDIT is better than ADD and DELETE
-          e.cost = edit_cost;
-          e.action = EditAction::EDIT;
-        } else { // EDIT is better than ADD but DELETE is better than EDIT
-          e.cost = delete_cost;
-          e.action = EditAction::DELETE;
-        }
-      } else { // ADD is better than EDIT
-        if (add_cost <= delete_cost) { // ADD is better than EDIT and DELETE
-          e.cost = add_cost;
-          e.action = EditAction::ADD;
-        } else { // ADD is better than EDIT but DELETE is better than ADD
-          e.cost = delete_cost;
-          e.action = EditAction::DELETE;
-        }
-      }
-    }
-  }
-
-  // Trace the reverse path to get the list of edits
-  std::vector<EditAction> reverse_path;
-  size_t x = curr_count;
-  size_t y = prev_count;
-  while (x > 0 || y > 0) {
-    EditAction action = mtx.at(x, y).action;
-    reverse_path.emplace_back(action);
-    switch (action) {
-      case EditAction::STOP:
-        mtx.print(stderr); // TODO: delete this when no longer needed
-        throw std::logic_error("STOP action left after edit distance computation");
-      case EditAction::ADD:
-        x--;
-        break;
-      case EditAction::EDIT:
-        x--;
-        y--;
-        break;
-      case EditAction::DELETE:
-        y--;
-        break;
-    }
-  }
-
-  // Reverse the reverse path to get the forward path
-  std::reverse(reverse_path.begin(), reverse_path.end());
-  return reverse_path;
-}
-
 template <typename EntityT>
 std::vector<std::shared_ptr<EntityT>> compute_prev_entities(
     const std::vector<std::shared_ptr<EntityT>>& existing_prev_entities,
     size_t prev_entities_offset,
-    const std::vector<EditAction>& edit_path) {
+    const std::vector<phosg::EditAction>& edit_path) {
   std::vector<std::shared_ptr<EntityT>> ret;
   for (auto action : edit_path) {
     switch (action) {
-      case EditAction::ADD:
+      case phosg::EditAction::ADD:
         // This entity doesn't match any entity from the previous version
         ret.emplace_back(nullptr);
         break;
-      case EditAction::DELETE:
+      case phosg::EditAction::DELETE:
         // There is an entity in the previous version that doesn't match any in this version; skip it
         prev_entities_offset++;
         break;
-      case EditAction::EDIT: {
+      case phosg::EditAction::EDIT: {
         // The current entity in this_sf matches the current entity in prev_sf; link them together
         ret.emplace_back(existing_prev_entities.at(prev_entities_offset));
         prev_entities_offset++;
@@ -5822,7 +5733,7 @@ void SuperMap::add_map_file(Version this_v, std::shared_ptr<const MapFile> this_
                                     auto&& link_existing,
                                     auto&& add_new,
                                     const std::unordered_map<uint64_t, std::vector<std::shared_ptr<EntityT>>>& semantic_hash_index) {
-      auto edit_path = compute_edit_path(
+      auto edit_path = phosg::compute_edit_path(
           prev_sets, prev_set_count, this_sets, this_set_count, add_cost, delete_cost, edit_cost);
 
       auto used_prev_entities = compute_prev_entities(prev_entities, prev_entities_start_index, edit_path);

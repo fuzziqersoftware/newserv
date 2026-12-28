@@ -71,9 +71,6 @@ struct QuestFile {
   std::shared_ptr<MapFile> map_file; // Non-null if type is DAT
   phosg::JSON json; // Non-null if type is JSON
 
-  void ensure_compressed();
-  void ensure_decompressed();
-
   QuestFile() = default;
   QuestFile(
       const std::filesystem::path& source_path,
@@ -81,6 +78,11 @@ struct QuestFile {
       const QuestOpcodeIndex& opcode_index,
       Version override_version = Version::UNKNOWN,
       Language override_language = Language::UNKNOWN);
+
+  void ensure_compressed();
+  void ensure_decompressed();
+
+  void print_info(FILE* stream) const;
 };
 
 struct Quest {
@@ -158,17 +160,24 @@ struct Quest {
   Quest(
       uint32_t category_id,
       const std::string& collection_name,
-      const std::vector<std::shared_ptr<QuestFile>>& quest_files,
+      const std::vector<std::shared_ptr<QuestFile>>& files,
       phosg::JSON quest_json);
   Quest(const Quest&) = delete;
   Quest(Quest&&) = delete;
   Quest& operator=(const Quest&) = delete;
   Quest& operator=(Quest&&) = delete;
 
+  void print_info(FILE* stream) const;
   phosg::JSON json() const;
+
+  void add_file(std::shared_ptr<QuestFile> file);
+  void assert_valid() const;
 
   std::shared_ptr<const SuperMap> get_supermap(int64_t random_seed) const;
 
+  Variant* get_variant(Version v, Language l);
+  const Variant* get_variant(Version v, Language l) const;
+  Variant* find_variant(Version v, Language l, bool allow_language_fallback = true);
   const Variant* find_variant(Version v, Language l, bool allow_language_fallback = true) const;
 
   std::string encode_qst(const Variant& var) const;
@@ -246,6 +255,8 @@ struct QuestIndex {
       size_t limit = 0) const;
 
   void check_all_variants(size_t num_threads = 1, bool allow_commit = false) const;
+
+  void import_shell() const;
 };
 
 std::string encode_download_quest_data(

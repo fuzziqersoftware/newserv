@@ -459,6 +459,10 @@ Language language_for_char(char language_char) {
     case 'K':
     case 'k':
       return Language::KOREAN;
+    case 'U':
+    case 'u':
+    case '?':
+      return Language::UNKNOWN;
     default:
       throw std::runtime_error("unknown language");
   }

@@ -185,6 +185,8 @@ public:
     /* 40 */ le_uint32_t unused_obj_ptr = 0; // Reserved for pointer in client's memory; unused by server
     /* 44 */
 
+    void clear_unused_fields();
+
     uint64_t semantic_hash(uint8_t floor) const;
     std::string str(Version version = Version::UNKNOWN, uint8_t area = 0xFF) const;
   } __packed_ws__(ObjectSetEntry, 0x44);
@@ -212,6 +214,8 @@ public:
     /* 42 */ le_int16_t param7 = 0;
     /* 44 */ le_uint32_t unused_obj_ptr = 0; // Reserved for pointer in client's memory; unused by server
     /* 48 */
+
+    void clear_unused_fields();
 
     uint64_t semantic_hash(uint8_t floor) const;
     std::string str(Version version = Version::UNKNOWN, uint8_t area = 0xFF) const;
@@ -281,6 +285,8 @@ public:
 
     /* 14 */
 
+    void clear_unused_fields();
+
     uint64_t semantic_hash(uint8_t floor) const;
     std::string str() const;
   } __packed_ws__(Event1Entry, 0x14);
@@ -298,6 +304,8 @@ public:
     /* 12 */ le_uint16_t max_waves = 0;
     /* 14 */ le_uint32_t action_stream_offset = 0;
     /* 18 */
+
+    void clear_unused_fields();
 
     std::string str() const;
   } __packed_ws__(Event2Entry, 0x18);
@@ -329,6 +337,8 @@ public:
     /* 1A */ le_uint16_t unused2;
     /* 1C */
 
+    void clear_unused_fields();
+
     std::string str() const;
   } __packed_ws__(RandomEnemyLocation, 0x1C);
 
@@ -355,6 +365,8 @@ public:
     /* 1C */ le_uint16_t min_children;
     /* 1E */ le_uint16_t max_children;
     /* 20 */
+
+    void clear_unused_fields();
 
     std::string str() const;
   } __packed_ws__(RandomEnemyDefinition, 0x20);
@@ -429,6 +441,8 @@ public:
     size_t random_enemy_weight_count = 0;
   };
 
+  static std::string clear_quest_map_unused_fields(const std::string& data);
+
   // Quest constructor
   MapFile(std::shared_ptr<const std::string> quest_data);
   // Free-play constructor
@@ -439,6 +453,11 @@ public:
       std::shared_ptr<const std::string> events_data);
   // Constructor for materialize_random_sections
   explicit MapFile(uint32_t random_seed);
+
+  MapFile(const MapFile&) = delete;
+  MapFile(MapFile&&) = delete;
+  MapFile& operator=(const MapFile&) = delete;
+  MapFile& operator=(MapFile&&) = delete;
   ~MapFile() = default;
 
   inline uint64_t source_hash() const {
@@ -476,7 +495,7 @@ public:
   static std::string disassemble_action_stream(const void* data, size_t size);
   std::string disassemble(bool reassembly = false, Version version = Version::UNKNOWN) const;
 
-  std::string serialize() const;
+  std::string serialize(bool clear_unused = false) const;
 
 protected:
   static const std::array<uint32_t, 41> RAND_ENEMY_BASE_TYPES;

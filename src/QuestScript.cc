@@ -2857,7 +2857,7 @@ std::string disassemble_quest_script(
   while (!label_table_r.eof()) {
     try {
       uint32_t offset = label_table_r.get_u32l();
-      if (offset < text_r.size()) {
+      if (offset <= text_r.size()) {
         std::shared_ptr<Label> l;
         try {
           l = offset_to_label.at(offset);

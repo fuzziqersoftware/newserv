@@ -20,30 +20,6 @@
 #include "SaveFileFormats.hh"
 #include "Text.hh"
 
-void QuestFile::ensure_compressed() {
-  if (this->encoding == Encoding::NONE) {
-    auto new_data = prs_compress_optimal(*this->data);
-    if (((new_data.size() & 0x3FF) == 0) &&
-        ((this->type == Type::BIN) || (this->type == Type::DAT) || (this->type == Type::PVR))) {
-      new_data.push_back(0);
-    }
-    this->data = std::make_shared<std::string>(std::move(new_data));
-    this->encoding = Encoding::PRS;
-  } else if (this->encoding != Encoding::PRS) {
-    throw std::logic_error("Quest file data was not decoded prior to commit");
-  }
-}
-
-void QuestFile::ensure_decompressed() {
-  if (this->encoding == Encoding::PRS) {
-    auto new_data = prs_decompress(*this->data);
-    this->data = std::make_shared<std::string>(std::move(new_data));
-    this->encoding = Encoding::NONE;
-  } else if (this->encoding != Encoding::NONE) {
-    throw std::logic_error("Quest file data was not decoded prior to commit");
-  }
-}
-
 QuestFile::QuestFile(
     const std::filesystem::path& source_path,
     std::string&& data,
@@ -52,6 +28,10 @@ QuestFile::QuestFile(
     Language override_language)
     : source_path(source_path), filename_version(override_version), filename_language(override_language) {
   std::string collection_path_str = phosg::tolower(this->source_path.string());
+
+  if (collection_path_str.ends_with(".dec")) {
+    collection_path_str.resize(collection_path_str.size() - 4);
+  }
 
   if (collection_path_str.ends_with(".txt")) {
     this->encoding = Encoding::TEXT;
@@ -235,6 +215,50 @@ QuestFile::QuestFile(
   this->vmeta = std::move(vmeta);
 }
 
+void QuestFile::ensure_compressed() {
+  if (this->encoding == Encoding::NONE) {
+    auto new_data = prs_compress_optimal(*this->data);
+    if (((new_data.size() & 0x3FF) == 0) &&
+        ((this->type == Type::BIN) || (this->type == Type::DAT) || (this->type == Type::PVR))) {
+      new_data.push_back(0);
+    }
+    this->data = std::make_shared<std::string>(std::move(new_data));
+    this->encoding = Encoding::PRS;
+  } else if (this->encoding != Encoding::PRS) {
+    throw std::logic_error("Quest file data was not decoded prior to commit");
+  }
+}
+
+void QuestFile::ensure_decompressed() {
+  if (this->encoding == Encoding::PRS) {
+    auto new_data = prs_decompress(*this->data);
+    this->data = std::make_shared<std::string>(std::move(new_data));
+    this->encoding = Encoding::NONE;
+  } else if (this->encoding != Encoding::NONE) {
+    throw std::logic_error("Quest file data was not decoded prior to commit");
+  }
+}
+
+void QuestFile::print_info(FILE* stream) const {
+  size_t decompressed_size;
+  if (this->encoding == Encoding::PRS) {
+    decompressed_size = prs_decompress_size(*this->data);
+  } else if (this->encoding == Encoding::NONE) {
+    decompressed_size = this->data->size();
+  } else {
+    throw std::runtime_error("QuestFile encoding is not NONE or PRS after construction");
+  }
+  phosg::fwrite_fmt(stream, "Source: {}\n", this->source_path.string());
+  phosg::fwrite_fmt(stream, "Collection: {}\n", this->collection_path.string());
+  phosg::fwrite_fmt(stream, "Filename quest number: {}\n", this->filename_quest_number);
+  phosg::fwrite_fmt(stream, "Filename version: {}\n", phosg::name_for_enum(this->filename_version));
+  phosg::fwrite_fmt(stream, "Filename language: {}\n", phosg::name_for_enum(this->filename_language));
+  phosg::fwrite_fmt(stream, "Decompressed size: {} ({})\n", decompressed_size, phosg::format_size(decompressed_size));
+  if (this->type == QuestFile::Type::BIN) {
+    phosg::fwrite_fmt(stream, "Name: {}\n", this->vmeta->name);
+  }
+}
+
 void Quest::Variant::set_bin_file(const QuestFile& qf) {
   if (!qf.data) {
     throw std::logic_error("Cannot add bin file with no data");
@@ -279,55 +303,143 @@ void Quest::Variant::set_pvr_file(const QuestFile& qf) {
 Quest::Quest(
     uint32_t category_id,
     const std::string& collection_name,
-    const std::vector<std::shared_ptr<QuestFile>>& quest_files,
+    const std::vector<std::shared_ptr<QuestFile>>& files,
     phosg::JSON quest_json)
     : collection_name(collection_name), json_contents(quest_json) {
-  for (auto& file : quest_files) {
-    switch (file->type) {
-      case QuestFile::Type::UNKNOWN:
-        throw std::logic_error("Unknown file type passed to Quest constructor");
-      case QuestFile::Type::BIN:
-        if (!file->gmeta || !file->vmeta) {
-          throw std::logic_error("Indexed bin file does not have both gmeta and vmeta");
+  for (const auto& file : files) {
+    this->add_file(file);
+  }
+  this->gmeta.category_id = category_id;
+  this->assert_valid();
+}
+
+phosg::JSON Quest::json() const {
+  auto variants_json = phosg::JSON::list();
+  for (const auto& lang_variants : this->variants) {
+    for (const auto& variant : lang_variants) {
+      if (variant && variant->is_valid()) {
+        auto var_json = phosg::JSON::dict({
+            {"VariantMetadata", variant->vmeta.json()},
+            {"ScriptSourcePath", variant->bin_source_path.string()},
+            {"MapSourcePath", variant->dat_source_path.string()},
+        });
+        if (variant->pvr_data) {
+          var_json.emplace("ImageSourcePath", variant->pvr_source_path.string());
         }
-        static_game_data_log.debug_f("Adding BIN file {} ({})", file->source_path.string(), file->vmeta->name);
-        if (this->gmeta.quest_number < 0) {
-          this->gmeta = *file->gmeta;
-          this->gmeta.category_id = category_id;
-          this->gmeta.apply_json_overrides(this->json_contents);
-          // TODO: Are any other gmeta validity checks needed here?
-          if (this->gmeta.allowed_drop_modes &&
-              !(this->gmeta.allowed_drop_modes & (1 << static_cast<size_t>(this->gmeta.default_drop_mode)))) {
-            throw std::runtime_error("default drop mode is not allowed");
-          }
-        } else {
-          file->gmeta->apply_json_overrides(this->json_contents);
-          this->gmeta.merge_bb_fields_from(*file->gmeta);
-          this->gmeta.assert_compatible(*file->gmeta);
-        }
-        file->vmeta->apply_json_overrides(this->json_contents);
-        this->for_variants(file->filename_version, file->filename_language,
-            [&](Variant& v) -> void { v.set_bin_file(*file); });
-        break;
-      case QuestFile::Type::DAT:
-        if (!file->map_file) {
-          throw std::logic_error("Indexed dat file does not have parsed map");
-        }
-        static_game_data_log.debug_f("Adding DAT file {}", file->source_path.string());
-        this->for_variants(file->filename_version, file->filename_language,
-            [&](Variant& v) -> void { v.set_dat_file(*file); });
-        break;
-      case QuestFile::Type::PVR:
-        static_game_data_log.debug_f("Adding PVR file {}", file->source_path.string());
-        this->for_variants(file->filename_version, file->filename_language,
-            [&](Variant& v) -> void { v.set_pvr_file(*file); });
-        break;
-      default:
-        throw std::logic_error("Invalid quest file type");
+        variants_json.emplace_back(std::move(var_json));
+      }
+    }
+  }
+  return phosg::JSON::dict({{"Metadata", this->gmeta.json()}, {"Versions", std::move(variants_json)}});
+}
+
+void Quest::print_info(FILE* stream) const {
+  phosg::fwrite_fmt(stream, "Quest {}\n", this->gmeta.quest_number);
+
+  for (Language l : ALL_LANGUAGES) {
+    for (Version v : ALL_NON_PATCH_VERSIONS) {
+      const auto* var = this->get_variant(v, l);
+      if (var && var->bin_data) {
+        phosg::fwrite_fmt(stream, "  Name ({}, {}): {}\n",
+            phosg::name_for_enum(l), phosg::name_for_enum(v), var->vmeta.name);
+      }
     }
   }
 
-  // Check that the quest is valid
+  bool any_variant_has_pvr_file = false;
+
+  phosg::fwrite_fmt(stream, "Variants present:\n");
+  phosg::fwrite_fmt(stream, "  {:<10}      ", this->gmeta.quest_number);
+  for (Language l : ALL_LANGUAGES) {
+    phosg::fwrite_fmt(stream, "  --------{:c}--------", char_for_language(l));
+  }
+  fputc('\n', stream);
+  for (Version v : ALL_NON_PATCH_VERSIONS) {
+    phosg::fwrite_fmt(stream, "  BIN {:<10}  ", phosg::name_for_enum(v));
+    for (Language l : ALL_LANGUAGES) {
+      const auto* var = this->get_variant(v, l);
+      if (var) {
+        any_variant_has_pvr_file = any_variant_has_pvr_file || var->pvr_data;
+        phosg::fwrite_fmt(stream, "  {: <17}", var->bin_source_path.filename().string());
+      } else {
+        phosg::fwrite_fmt(stream, "                   ");
+      }
+    }
+    fputc('\n', stream);
+  }
+  for (Version v : ALL_NON_PATCH_VERSIONS) {
+    phosg::fwrite_fmt(stream, "  DAT {:<10}  ", phosg::name_for_enum(v));
+    for (Language l : ALL_LANGUAGES) {
+      const auto* var = this->get_variant(v, l);
+      if (var) {
+        phosg::fwrite_fmt(stream, "  {: <17}", var->dat_source_path.filename().string());
+      } else {
+        phosg::fwrite_fmt(stream, "                   ");
+      }
+    }
+    fputc('\n', stream);
+  }
+  if (any_variant_has_pvr_file) {
+    for (Version v : ALL_NON_PATCH_VERSIONS) {
+      phosg::fwrite_fmt(stream, "  PVR {:<10}  ", phosg::name_for_enum(v));
+      for (Language l : ALL_LANGUAGES) {
+        const auto* var = this->get_variant(v, l);
+        if (var) {
+          phosg::fwrite_fmt(stream, "  {: <17}", var->pvr_source_path.filename().string());
+        } else {
+          phosg::fwrite_fmt(stream, "                   ");
+        }
+      }
+      fputc('\n', stream);
+    }
+  }
+}
+
+void Quest::add_file(std::shared_ptr<QuestFile> file) {
+  switch (file->type) {
+    case QuestFile::Type::UNKNOWN:
+      throw std::logic_error("Unknown file type passed to Quest constructor");
+    case QuestFile::Type::BIN:
+      if (!file->gmeta || !file->vmeta) {
+        throw std::logic_error("Indexed bin file does not have both gmeta and vmeta");
+      }
+      static_game_data_log.debug_f("Adding BIN file {} ({})", file->source_path.string(), file->vmeta->name);
+      if (this->gmeta.quest_number < 0) {
+        this->gmeta = *file->gmeta;
+        this->gmeta.apply_json_overrides(this->json_contents);
+        // TODO: Are any other gmeta validity checks needed here?
+        if (this->gmeta.allowed_drop_modes &&
+            !(this->gmeta.allowed_drop_modes & (1 << static_cast<size_t>(this->gmeta.default_drop_mode)))) {
+          throw std::runtime_error("default drop mode is not allowed");
+        }
+      } else {
+        file->gmeta->apply_json_overrides(this->json_contents);
+        this->gmeta.merge_bb_fields_from(*file->gmeta);
+        this->gmeta.assert_compatible(*file->gmeta);
+      }
+      file->vmeta->apply_json_overrides(this->json_contents);
+      this->for_variants(file->filename_version, file->filename_language,
+          [&](Variant& v) -> void { v.set_bin_file(*file); });
+      break;
+    case QuestFile::Type::DAT:
+      if (!file->map_file) {
+        throw std::logic_error("Indexed dat file does not have parsed map");
+      }
+      static_game_data_log.debug_f("Adding DAT file {}", file->source_path.string());
+      this->for_variants(file->filename_version, file->filename_language,
+          [&](Variant& v) -> void { v.set_dat_file(*file); });
+      break;
+    case QuestFile::Type::PVR:
+      static_game_data_log.debug_f("Adding PVR file {}", file->source_path.string());
+      this->for_variants(file->filename_version, file->filename_language,
+          [&](Variant& v) -> void { v.set_pvr_file(*file); });
+      break;
+    default:
+      throw std::logic_error("Invalid quest file type");
+  }
+}
+
+void Quest::assert_valid() const {
   if (!this->find_variant(Version::UNKNOWN, Language::UNKNOWN)) {
     throw std::logic_error("Quest has no valid variants");
   }
@@ -369,26 +481,6 @@ Quest::Quest(
   }
 }
 
-phosg::JSON Quest::json() const {
-  auto variants_json = phosg::JSON::list();
-  for (const auto& lang_variants : this->variants) {
-    for (const auto& variant : lang_variants) {
-      if (variant && variant->is_valid()) {
-        auto var_json = phosg::JSON::dict({
-            {"VariantMetadata", variant->vmeta.json()},
-            {"ScriptSourcePath", variant->bin_source_path.string()},
-            {"MapSourcePath", variant->dat_source_path.string()},
-        });
-        if (variant->pvr_data) {
-          var_json.emplace("ImageSourcePath", variant->pvr_source_path.string());
-        }
-        variants_json.emplace_back(std::move(var_json));
-      }
-    }
-  }
-  return phosg::JSON::dict({{"Metadata", this->gmeta.json()}, {"Versions", std::move(variants_json)}});
-}
-
 std::shared_ptr<const SuperMap> Quest::get_supermap(int64_t random_seed) const {
   if (this->supermap) {
     return this->supermap;
@@ -424,46 +516,55 @@ std::shared_ptr<const SuperMap> Quest::get_supermap(int64_t random_seed) const {
   return supermap;
 }
 
-const Quest::Variant* Quest::find_variant(Version v, Language l, bool allow_language_fallback) const {
+Quest::Variant* Quest::get_variant(Version v, Language l) {
+  return this->variants.at(static_cast<size_t>(l)).at(static_cast<size_t>(v) - NUM_PATCH_VERSIONS).get();
+}
+
+const Quest::Variant* Quest::get_variant(Version v, Language l) const {
+  return const_cast<Quest*>(this)->get_variant(v, l);
+}
+
+Quest::Variant* Quest::find_variant(Version v, Language l, bool allow_language_fallback) {
   if (v == Version::UNKNOWN) {
     for (Version v : ALL_NON_PATCH_VERSIONS) {
-      const Variant* ret = this->find_variant(v, l, allow_language_fallback);
+      Variant* ret = this->find_variant(v, l, allow_language_fallback);
       if (ret) {
         return ret;
       }
     }
 
   } else { // Find any valid variant with the specified version (and language, if language isn't UNKNOWN)
-    size_t v_s = static_cast<size_t>(v) - NUM_PATCH_VERSIONS;
-
     // Return the requested variant if it exists
     if (l != Language::UNKNOWN) {
-      size_t l_s = static_cast<size_t>(l);
-      const auto& requested_var = this->variants.at(l_s).at(v_s);
+      auto* requested_var = this->get_variant(v, l);
       if (requested_var && requested_var->is_valid()) {
-        return requested_var.get();
+        return requested_var;
       }
     }
 
     if (allow_language_fallback) {
       // Return the English variant if it exists
       if (l != Language::ENGLISH) {
-        const auto& default_var = this->variants.at(static_cast<size_t>(Language::ENGLISH)).at(v_s);
+        auto* default_var = this->get_variant(v, Language::ENGLISH);
         if (default_var && default_var->is_valid()) {
-          return default_var.get();
+          return default_var;
         }
       }
       // Return the first available language
-      for (size_t l_s = 0; l_s < this->variants.size(); l_s++) {
-        const auto& var = this->variants.at(l_s).at(v_s);
+      for (Language l : ALL_LANGUAGES) {
+        auto* var = this->get_variant(v, l);
         if (var && var->is_valid()) {
-          return var.get();
+          return var;
         }
       }
     }
   }
 
   return nullptr;
+}
+
+const Quest::Variant* Quest::find_variant(Version v, Language l, bool allow_language_fallback) const {
+  return const_cast<Quest*>(this)->find_variant(v, l, allow_language_fallback);
 }
 
 QuestIndex::Category::Category(std::filesystem::path root_path, const phosg::JSON& json) : root_path(root_path) {
@@ -483,7 +584,7 @@ phosg::JSON QuestIndex::Category::json() const {
       {"Flags", this->enabled_flags},
       {"Name", this->name},
       {"Description", this->description},
-      {"RootPath", this->root_path},
+      {"RootPath", this->root_path.string()},
       {"Quests", std::move(quests_json)},
   });
 }
@@ -848,6 +949,141 @@ void QuestIndex::check_all_variants(size_t num_threads, bool allow_commit) const
   }
   if (map_time > 0) {
     static_game_data_log.info_f("... MAP CHECKS: {}", phosg::format_duration(map_time));
+  }
+}
+
+static size_t difference_score(std::string_view a, std::string_view b) {
+  size_t shared_size = std::min<size_t>(a.size(), b.size());
+  size_t ret = 0;
+  for (size_t z = 0; z < shared_size; z++) {
+    ret += (a[z] != b[z]);
+  }
+  return ret + (a.size() - shared_size) + (b.size() - shared_size);
+}
+
+void QuestIndex::import_shell() const {
+  for (;;) {
+    auto cmd = phosg::fgets(stdin);
+    phosg::strip_whitespace(cmd);
+    auto tokens = phosg::split(cmd, ' ');
+
+    if (tokens.empty() || tokens[0].empty()) {
+      break;
+    }
+    try {
+      if ((tokens[0] == "check") || (tokens[0] == "check-diff")) {
+        if (tokens.size() != 4) {
+          throw std::runtime_error("Incorrect argument count");
+        }
+
+        auto qf_data = prs_decompress(phosg::load_file(tokens[3]));
+        auto qf_version = phosg::enum_for_name<Version>(tokens[1]);
+        auto qf_language = phosg::enum_for_name<Language>(tokens[2]);
+
+        struct Match {
+          Quest* q = nullptr;
+          Quest::Variant* var = nullptr;
+          size_t score = SIZE_T_MAX;
+        };
+        Match m;
+
+        auto check_variant = [&m, &tokens, &qf_data](std::shared_ptr<Quest> q, Version v, Language l) -> void {
+          auto* var = q->get_variant(v, l);
+          if (var) {
+            std::string decompressed_data;
+            const std::string* source_data = nullptr;
+            if (tokens[3].ends_with(".bin") || tokens[3].ends_with(".bin.dec")) {
+              if (var->bin_data) {
+                decompressed_data = prs_decompress(*var->bin_data);
+                source_data = &decompressed_data;
+              }
+            } else if (tokens[3].ends_with(".dat") || tokens[3].ends_with(".dat.dec")) {
+              if (var->map_file) {
+                source_data = var->map_file->get_quest_data().get();
+              }
+            } else if (tokens[3].ends_with(".pvr")) {
+              if (var->pvr_data) {
+                decompressed_data = prs_decompress(*var->pvr_data);
+                source_data = &decompressed_data;
+              }
+            } else {
+              throw std::runtime_error("Invalid file type");
+            }
+            if (source_data) {
+              size_t score = difference_score(*source_data, qf_data);
+              if (score < m.score) {
+                m = Match{.q = q.get(), .var = var, .score = score};
+              }
+            }
+          }
+        };
+
+        for (const auto& [_, cat] : this->categories) {
+          for (const auto& [_, q] : cat->quests_by_number) {
+            if ((qf_version == Version::UNKNOWN) && (qf_language == Language::UNKNOWN)) {
+              for (Version v : ALL_NON_PATCH_VERSIONS) {
+                for (Language l : ALL_LANGUAGES) {
+                  check_variant(q, v, l);
+                }
+              }
+            } else if (qf_version == Version::UNKNOWN) {
+              for (Version v : ALL_NON_PATCH_VERSIONS) {
+                check_variant(q, v, qf_language);
+              }
+            } else if (qf_language == Language::UNKNOWN) {
+              for (Language l : ALL_LANGUAGES) {
+                check_variant(q, qf_version, l);
+              }
+            } else {
+              check_variant(q, qf_version, qf_language);
+            }
+          }
+        }
+        if (m.q) {
+          phosg::fwrite_fmt(stdout, "{} -> {}/{} {} {} (score={})\n",
+              tokens[3],
+              this->categories.at(m.q->gmeta.category_id)->root_path.string(),
+              m.q->collection_name,
+              phosg::name_for_enum(m.var->vmeta.version),
+              phosg::name_for_enum(m.var->vmeta.language),
+              m.score);
+          if (tokens[0] == "check-diff") {
+            if ((tokens[3].ends_with(".bin") || tokens[3].ends_with(".bin.dec")) && m.var->bin_data) {
+              auto var_data = prs_decompress(*m.var->bin_data);
+              auto var_res = disassemble_quest_script(
+                  *this->opcode_index,
+                  var_data.data(),
+                  var_data.size(),
+                  m.var->vmeta.version,
+                  m.var->vmeta.language,
+                  nullptr,
+                  true);
+              auto qf_res = disassemble_quest_script(
+                  *this->opcode_index,
+                  qf_data.data(),
+                  qf_data.size(),
+                  (qf_version == Version::UNKNOWN) ? m.var->vmeta.version : qf_version,
+                  (qf_language == Language::UNKNOWN) ? m.var->vmeta.language : qf_language,
+                  nullptr,
+                  true);
+              phosg::print_text_diff(stdout, var_res, qf_res, true, 3);
+
+            } else if (tokens[3].ends_with(".dat") && m.var->map_file) {
+              MapFile qf_map(std::make_shared<std::string>(qf_data));
+              auto var_map_data = m.var->map_file->disassemble(true, m.var->vmeta.version);
+              auto qf_map_data = qf_map.disassemble(true, (qf_version == Version::UNKNOWN) ? m.var->vmeta.version : qf_version);
+              phosg::print_text_diff(stdout, var_map_data, qf_map_data, true, 3);
+            }
+          }
+        } else {
+          phosg::fwrite_fmt(stdout, "No match found\n");
+        }
+      } else {
+        throw std::runtime_error("Invalid command");
+      }
+    } catch (const std::exception& e) {
+      phosg::fwrite_fmt(stderr, "FAILED: {}\n", e.what());
+    }
   }
 }
 
