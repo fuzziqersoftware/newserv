@@ -4833,6 +4833,7 @@ static void on_6F(std::shared_ptr<Client> c, Channel::Message& msg) {
       throw std::logic_error("cannot find patch enable quest version after it was previously found during login");
     }
     send_quest_variant(c, q, *var);
+    return;
   }
   // Now l is not null
 
