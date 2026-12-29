@@ -5906,6 +5906,10 @@ static void check_logged_out_command(Version version, uint8_t command) {
 }
 
 static void check_data_server_command(uint16_t command, bool is_data_server_phase) {
+  if (command == 0x0005) {
+    return; // 05 is valid on both data and game servers
+  }
+
   bool is_data_server_command;
   uint8_t main_command = command & 0xFF;
   if (main_command < 0xC0) {
@@ -5921,9 +5925,9 @@ static void check_data_server_command(uint16_t command, bool is_data_server_phas
   }
 
   if (is_data_server_command && !is_data_server_phase) {
-    throw std::runtime_error("Command is only valid during the data server phase");
+    throw std::runtime_error(std::format("Command {:04X} is only valid during the data server phase", command));
   } else if (!is_data_server_command && is_data_server_phase) {
-    throw std::runtime_error("Command is not valid during the data server phase");
+    throw std::runtime_error(std::format("Command {:04X} is not valid during the data server phase", command));
   }
 }
 
