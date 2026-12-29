@@ -3759,6 +3759,27 @@ Action a_check_supermaps(
       phosg::fwrite_fmt(stderr, "ALL QUEST MAPS: {}\n", all_quests_eff.str());
     });
 
+Action a_clean_quest_map(
+    "clean-quest-map", "\
+  clean-quest-map [INPUT-FILENAME [OUTPUT-FILENAME]]\n\
+    Produce a new quest map file with all the unused fields cleared.\n",
+    +[](phosg::Arguments& args) {
+      auto map_data = std::make_shared<std::string>(prs_decompress(read_input_data(args)));
+      auto map_file = std::make_shared<MapFile>(map_data);
+      write_output_data(args, prs_compress_optimal(map_file->serialize(true)), "dat");
+    });
+
+Action a_diff_quest_maps(
+    "diff-quest-maps", "\
+  clean-quest-map FILENAME1 FILENAME2 [--context=N]\n\
+    Show the differences between two quest maps.\n",
+    +[](phosg::Arguments& args) {
+      Version version = get_cli_version(args);
+      MapFile map1(std::make_shared<std::string>(prs_decompress(phosg::load_file(args.get<std::string>(1, true)))));
+      MapFile map2(std::make_shared<std::string>(prs_decompress(phosg::load_file(args.get<std::string>(2, true)))));
+      phosg::print_text_diff(stdout, map1.disassemble(true, version), map2.disassemble(true, version), true, args.get<size_t>("context", 3));
+    });
+
 Action a_materialize_map(
     "materialize-map", "\
   materialize-map [OPTIONS] [INPUT-FILENAME [OUTPUT-FILENAME]]\n\

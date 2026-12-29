@@ -3967,7 +3967,7 @@ MapFile::MapFile(std::shared_ptr<const std::string> data) {
     }
 
     if (header.floor >= this->sections_for_floor.size()) {
-      throw std::runtime_error("section floor number too large");
+      throw std::runtime_error(std::format("section floor number too large ({:08X})", header.floor));
     }
 
     size_t section_offset = r.where();
