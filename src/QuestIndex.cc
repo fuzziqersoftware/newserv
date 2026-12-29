@@ -70,6 +70,7 @@ QuestFile::QuestFile(
     collection_path_str.resize(collection_path_str.size() - 5);
   } else if (collection_path_str.ends_with(".pvr")) {
     this->type = Type::PVR;
+    this->encoding = Encoding::NONE;
     collection_path_str.resize(collection_path_str.size() - 4);
   } else if (collection_path_str.ends_with(".json")) {
     default_encoding = Encoding::NONE;
