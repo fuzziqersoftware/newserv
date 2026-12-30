@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <limits>
 #include <mutex>
 #include <phosg/Encoding.hh>
 #include <phosg/Filesystem.hh>
@@ -984,7 +985,7 @@ void QuestIndex::import_shell() const {
         struct Match {
           Quest* q = nullptr;
           Quest::Variant* var = nullptr;
-          size_t score = SIZE_T_MAX;
+          size_t score = std::numeric_limits<std::size_t>::max();
         };
         Match m;
 
